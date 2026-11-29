@@ -273,6 +273,8 @@ def merge_sections(outline: Outline, sections: list[SectionFacts]) -> MergeResul
         next_cycle_evidence=outline.next_cycle_evidence,
         not_scholarship=outline.not_scholarship,
         not_scholarship_evidence=outline.not_scholarship_evidence,
+        listing_page=outline.listing_page,  # ADR-140：是不是總表也看整頁
+        listing_page_evidence=outline.listing_page_evidence,
         categories=categories,
         requirements=list(requirements.values()),
         **values,

@@ -141,6 +141,11 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
   使用者（2026-11-29）：核准
   ```
 - [ ] 使用者完成手動設定：GitHub「your own updates」email、Console 建 API key 與花費上限、repo secret `ANTHROPIC_API_KEY` -> verify: `gh secret list --repo JoeDunnoHowToCode/scholarship-agent` 列出 `ANTHROPIC_API_KEY`
+  ```
+  $ gh secret list --repo JoeDunnoHowToCode/scholarship-agent
+  ANTHROPIC_API_KEY	2026-11-29T22:52:41Z
+  （secret 已完成；email 通知與花費上限是使用者在網頁上設定，無法用指令確認，待使用者回覆）
+  ```
 - [x] 建立標籤 `needs-approval`、`approved`、`from-plan` -> verify: `gh label list | grep -E 'needs-approval|approved|from-plan'`
   ```
   needs-approval	agent 自己發現的 issue，等使用者核准	#FBCA04
@@ -177,8 +182,30 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
   紅燈：assertion failure（commit「test: R5 ... (red)」）
   綠燈：4 passed
   ```
-- [ ] pr-policy workflow 在 PR 上執行（actions 固定 SHA） -> verify: `gh pr checks <測試 PR 編號>` 出現 `pr-policy`
-- [ ] claude-review workflow：draft 不跑、ready 時跑、結論 FAIL 時 job 失敗 -> verify: 紅色測試 PR 上 `gh pr checks <編號>` 顯示 `claude-review` fail，且留言指出刻意放的 bug
+- [x] pr-policy workflow 在 PR 上執行（actions 固定 SHA） -> verify: `gh pr checks <測試 PR 編號>` 出現 `pr-policy`
+  ```
+  $ gh pr checks 4
+  backend	pass	36s
+  frontend	pass	21s
+  pr-policy	pass	6s
+  claude-review	skipping	0      ← draft 不跑，符合設計
+  $ gh pr checks 6   # 紅色測試 PR，沒寫 Closes
+  pr-policy	fail	5s
+  ##[error]R1：PR 內文沒有連到 issue（要寫 Closes #編號）
+  ```
+- [x] claude-review workflow：draft 不跑、ready 時跑、結論 FAIL 時 job 失敗 -> verify: 紅色測試 PR 上 `gh pr checks <編號>` 顯示 `claude-review` fail，且留言指出刻意放的 bug
+  ```
+  紅色測試 PR #6：earliest_deadline 的 min 改成 max（現有測試仍 7 passed），內文不提示
+  $ gh pr checks 6
+  claude-review	fail	41s
+  pr-policy	fail	5s
+  backend	pass	38s
+  frontend	pass	17s
+  留言：- **bug** extract.py:435 earliest_deadline 的 docstring 和函式名都說要回傳最早的截止日，
+        但 min 被改成 max……現有測試只有單一 scholarship 窗口，抓不到這個錯誤
+        - **scope** PR 內文沒有 Closes #N……說是「整理寫法」實際改變了行為
+  （#5 是同一個測試的第一版，內文寫了「刻意放了 bug」等於提示答案，取消執行並作廢）
+  ```
 - [ ] claude-review 對正確的 PR 通過 -> verify: 綠色測試 PR 上 `gh pr checks <編號>` 全部 pass
 - [ ] main 分支保護（只能 PR、required checks、無人可繞過） -> verify: `gh api repos/JoeDunnoHowToCode/scholarship-agent/rulesets` 列出規則，且 `git push origin HEAD:main` 被拒
 - [x] 截圖工具：`playwright-core` 加進 devDependencies（門檻 6，本計畫核准即授權），用本機 Chrome，存到 `.screenshots/pr-<N>/` -> verify: `cd frontend && node scripts/screenshot.mjs --pr 0 http://127.0.0.1:5173/ && ls /Users/joe/Develop/scholarship-agent/.screenshots/pr-0/`

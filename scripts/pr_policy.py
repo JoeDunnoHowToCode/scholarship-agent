@@ -51,6 +51,10 @@ CHECK_CONFIG_PATHS = (".github/workflows/", ".importlinter", ".dependency-cruise
 _LOOSENING = re.compile(r"ignore|disable_error_code|strict\s*=\s*false", re.IGNORECASE)
 
 
+# 門檻 11（UI 改變）：改到這些就要在 PR 內文附「## 截圖」段落，寫清楚在哪裡看
+UI_PATHS = ("frontend/src/pages/", "frontend/src/components/")
+
+
 def section(body: str, title: str) -> str:
     """取出 markdown 裡「## title」底下的文字，到下一個「## 」為止；沒有這段就回傳空字串。"""
     match = re.search(rf"^##\s*{re.escape(title)}\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL)
@@ -73,6 +77,11 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
         failures.append(f"R3：改到 {', '.join(touched)}，但 issue 的「需要核准的項目」沒寫")
     if issue is not None and _weakens_checks(pr) and not _declared(issue.body, "檢查變更"):
         failures.append("R4：PR 放寬或略過了檢查，但 issue 的「檢查變更」沒寫理由")
+    ui_changed = any(f.startswith(UI_PATHS) or f.endswith(".css") for f in pr.changed_files)
+    shots = section(pr.body, "截圖")
+    # 「寫了位置」＝提到 session 或寫了檔案路徑
+    if ui_changed and not ("session" in shots.lower() or "/" in shots):
+        failures.append("R5：改到 UI，但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看")
     return failures
 
 

@@ -576,6 +576,11 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
         disable_not_scholarship(source, row, verified.not_scholarship_evidence or "")
         archive_gone(session, source.id, kept)
         return "判斷不是獎學金：停用來源"
+    if status.get("listing_page") == "supported":
+        # ADR-140：很多種獎學金的總表；和「不是獎學金」一樣停用、封存，每天的報告列出來
+        disable_not_scholarship(source, row, verified.listing_page_evidence or "", LISTING_NOTE)
+        archive_gone(session, source.id, kept)
+        return "判斷是獎學金總表：停用來源"
     if (source.review_note or "").startswith(NOT_SCHOLARSHIP_NOTE):
         # 之前是程式判斷不是獎學金而停用的，這次判斷改了：自己打開（使用者在設定頁停用的不動）
         source.enabled, source.disabled_at, source.review_note = True, None, None
@@ -656,13 +661,14 @@ def archive_gone(session: Session, source_id: int, kept: set[int]) -> None:
 
 
 NOT_SCHOLARSHIP_NOTE = "判斷不是獎學金"
+LISTING_NOTE = "判斷是獎學金總表"  # ADR-140
 
 
-def disable_not_scholarship(source: Source, row: Scholarship, quote: str) -> None:
-    """頁面沒有提供任何獎學金（A2 C，ADR-107）：停用來源、封存獎學金，原因與引用寫進 review_note，
-    每天的報告列出來；判斷錯的話，在設定頁重新打開。"""
+def disable_not_scholarship(source: Source, row: Scholarship, quote: str, note: str = NOT_SCHOLARSHIP_NOTE) -> None:
+    """頁面沒有提供任何獎學金（A2 C，ADR-107）或是很多種獎學金的總表（ADR-140）：停用來源、封存獎學金，
+    原因與引用寫進 review_note，每天的報告列出來；判斷錯的話，在設定頁重新打開。"""
     source.enabled, source.disabled_at = False, datetime.now(UTC)
-    source.review_note = f"{NOT_SCHOLARSHIP_NOTE}：「{quote}」"
+    source.review_note = f"{note}：「{quote}」"
     row.status = ScholarshipStatus.ARCHIVED
 
 

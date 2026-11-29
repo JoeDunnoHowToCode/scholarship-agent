@@ -43,3 +43,24 @@ def test_a_source_that_costs_too_much_records_itself_on_the_breaker(session: Ses
     row = breaker.get(session)
     assert row is not None and row.opened_at is not None
     assert row.source_id == source.id
+
+
+def system_titles(db: Session) -> list[str]:
+    from sqlalchemy import select
+
+    from app.features.notifications.models import Event
+
+    return [e.payload.get("title", "") for e in db.scalars(select(Event).where(Event.kind == "system"))]
+
+
+def test_the_breaker_resets_itself_when_its_source_is_disabled(session: Session) -> None:
+    # 11-25：造成問題的來源同一次工作就被停用了，斷路器卻等了 3 天才有人重設
+    from datetime import UTC, datetime
+
+    source = add_source(session)
+    breaker.open_breaker(session, f"CostLimitError: 來源 {source.id} 花了 NT$6.7，超過 NT$5.0", source.id)
+    source.enabled = False
+    session.flush()
+    jobs.auto_reset_breaker(session, datetime.now(UTC))
+    assert breaker.is_open(session) is False
+    assert any("斷路器自動恢復" in title for title in system_titles(session))

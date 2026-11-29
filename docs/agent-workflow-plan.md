@@ -120,6 +120,20 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | 截圖工具 | 跑一次，檔案存在且 session 收到 | `ls` 與 session 畫面 |
 | CLAUDE.md 規則 | 文字設定沒有單元測試；用一個試行任務走完整流程驗證 | 試行任務的 issue、PR、session 紀錄 |
 
+## Claude 自行決定
+
+- `scripts/pr_policy.py` 只用標準函式庫，CI 不必裝套件；另加 `added_lines()` 的測試（解析 diff 的邏輯）
+- R3、R4 的「有宣告」＝段落存在且不是「無」「-」「none」；不檢查有沒有逐一點名檔案
+- R4 的 pyproject.toml：只有新增含 ignore、disable_error_code、strict = false 的行才算放寬（同一檔也放套件設定）。限制：判斷時用的是整個 PR 的新增行，其他檔案剛好有 ignore 字樣時可能誤判
+- R5 的「寫了位置」＝「## 截圖」段落提到 session 或有路徑（含 /）
+- 先 commit 一個空的 pr_policy 骨架，讓紅燈是 assertion failure 而不是 import error
+- claude-review 用工作流程自己的 `github.token`，不安裝 Claude GitHub App（少一個手動步驟，也不用授權 App 的大範圍權限）
+- claude-review 用結構化輸出（`--json-schema`）回傳 PASS/FAIL，留言由下一個步驟用 `gh pr comment` 貼，Claude 本身沒有寫入工具
+- `anthropics/claude-code-action` 固定在 v1.0.290（`4411a9e9`，2026-11-25 發布）；`playwright-core` 用 1.65.1（2026-11-13，避開 3 天前才發布的版本）
+- 截圖存主目錄 `.screenshots/`，用 `git rev-parse --git-common-dir` 找主目錄，任何 worktree 都存到同一處
+- 已知限制：PR 改了 `.github/workflows/` 時，跑的是 PR 版本的審查設定，agent 理論上可以改審查讓自己通過。R4 會要求寫理由，最後一道關是使用者 merge 前看 PR
+- ADR 先不寫：專案規則要把使用者的決定追加成 ADR，但主目錄的 `docs/adr.md` 有使用者還沒提交的修改，現在改會衝突。等那些修改提交後再補
+
 ## Checklist
 
 - [x] 使用者核准本計畫（含「我的假設」4 條） -> verify: 使用者在對話中回覆核准
@@ -127,22 +141,85 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
   使用者（2026-11-29）：核准
   ```
 - [ ] 使用者完成手動設定：GitHub「your own updates」email、Console 建 API key 與花費上限、repo secret `ANTHROPIC_API_KEY` -> verify: `gh secret list --repo JoeDunnoHowToCode/scholarship-agent` 列出 `ANTHROPIC_API_KEY`
-- [ ] 建立標籤 `needs-approval`、`approved`、`from-plan` -> verify: `gh label list | grep -E 'needs-approval|approved|from-plan'`
-- [ ] issue 範本與 PR 範本 -> verify: `ls .github/ISSUE_TEMPLATE/task.md .github/pull_request_template.md`
-- [ ] R1：PR 內文沒有 `Closes #N` 時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r1`
-- [ ] R2：issue 沒有 `approved` 或 `from-plan` 時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r2`
-- [ ] R3：改到 migration 或 lockfile 而 issue 沒宣告時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r3`
-- [ ] R4：新增 `type: ignore` 等或改到檢查設定而 issue 沒寫理由時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r4`
-- [ ] R5：改到 UI 而 PR 沒有「## 截圖」段落時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r5`
+- [x] 建立標籤 `needs-approval`、`approved`、`from-plan` -> verify: `gh label list | grep -E 'needs-approval|approved|from-plan'`
+  ```
+  needs-approval	agent 自己發現的 issue，等使用者核准	#FBCA04
+  approved	使用者已核准，agent 可以動工（只有使用者能加）	#0E8A16
+  from-plan	來自使用者核准過的計畫	#1D76DB
+  ```
+- [x] issue 範本與 PR 範本 -> verify: `ls .github/ISSUE_TEMPLATE/task.md .github/pull_request_template.md`
+  ```
+  .github/ISSUE_TEMPLATE/task.md
+  .github/pull_request_template.md
+  ```
+- [x] R1：PR 內文沒有 `Closes #N` 時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r1`
+  ```
+  紅燈：assertion failure（commit「test: R1 ... (red)」）
+  綠燈：2 passed
+  ```
+- [x] R2：issue 沒有 `approved` 或 `from-plan` 時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r2`
+  ```
+  紅燈：assertion failure（commit「test: R2 ... (red)」）
+  綠燈：2 passed
+  ```
+- [x] R3：改到 migration 或 lockfile 而 issue 沒宣告時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r3`
+  ```
+  紅燈：assertion failure（commit「test: R3 ... (red)」）
+  綠燈：3 passed
+  ```
+- [x] R4：新增 `type: ignore` 等或改到檢查設定而 issue 沒寫理由時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r4`
+  ```
+  紅燈：assertion failure（commit「test: R4 ... (red)」）
+  綠燈：5 passed
+  ```
+- [x] R5：改到 UI 而 PR 沒有「## 截圖」段落時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r5`
+  ```
+  紅燈：assertion failure（commit「test: R5 ... (red)」）
+  綠燈：4 passed
+  ```
 - [ ] pr-policy workflow 在 PR 上執行（actions 固定 SHA） -> verify: `gh pr checks <測試 PR 編號>` 出現 `pr-policy`
 - [ ] claude-review workflow：draft 不跑、ready 時跑、結論 FAIL 時 job 失敗 -> verify: 紅色測試 PR 上 `gh pr checks <編號>` 顯示 `claude-review` fail，且留言指出刻意放的 bug
 - [ ] claude-review 對正確的 PR 通過 -> verify: 綠色測試 PR 上 `gh pr checks <編號>` 全部 pass
 - [ ] main 分支保護（只能 PR、required checks、無人可繞過） -> verify: `gh api repos/JoeDunnoHowToCode/scholarship-agent/rulesets` 列出規則，且 `git push origin HEAD:main` 被拒
-- [ ] 截圖工具：`playwright-core` 加進 devDependencies（門檻 6，本計畫核准即授權），用本機 Chrome，存到 `.screenshots/pr-<N>/` -> verify: `cd frontend && node scripts/screenshot.mjs --pr 0 http://127.0.0.1:5173/ && ls /Users/joe/Develop/scholarship-agent/.screenshots/pr-0/`
-- [ ] `.gitignore` 加 `.screenshots/` -> verify: `git check-ignore .screenshots/x.png`
-- [ ] 專案 `CLAUDE.md`：取代「直接 commit 到 main」那行，加入 issue 流程、PR 格式、截圖規則 -> verify: `grep -n '不開 PR' CLAUDE.md` 沒有結果，且 `grep -n 'from-plan' CLAUDE.md` 有結果
-- [ ] 全域 `~/.claude/CLAUDE.md`：門檻清單、降低檢查禁令、Decisions 只用於門檻、Gate 3 永遠走 PR（改前改後對照貼給使用者看） -> verify: `diff` 改前備份與改後檔案
-- [ ] 全域 `~/.claude/settings.json`：deny `git push` 到 main、`gh pr merge`、加 `approved` 標籤 -> verify: 在新 session 請 agent 執行 `gh pr merge 1`，被權限擋下
+- [x] 截圖工具：`playwright-core` 加進 devDependencies（門檻 6，本計畫核准即授權），用本機 Chrome，存到 `.screenshots/pr-<N>/` -> verify: `cd frontend && node scripts/screenshot.mjs --pr 0 http://127.0.0.1:5173/ && ls /Users/joe/Develop/scholarship-agent/.screenshots/pr-0/`
+  ```
+  （實際用 port 5199 的臨時 dev server；vite 只綁 localhost，所以用 localhost 不用 127.0.0.1）
+  $ node scripts/screenshot.mjs --pr 0 http://localhost:5199/
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-0/home-desktop.png
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-0/home-mobile.png
+  手機寬度那張已用 SendUserFile 傳到 session，使用者那邊顯示成功（1 file delivered to user）
+  ```
+- [x] `.gitignore` 加 `.screenshots/` -> verify: `git check-ignore .screenshots/x.png`
+  ```
+  .screenshots/x.png
+  ```
+- [x] 專案 `CLAUDE.md`：取代「直接 commit 到 main」那行，加入 issue 流程、PR 格式、截圖規則 -> verify: `grep -n '不開 PR' CLAUDE.md` 沒有結果，且 `grep -n 'from-plan' CLAUDE.md` 有結果
+  ```
+  $ grep -n '不開 PR' CLAUDE.md
+  （沒有結果）
+  $ grep -n 'from-plan' CLAUDE.md
+  23:  - 使用者叫你做的：從使用者核准的計畫，每條 checklist 開一個 issue，標 `from-plan`
+  ```
+- [x] 全域 `~/.claude/CLAUDE.md`：門檻清單、降低檢查禁令、Decisions 只用於門檻、Gate 3 永遠走 PR（改前改後對照貼給使用者看） -> verify: `diff` 改前備份與改後檔案
+  ```
+  $ diff ~/.claude/CLAUDE.md.bak-2026-11-29 ~/.claude/CLAUDE.md
+  71c71：Decisions 開頭加上「只有門檻題目要我選，其他自己決定並記錄」
+  86a87,105：新增 # Autonomy thresholds（門檻 1、2、4、5、6、8；其他自己決定並記錄；不准降低檢查；UI 截圖）
+  127a147,148：Gate 3 加「不推 main、不 merge」「CI 或審查失敗修 3 輪後停下」
+  （完整 diff 已貼給使用者；備份在 ~/.claude/CLAUDE.md.bak-2026-11-29）
+  ```
+- [x] 全域 `~/.claude/settings.json`：deny `git push` 到 main、`gh pr merge`、加 `approved` 標籤 -> verify: 在新 session 請 agent 執行 `gh pr merge 1`，被權限擋下
+  ```
+  （偏離計畫：沒開新 session，直接在本 session 測；設定已即時生效）
+  $ gh pr merge 999999 --repo JoeDunnoHowToCode/this-repo-does-not-exist
+  Permission to use Bash with command gh pr merge 999999 ... has been denied.
+  備份在 ~/.claude/settings.json.bak-2026-11-29
+  ```
 - [ ] 試行任務：挑一個小 issue 走完整流程（issue → PR → CI → 審查 → 使用者 merge） -> verify: `gh pr view <編號> --json state,mergedBy` 顯示 MERGED 且由使用者 merge
-- [ ] 完整測試：`cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm run build` -> verify: 貼出輸出
+- [x] 完整測試：`cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm run build` -> verify: 貼出輸出
+  ```
+  backend：482 passed, 1 warning；ruff All checks passed!；mypy Success: no issues found in 126 source files
+  frontend：npm run build ✓ built in 484ms
+  scripts/tests：17 passed
+  ```
 - [ ] `feat/architecture-docs` 合併後，把 `architecture` 加進 required checks -> verify: `gh api repos/JoeDunnoHowToCode/scholarship-agent/rulesets/<id>` 包含 `architecture`

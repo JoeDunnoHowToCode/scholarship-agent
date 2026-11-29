@@ -44,3 +44,32 @@ def test_r3_passes_when_issue_declares_the_threshold_item() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/uv.lock"])
     issue = Issue(number=7, body="## 需要核准的項目\n新增套件 httpx-retry\n", labels=["approved"])
     assert not any(f.startswith("R3") for f in check(pr, issue))
+
+
+def test_r4_fails_when_a_suppression_comment_is_added_without_reason() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()  # type: ignore"])
+    issue = Issue(number=7, body="## 目標\n修 x\n", labels=["approved"])
+    assert any(f.startswith("R4") for f in check(pr, issue))
+
+
+def test_r4_fails_when_ci_workflow_changes_without_reason() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=[".github/workflows/ci.yml"])
+    issue = Issue(number=7, body="## 檢查變更\n無\n", labels=["approved"])
+    assert any(f.startswith("R4") for f in check(pr, issue))
+
+
+def test_r4_fails_when_a_test_is_skipped_without_reason() -> None:
+    pr = PullRequest(body="Closes #7", added_lines=['@pytest.mark.skip(reason="flaky")'])
+    issue = Issue(number=7, body="", labels=["approved"])
+    assert any(f.startswith("R4") for f in check(pr, issue))
+
+
+def test_r4_passes_when_issue_explains_the_check_change() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=[".importlinter"], added_lines=["    app.features.search"])
+    issue = Issue(number=7, body="## 檢查變更\nsearch 拆成新 feature，分層規則要加它\n", labels=["approved"])
+    assert not any(f.startswith("R4") for f in check(pr, issue))
+
+
+def test_r4_passes_for_ordinary_code() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()"])
+    assert not any(f.startswith("R4") for f in check(pr, APPROVED))

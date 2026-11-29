@@ -51,6 +51,7 @@ def report_message(
     not_scholarship: list[str] | None = None,
     blocked: list[tuple[str, str, date | None]] | None = None,
     backlog: int | None = None,
+    breaker_open: tuple[datetime, str] | None = None,
 ) -> Message:
     """每日檢查報告：哪一天、何時開始與收尾（台灣時間）、來源結果、這輪產生幾則通知。
 
@@ -71,6 +72,14 @@ def report_message(
         ),
         f"這輪產生 {new_events} 則通知",
     ]
+    if breaker_open is not None:
+        # ADR-141：斷路器開著時每天都寫，不然只抓不抽的來源會被算進「其他」，看不出 AI 停了
+        opened_at, reason = breaker_open
+        lines.append(
+            f"斷路器從 {day(opened_at.astimezone(TAIPEI).date())} 開著，AI 暫停："
+            f"{sources.get('fetch_only', 0)} 個來源只抓不抽、評分跳過。原因：{reason[:200]}；"
+            "處理好後執行 uv run python -m app.features.pipeline.breaker --reset"
+        )
     if ai_cost is not None:
         today_ntd, month_ntd, cap_ntd = ai_cost
         lines.append(f"AI 費用：今天約 NT${today_ntd:,.2f}，本月約 NT${month_ntd:,.0f}（上限 NT${cap_ntd:,.0f}）")

@@ -102,6 +102,14 @@ def queue() -> Queue:
     return Queue(connection=Redis.from_url(settings.redis_url))
 
 
+def breaker_state(session: Session) -> tuple[datetime, str] | None:
+    """斷路器開著時：（打開的時間, 原因），給每日報告用；關著回傳 None。"""
+    row = breaker.get(session)
+    if row is None or row.opened_at is None:
+        return None
+    return row.opened_at, row.reason or ""
+
+
 def auto_reset_breaker(session: Session, now: datetime) -> bool:
     """新的一輪開始前（ADR-141）：斷路器是單一來源花太多打開的，而那個來源已經不在每日檢查裡，就關回並寫一則通知。
 
@@ -421,6 +429,7 @@ def finish_daily_run(run_id: int) -> str:
                 marked, recovered, disabled_as_not_scholarship(session, run.started_at),
                 blocked_since(session, run.started_at),  # ADR-116：哪天自動再試、哪些要你處理
                 discovery_paused(session),  # ADR-117：候選積壓就暫停找新來源
+                breaker_state(session),  # ADR-141：斷路器開著就每天寫出來
             )
             add_system_event(session, CURRENT_USER_ID, f"run:{run.id}", title, lines, finished)
     notify_soon()

@@ -26,3 +26,21 @@ def test_r2_passes_for_approved_or_from_plan_issue() -> None:
     for label in ("approved", "from-plan"):
         issue = Issue(number=7, body="", labels=[label])
         assert not any(f.startswith("R2") for f in check(pr, issue))
+
+
+def test_r3_fails_when_migration_changes_but_issue_declares_nothing() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/migrations/versions/0042_add_rank.py"])
+    issue = Issue(number=7, body="## 目標\n加排名欄位\n\n## 需要核准的項目\n無\n", labels=["approved"])
+    assert any(f.startswith("R3") for f in check(pr, issue))
+
+
+def test_r3_fails_when_lockfile_changes_and_section_is_missing() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["frontend/package-lock.json"])
+    issue = Issue(number=7, body="## 目標\n加圖表\n", labels=["from-plan"])
+    assert any(f.startswith("R3") for f in check(pr, issue))
+
+
+def test_r3_passes_when_issue_declares_the_threshold_item() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/uv.lock"])
+    issue = Issue(number=7, body="## 需要核准的項目\n新增套件 httpx-retry\n", labels=["approved"])
+    assert not any(f.startswith("R3") for f in check(pr, issue))

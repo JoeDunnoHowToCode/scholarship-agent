@@ -163,3 +163,21 @@ def test_how_to_apply_is_checked_and_becomes_unclear_when_not_supported() -> Non
     status = verify.verify(Judge(), automatic, f"Fees. {quote}. More.", [])  # type: ignore[arg-type]
     assert status.get("how_to_apply") == "not_supported"
     assert verify.apply_verification(automatic, status).how_to_apply == "unclear"
+
+
+def test_a_listing_page_is_checked_by_the_ai_too() -> None:
+    # ADR-140：11-25 的 #10467 是 Imperial 的獎學金總表；判斷是總表會停用來源，所以引用也要核對
+    from app.features.scholarships.verify import ClaimVerdict, Verdicts
+
+    quote = "Search our scholarships"
+
+    class Judge:
+        def extract(self, prompt: str, schema: type[Any]) -> Any:
+            claims = [line[2:].split("：")[0] for line in prompt.splitlines() if line.startswith("- ")]
+            return Verdicts(verdicts=[ClaimVerdict(claim=c, supported=True, reason="") for c in claims])
+
+    flagged = draft([], None).model_copy(update={"listing_page": True, "listing_page_evidence": quote})
+    assert "listing_page" in verify.claims(flagged)
+    status = verify.verify(Judge(), flagged, f"Funding. {quote}. Women in STEM.", [])  # type: ignore[arg-type]
+    assert status.get("listing_page") == "supported"
+    assert "listing_page" not in verify.claims(draft([], None))

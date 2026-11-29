@@ -32,9 +32,16 @@ def linked_issue_number(pr_body: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+# 有這兩個標籤之一，代表使用者授權過：approved＝使用者核准 agent 自己發現的 issue；
+# from-plan＝issue 來自使用者核准過的計畫
+AUTHORIZED_LABELS = {"approved", "from-plan"}
+
+
 def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     """回傳沒通過的規則，每項是「規則代號：原因」。"""
     failures: list[str] = []
     if linked_issue_number(pr.body) is None:
         failures.append("R1：PR 內文沒有連到 issue（要寫 Closes #編號）")
+    if issue is not None and not AUTHORIZED_LABELS & set(issue.labels):
+        failures.append(f"R2：issue #{issue.number} 沒有 approved 或 from-plan 標籤")
     return failures

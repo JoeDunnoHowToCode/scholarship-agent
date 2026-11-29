@@ -98,3 +98,10 @@ def test_r5_passes_when_pr_says_where_the_screenshots_are() -> None:
 def test_r5_ignores_backend_only_changes() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/app/main.py"])
     assert not any(f.startswith("R5") for f in check(pr, APPROVED))
+
+
+def test_added_lines_come_from_plus_lines_of_the_patch() -> None:
+    from pr_policy import added_lines
+
+    patch = "@@ -1,2 +1,3 @@\n import os\n-x = 1\n+x = 2  # noqa\n+y = 3"
+    assert added_lines(patch) == ["x = 2  # noqa", "y = 3"]

@@ -681,6 +681,15 @@ def disabled_as_not_scholarship(session: Session, since: datetime) -> list[str]:
     ))
 
 
+def disabled_as_listing(session: Session, since: datetime) -> list[str]:
+    """since 以後因為判斷是獎學金總表而停用的來源名稱（每日報告用，ADR-140）。"""
+    return list(session.scalars(
+        select(Source.name)
+        .where(Source.disabled_at >= since, Source.review_note.startswith(LISTING_NOTE))
+        .order_by(Source.id)
+    ))
+
+
 def rebuild_cycles() -> None:
     """改了申請期的規則後，用已存的抽取結果重建所有申請期（不呼叫 AI、不花錢）。"""
     with SessionLocal() as session, session.begin():

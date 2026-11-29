@@ -445,3 +445,10 @@ def test_long_documents_take_the_next_cycle_note_and_not_scholarship_from_the_ou
     draft = merge.merge_sections(outline, [section()]).draft
     assert (draft.next_cycle_note, draft.next_cycle_evidence) == ("Next call in autumn", "The next call opens in autumn")
     assert (draft.not_scholarship, draft.not_scholarship_evidence) == (True, "No scholarships are offered")
+
+
+def test_long_documents_take_the_listing_page_judgement_from_the_outline() -> None:
+    # ADR-140：是不是總表要看整頁，第一輪讀全文時判斷；#10467 就是分段抽的長網頁
+    outline = OUTLINE.model_copy(update={"listing_page": True, "listing_page_evidence": "Search our scholarships"})
+    draft = merge.merge_sections(outline, [section()]).draft
+    assert (draft.listing_page, draft.listing_page_evidence) == (True, "Search our scholarships")

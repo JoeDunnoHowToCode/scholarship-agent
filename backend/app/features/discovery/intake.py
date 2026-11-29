@@ -24,10 +24,12 @@ from app.features.notifications.generate import add_system_event
 from app.features.pipeline.report import discovery_digest_message
 from app.features.profiles.service import CURRENT_USER_ID
 from app.features.scholarships.dedup import normalize_name
+from app.features.scholarships.extract import LISTING_NOTE
 from app.features.scholarships.models import MAIN_KEY, Scholarship
 from app.features.sources.models import Discovery, Source, SourceKind, SourceStatus
 
 WEEK = timedelta(days=7)
+LISTING_REASON = "這一頁是很多種獎學金的總表，不是單一獎學金"  # ADR-140
 # 規則判斷不了是不是重複時，請 AI 比對兩筆（E＋D 的 D）；沒給就當成不重複
 SameCheck = Callable[[Scholarship, Scholarship], bool]
 # extract_source 的這些摘要代表這次沒有真的重抽（ADR-079）
@@ -77,6 +79,8 @@ def decide_candidate(session: Session, source: Source, now: datetime, ask: SameC
     passing = [row for row in rows if not judge(_facts(row), now)]
     row = passing[0] if passing else (rows[0] if rows else None)
     reasons = ["沒有抽出獎學金"] if row is None else judge(_facts(row), now)
+    if (source.review_note or "").startswith(LISTING_NOTE):
+        reasons = [LISTING_REASON]  # ADR-140：抽取時已核對是總表，不看四條規則
     source.decided_at = now
     if rows:
         source.name = rows[0].name

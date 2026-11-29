@@ -148,7 +148,10 @@
   All checks passed!
   Success: no issues found in 126 source files
   ```
-- [ ] 推上 main、看 CI -> verify: `gh run list --limit 1`
+- [x] 推上 main、看 CI -> verify: `gh run list --branch main --limit 1`
+  ```
+  {"conclusion":"success","headSha":"f836851174c94a6800f87e3058084a394bbce675"}
+  ```
 - [x] 學習卡、`docs/progress.md` -> verify: 檔案已更新（`docs/learning/day-11.md` 第 21 張；第 20 張是架構文件，在 `feat/architecture-docs` 分支）
 
 ## 5. 費用

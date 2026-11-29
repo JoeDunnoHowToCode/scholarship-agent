@@ -73,3 +73,28 @@ def test_r4_passes_when_issue_explains_the_check_change() -> None:
 def test_r4_passes_for_ordinary_code() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()"])
     assert not any(f.startswith("R4") for f in check(pr, APPROVED))
+
+
+def test_r5_fails_when_ui_changes_without_screenshot_section() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["frontend/src/pages/ScholarshipList.tsx"])
+    assert any(f.startswith("R5") for f in check(pr, APPROVED))
+
+
+def test_r5_fails_when_screenshot_section_does_not_say_where() -> None:
+    pr = PullRequest(body="Closes #7\n\n## 截圖\n有截圖\n", changed_files=["frontend/src/index.css"])
+    assert any(f.startswith("R5") for f in check(pr, APPROVED))
+
+
+def test_r5_passes_when_pr_says_where_the_screenshots_are() -> None:
+    body = (
+        "Closes #7\n\n## 截圖\n"
+        "- 在哪裡看：Claude Code 桌面 App，session「list-sort」，已傳送 2 張\n"
+        "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+    )
+    pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
+    assert not any(f.startswith("R5") for f in check(pr, APPROVED))
+
+
+def test_r5_ignores_backend_only_changes() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/app/main.py"])
+    assert not any(f.startswith("R5") for f in check(pr, APPROVED))

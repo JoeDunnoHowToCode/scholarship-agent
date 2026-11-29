@@ -102,6 +102,27 @@ def queue() -> Queue:
     return Queue(connection=Redis.from_url(settings.redis_url))
 
 
+def auto_reset_breaker(session: Session, now: datetime) -> bool:
+    """新的一輪開始前（ADR-141）：斷路器是單一來源花太多打開的，而那個來源已經不在每日檢查裡，就關回並寫一則通知。
+
+    每月上限、金鑰與額度問題沒有記來源，照 ADR-056 等你手動重設。回傳有沒有關回；呼叫的人負責 commit。
+    """
+    row = breaker.get(session)
+    if row is None or row.opened_at is None or row.source_id is None:
+        return False
+    source = session.get(Source, row.source_id)
+    if source is not None and source.status == SourceStatus.APPROVED and source.enabled:
+        return False  # 那個來源還在每日檢查裡：可能還會再花太多，等你看過
+    name = source.name if source is not None else f"來源 {row.source_id}"
+    opened_at, reason = row.opened_at, row.reason or ""
+    breaker.reset(session)
+    add_system_event(
+        session, CURRENT_USER_ID, f"breaker-reset:{opened_at.isoformat()}", "斷路器自動恢復：AI 步驟照常執行",
+        [f"害它打開的來源已經停用：{name}", f"原因：{reason[:200]}"], now,
+    )
+    return True
+
+
 def notify_soon() -> None:
     """放一件送出通知的工作（ADR-062）；沒網路時 worker 會等，送失敗依 RETRY 重試。"""
     queue().enqueue(send_events, retry=RETRY, job_timeout=10 * 60, result_ttl=RESULT_TTL)
@@ -533,6 +554,9 @@ def tick() -> str:
             session.commit()
         except IntegrityError:
             return "今天已經開始過"  # 另一個 tick 同時開始了（runs.local_date 唯一）
+        if auto_reset_breaker(session, now):  # ADR-141：先關回，今天這輪的來源才會抽取
+            session.commit()
+            notify_soon()
         source_ids = due_source_ids(session, today)
         start_run(session, run, source_ids)
     return f"開始今天的檢查：{len(source_ids)} 個來源"

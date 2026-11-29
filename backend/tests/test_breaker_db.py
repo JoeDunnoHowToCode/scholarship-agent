@@ -64,3 +64,18 @@ def test_the_breaker_resets_itself_when_its_source_is_disabled(session: Session)
     jobs.auto_reset_breaker(session, datetime.now(UTC))
     assert breaker.is_open(session) is False
     assert any("斷路器自動恢復" in title for title in system_titles(session))
+
+
+@pytest.mark.parametrize("cause", ["source_still_checked", "monthly_cap"])
+def test_the_breaker_stays_open_otherwise(session: Session, cause: str) -> None:
+    # 那個來源還在每日檢查裡（可能還會再花太多），或不是單一來源造成的（每月上限）：照 ADR-056 等你重設
+    from datetime import UTC, datetime
+
+    source = add_source(session)
+    if cause == "source_still_checked":
+        breaker.open_breaker(session, f"CostLimitError: 來源 {source.id} 花了 NT$6.7，超過 NT$5.0", source.id)
+    else:
+        breaker.open_breaker(session, "MonthlyCapError: 本月 AI 費用已達上限")
+    session.flush()
+    assert jobs.auto_reset_breaker(session, datetime.now(UTC)) is False
+    assert breaker.is_open(session) is True

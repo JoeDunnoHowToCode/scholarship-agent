@@ -148,3 +148,18 @@ def test_a_listing_page_candidate_is_rejected(tmp_path: Path) -> None:
     finally:
         session.rollback()
         session.close()
+
+
+def test_the_daily_report_finds_sources_disabled_as_listing_pages_since_the_run_started(tmp_path: Path) -> None:
+    # ADR-140：判斷可能錯，所以每天列出來，和「不是獎學金」分開寫
+    from app.features.scholarships import extract
+
+    session = SessionLocal()
+    try:
+        started = datetime.now(UTC)
+        source, _ = run_listing(session, tmp_path, "Search our scholarships")
+        assert extract.disabled_as_listing(session, started) == [source.name]
+        assert source.name not in extract.disabled_as_not_scholarship(session, started)
+    finally:
+        session.rollback()
+        session.close()

@@ -218,3 +218,17 @@ def test_report_says_the_breaker_is_still_open() -> None:
         "原因：CostLimitError: 來源 10467 花了 NT$6.7，超過 NT$5.0；"
         "處理好後執行 uv run python -m app.features.pipeline.breaker --reset"
     ) in lines
+
+
+def test_report_lists_sources_disabled_as_listing_pages() -> None:
+    # ADR-140：判斷是總表會停用來源，判斷可能錯，所以每天列出來
+    _, lines = report.report_message(
+        local_date=date(2026, 11, 29),
+        started_at=datetime(2026, 11, 28, 22, 10, tzinfo=UTC),
+        finished_at=datetime(2026, 11, 29, 9, 0, tzinfo=UTC),
+        sources={"extracted": 3, "unchanged": 150},
+        new_events=0,
+        skipped=[],
+        listing=["GREAT - Imperial College London Scholarship"],
+    )
+    assert "判斷是很多種獎學金的總表而停用 1 個（判斷錯請到設定頁重新打開）：GREAT - Imperial College London Scholarship" in lines

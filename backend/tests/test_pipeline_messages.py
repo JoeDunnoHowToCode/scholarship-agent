@@ -200,3 +200,21 @@ def test_report_says_when_the_agent_is_paused_by_the_candidate_backlog() -> None
         backlog=69,
     )
     assert "候選來源積壓 69 個（每週最多決定 50 個）：逐校找與搜尋補漏先暫停" in lines
+
+
+def test_report_says_the_breaker_is_still_open() -> None:
+    # 11-26 的報告只寫「其他 186」，看不出 AI 停了（ADR-141）
+    _, lines = report.report_message(
+        local_date=date(2026, 11, 26),
+        started_at=datetime(2026, 11, 25, 23, 1, tzinfo=UTC),
+        finished_at=datetime(2026, 11, 27, 14, 8, tzinfo=UTC),
+        sources={"fetch_only": 186, "failed": 2},
+        new_events=0,
+        skipped=[],
+        breaker_open=(datetime(2026, 11, 25, 13, 51, tzinfo=UTC), "CostLimitError: 來源 10467 花了 NT$6.7，超過 NT$5.0"),
+    )
+    assert (
+        "斷路器從 11-25 開著，AI 暫停：186 個來源只抓不抽、評分跳過。"
+        "原因：CostLimitError: 來源 10467 花了 NT$6.7，超過 NT$5.0；"
+        "處理好後執行 uv run python -m app.features.pipeline.breaker --reset"
+    ) in lines

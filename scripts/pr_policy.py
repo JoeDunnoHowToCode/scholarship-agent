@@ -43,6 +43,14 @@ THRESHOLD_PATHS = ("backend/migrations/versions/", "backend/uv.lock", "frontend/
 _EMPTY = {"", "無", "-", "n/a", "none"}
 
 
+# 門檻 9＋12（降低檢查標準）：新增這些字樣，代表某個檢查被關掉或略過
+SUPPRESSIONS = re.compile(r"#\s*type:\s*ignore|#\s*noqa|pytest\.mark\.skip|@ts-ignore|eslint-disable")
+# 改到這些檢查設定檔也算
+CHECK_CONFIG_PATHS = (".github/workflows/", ".importlinter", ".dependency-cruiser", "frontend/.dependency-cruiser")
+# pyproject.toml 同時放套件和 ruff / mypy 設定；只有新增「放寬」類的設定行才算
+_LOOSENING = re.compile(r"ignore|disable_error_code|strict\s*=\s*false", re.IGNORECASE)
+
+
 def section(body: str, title: str) -> str:
     """取出 markdown 裡「## title」底下的文字，到下一個「## 」為止；沒有這段就回傳空字串。"""
     match = re.search(rf"^##\s*{re.escape(title)}\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL)
@@ -63,4 +71,15 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     touched = [f for f in pr.changed_files if f.startswith(THRESHOLD_PATHS)]
     if issue is not None and touched and not _declared(issue.body, "需要核准的項目"):
         failures.append(f"R3：改到 {', '.join(touched)}，但 issue 的「需要核准的項目」沒寫")
+    if issue is not None and _weakens_checks(pr) and not _declared(issue.body, "檢查變更"):
+        failures.append("R4：PR 放寬或略過了檢查，但 issue 的「檢查變更」沒寫理由")
     return failures
+
+
+def _weakens_checks(pr: PullRequest) -> bool:
+    if any(SUPPRESSIONS.search(line) for line in pr.added_lines):
+        return True
+    if any(f.startswith(CHECK_CONFIG_PATHS) for f in pr.changed_files):
+        return True
+    pyproject_changed = any(f.endswith("pyproject.toml") for f in pr.changed_files)
+    return pyproject_changed and any(_LOOSENING.search(line) for line in pr.added_lines)

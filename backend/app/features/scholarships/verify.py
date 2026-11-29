@@ -84,6 +84,9 @@ def claims(draft: ScholarshipDraft) -> dict[str, tuple[Any, str | None]]:
     if draft.not_scholarship:
         # A2 C（ADR-107）：判斷不是獎學金會停用來源，所以也要核對；「這一屆沒有」不算（那是 offered=no）
         found["not_scholarship"] = (NOT_SCHOLARSHIP_CLAIM, draft.not_scholarship_evidence)
+    if draft.listing_page:
+        # ADR-140：判斷是總表也會停用來源，所以也要核對
+        found["listing_page"] = (LISTING_PAGE_CLAIM, draft.listing_page_evidence)
     return found
 
 
@@ -99,6 +102,7 @@ HOW_TO_APPLY_CLAIMS = {
     "after_enrolment": "入學之後才能申請這個獎學金",
 }
 NOT_SCHOLARSHIP_CLAIM = "這個學校或學程完全不提供任何獎學金或補助（不是只有這一屆、這次招生沒有，也不是只講學費）"
+LISTING_PAGE_CLAIM = "這一頁是列出很多種不同獎學金的總表，各獎學金的細節在別的網頁（不是只介紹一個獎學金、或同一個提供者的幾種獎學金）"
 
 
 def window_rule(window: WindowDraft) -> Status | None:
@@ -193,8 +197,9 @@ def verify(
         "deadlines": [status[f"deadline:{i}"] for i in range(len(draft.windows))],
         "categories": category_issues(draft, source),
         "issues": other_issues(draft, source),
-        # 只有 AI 填了 yes／no、或判斷不是獎學金時才有這兩項
-        **{field: status[field] for field in ("offered", "not_scholarship", "how_to_apply") if field in status},
+        # 只有 AI 填了 yes／no、或判斷不是獎學金、是總表時才有這幾項
+        **{field: status[field] for field in ("offered", "not_scholarship", "how_to_apply", "listing_page")
+           if field in status},
     }
 
 

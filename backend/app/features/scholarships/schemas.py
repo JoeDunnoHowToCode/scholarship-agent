@@ -240,6 +240,17 @@ class ScholarshipDraft(ProgramFacts):
     not_scholarship_evidence: str | None = Field(
         default=None, description="寫著沒有提供獎學金的原文句子，逐字引用；not_scholarship 是 false 時留空"
     )
+    # ADR-140：很多種獎學金的總表頁（11-25 #10467 Imperial），核對過就停用來源
+    listing_page: bool = Field(
+        default=False,
+        description=(
+            "這一頁主要是列出很多種不同獎學金的總表（每種只有名稱、一兩句說明或連結，細節在各自的網頁）才填 true；"
+            "一頁詳細寫了同一個提供者的幾種獎學金、一個獎學金分很多國家或梯次，都填 false"
+        ),
+    )
+    listing_page_evidence: str | None = Field(
+        default=None, description="看得出是總表的原文（例如標題或列出的獎學金名稱），逐字引用；listing_page 是 false 時留空"
+    )
     # ADR-119；預設值讓重抽前的舊資料維持原本的行為
     how_to_apply: HowToApply = Field(
         default="unclear",

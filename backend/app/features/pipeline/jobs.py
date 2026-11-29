@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.fetch.http import HttpFetcher
 from app.core.llm.gemini import GeminiEmbedder, GeminiLLM, LLMError
 from app.features.costs.llm import gemini
+from app.features.costs.recorder import MonthlyCapError
 from app.features.costs.summary import summarize
 from app.features.discovery.duplicates import ai_same
 from app.features.discovery.intake import (
@@ -266,7 +267,9 @@ def handle_error(session: Session, source_id: int, error: Exception) -> dict[str
         print(f"unreachable 來源 {source_id}：{detail}")
         return {"result": "unreachable", "detail": detail}
     if kind == "pause_ai":
-        breaker.open_breaker(session, detail)
+        # ADR-141：只有單一來源花太多才記下來源；每月上限、金鑰與額度問題不是這個來源的錯
+        culprit = source_id if isinstance(error, CostLimitError) and not isinstance(error, MonthlyCapError) else None
+        breaker.open_breaker(session, detail, culprit)
         session.commit()
         notify_breaker(session)
         print(f"breaker    來源 {source_id} 打開斷路器：{detail}")

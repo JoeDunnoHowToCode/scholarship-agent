@@ -26,12 +26,16 @@ def is_open(session: Session) -> bool:
     return row is not None and row.opened_at is not None
 
 
-def open_breaker(session: Session, reason: str) -> None:
-    """打開斷路器；已經打開的話，保留第一次的原因與時間（那才是根本原因）。"""
+def open_breaker(session: Session, reason: str, source_id: int | None = None) -> None:
+    """打開斷路器；已經打開的話，保留第一次的原因與時間（那才是根本原因）。
+
+    source_id：單一來源花太多時，是哪個來源（ADR-141）；那個來源停用後可以自動關回。
+    """
     row = get(session) or Breaker(name=AI)
     if row.opened_at is None:
         row.opened_at = datetime.now(UTC)
         row.reason = reason
+        row.source_id = source_id
     session.add(row)
 
 
@@ -40,6 +44,7 @@ def reset(session: Session) -> None:
     if row is not None:
         row.opened_at = None
         row.reason = None
+        row.source_id = None
 
 
 def main() -> None:

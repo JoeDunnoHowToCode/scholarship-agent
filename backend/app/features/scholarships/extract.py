@@ -432,7 +432,7 @@ def earliest_deadline(windows: list[WindowDraft]) -> str | None:
         for w in windows
         if w.closes_year and w.closes_month and w.closes_day and w.kind == "scholarship"  # ADR-105
     ]
-    return min(dates, default=None)
+    return max(dates, default=None)
 
 
 def check_draft(

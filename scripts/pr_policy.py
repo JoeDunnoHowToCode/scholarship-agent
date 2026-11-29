@@ -4,7 +4,11 @@ check() 是純函式：輸入 PR 與它連到的 issue，回傳沒通過的規�
 讀 GitHub 的部分放在檔案最後的 main()，和規則分開，規則才能用 pytest 測。
 """
 
+import json
+import os
 import re
+import subprocess
+import sys
 from dataclasses import dataclass, field
 
 
@@ -92,3 +96,48 @@ def _weakens_checks(pr: PullRequest) -> bool:
         return True
     pyproject_changed = any(f.endswith("pyproject.toml") for f in pr.changed_files)
     return pyproject_changed and any(_LOOSENING.search(line) for line in pr.added_lines)
+
+
+def added_lines(patch: str) -> list[str]:
+    """從 GitHub 給的 diff（patch）取出新增的行：以 + 開頭、但不是檔頭的 +++。"""
+    return [line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")]
+
+
+# ---- 以下是讀 GitHub 的部分（在 GitHub Actions 裡跑），規則都在上面 ----
+
+
+def _gh(path: str) -> object:
+    """用 gh CLI 呼叫 GitHub API；GitHub Actions 的機器已經裝好 gh，用 GH_TOKEN 驗證。"""
+    out = subprocess.run(["gh", "api", "--paginate", "--slurp", path], check=True, capture_output=True, text=True)
+    pages = json.loads(out.stdout)
+    # --slurp 把每一頁包成清單；清單型的回應要攤平，單一物件就取第一頁
+    return [item for page in pages for item in page] if isinstance(pages[0], list) else pages[0]
+
+
+def main() -> int:
+    repo = os.environ["GITHUB_REPOSITORY"]
+    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+        pr_event = json.load(f)["pull_request"]
+    files = _gh(f"repos/{repo}/pulls/{pr_event['number']}/files")
+    assert isinstance(files, list)
+    pr = PullRequest(
+        body=pr_event.get("body") or "",
+        changed_files=[f["filename"] for f in files],
+        added_lines=[line for f in files for line in added_lines(f.get("patch", ""))],
+    )
+    issue = None
+    number = linked_issue_number(pr.body)
+    if number is not None:
+        data = _gh(f"repos/{repo}/issues/{number}")
+        assert isinstance(data, dict)
+        issue = Issue(number=number, body=data.get("body") or "", labels=[label["name"] for label in data["labels"]])
+    failures = check(pr, issue)
+    for failure in failures:
+        print(f"::error::{failure}")  # GitHub 會把 ::error:: 開頭的行標成紅色錯誤
+    if not failures:
+        print("pr-policy：R1–R5 全部通過")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

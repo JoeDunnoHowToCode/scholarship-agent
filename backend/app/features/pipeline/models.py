@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Date, DateTime, Identity, String, Text, text
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Identity, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +19,8 @@ class Breaker(Base):
     name: Mapped[str] = mapped_column(String(32), unique=True)  # 目前只有 ai 一個
     opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # 空白代表關著
     reason: Mapped[str | None] = mapped_column(Text)
+    # ADR-141：單一來源花太多而打開時記下是哪個來源；那個來源停用後，新的一輪開始前自動關回
+    source_id: Mapped[int | None] = mapped_column(ForeignKey("sources.id", ondelete="SET NULL"))
 
 
 class Run(Base):

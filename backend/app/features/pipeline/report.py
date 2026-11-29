@@ -52,6 +52,7 @@ def report_message(
     blocked: list[tuple[str, str, date | None]] | None = None,
     backlog: int | None = None,
     breaker_open: tuple[datetime, str] | None = None,
+    listing: list[str] | None = None,
 ) -> Message:
     """每日檢查報告：哪一天、何時開始與收尾（台灣時間）、來源結果、這輪產生幾則通知。
 
@@ -103,6 +104,11 @@ def report_message(
         # A2 C（ADR-107）：判斷不是獎學金就停用來源；判斷可能錯，所以每天列出來
         lines.append(
             f"判斷不是獎學金而停用 {len(not_scholarship)} 個（判斷錯請到設定頁重新打開）：" + "、".join(not_scholarship)
+        )
+    if listing:
+        # ADR-140：判斷是很多種獎學金的總表就停用來源；判斷可能錯，所以每天列出來
+        lines.append(
+            f"判斷是很多種獎學金的總表而停用 {len(listing)} 個（判斷錯請到設定頁重新打開）：" + "、".join(listing)
         )
     for skipped_day, waited in skipped:
         reason = "沒有單獨檢查：在等前一輪收尾" if waited else "沒有檢查：那天電腦沒開或沒有網路"

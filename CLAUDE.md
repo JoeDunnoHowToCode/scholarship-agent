@@ -15,9 +15,19 @@
 - 依「最後負責時刻」（ADR-014）：開始某一天的工作前，先處理 `docs/adr.md` 中排在那一天之前的待決定題目。
 - 實作前先讀 `docs/adr.md` 的「已決定」，技術組合以那裡為準。
 - 每完成一天，更新 `docs/progress.md`。
-- 單人開發：直接在 main 上 commit 並推到 origin/main，不開分支、不開 PR（取代全域 Gate 3 的分支與 PR 規定）。推之前先在 `backend/` 跑完整檢查：`uv run pytest && uv run ruff check . && uv run mypy app`；前端有改的話，再在 `frontend/` 跑 `npm run build`（含型別檢查）。
+- 一律走 PR，不直接推 main（2026-11-29 起，取代原本「直接在 main 上 commit」的規定；流程與理由見 `docs/agent-workflow-plan.md`）。推之前先在 `backend/` 跑完整檢查：`uv run pytest && uv run ruff check . && uv run mypy app`；前端有改的話，再在 `frontend/` 跑 `npm run build`（含型別檢查）。
 - 不寫目前無法測試的程式。例如沒有 OpenAI 金鑰，就先不寫 OpenAI 轉接頭。
 - 不要要求使用者把 API 金鑰貼進對話；請使用者自己寫進 `backend/.env`。
+
+## Agent 工作流程（docs/agent-workflow-plan.md）
+
+- **先有 issue 才動工**（範本 `.github/ISSUE_TEMPLATE/task.md`）：
+  - 使用者叫你做的：從使用者核准的計畫，每條 checklist 開一個 issue，標 `from-plan`
+  - 你自己發現的（bug、漏洞、開發者不容易注意到的問題）：開 issue 標 `needs-approval`，在 session 告訴使用者，等使用者加 `approved` 才動工。**不要自己加 `approved`**
+- **動工前要問使用者的門檻**，寫進 issue 的「需要核准的項目」：資料庫結構變更、刪除資料或改寫 git 歷史、對真人發出東西（Telegram 等通知）、會花錢（例如換更貴的模型）、新增依賴套件、架構決定（新的全專案規矩）。其他小決定自己做，記在計畫的「Claude 自行決定」
+- **不准降低檢查標準**（測試、型別、lint、CI、分層規則）。唯一例外：功能改了、舊檢查不適用，要在 issue 的「檢查變更」寫哪個檢查、為什麼
+- **PR 流程**：在 worktree 開分支 → TDD → 開 draft PR（範本 `.github/pull_request_template.md`，內文 `Closes #N`）→ CI 全綠後 `gh pr ready` 觸發 Claude 審查 → 失敗就 `gh pr ready --undo`、修、再 ready，最多 3 輪，之後停下來告訴使用者。**不要 merge**，由使用者 merge
+- **改到 UI**（`frontend/src/pages`、`components`、`.css`）：啟動網頁後跑 `cd frontend && node scripts/screenshot.mjs --pr <PR 編號> <網址>`，把截圖傳到 session，PR 的「## 截圖」寫 session 名稱、檔案路徑和打開的指令
 
 ## 目標與限制
 

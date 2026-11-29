@@ -98,3 +98,36 @@ def test_a_source_disabled_as_not_a_scholarship_is_reenabled_when_the_judgment_c
     finally:
         session.rollback()
         session.close()
+
+
+LISTING = ("<html><body><h1>Search our scholarships</h1><ul><li>GREAT Scholarship</li><li>Women in STEM</li>"
+           "<li>Widening Participation Award</li></ul></body></html>")
+
+
+def run_listing(session: Session, tmp_path: Path, evidence: str) -> tuple[Source, Scholarship]:
+    page = tmp_path / "listing.html"
+    page.write_text(LISTING, encoding="utf-8")
+    source = Source(name="Test listing page", url="https://test-listing.example/", kind=SourceKind.UNIVERSITY)
+    session.add(source)
+    session.flush()
+    now = datetime.now(UTC)
+    session.add(Snapshot(source_id=source.id, url=source.url, fetched_at=now, seen_at=now,
+                         content_hash="8" * 64, file_path=str(page), http_status=200, etag=None, last_modified=None))
+    session.flush()
+    draft = DRAFT.model_copy(update={"listing_page": True, "listing_page_evidence": evidence})
+    extract_source(session, FakeLLM(draft), source)  # type: ignore[arg-type]
+    row = session.scalars(select(Scholarship).where(Scholarship.source_id == source.id)).one()
+    return source, row
+
+
+def test_a_listing_page_disables_its_source(tmp_path: Path) -> None:
+    # ADR-140：11-25 的 #10467 是 Imperial 的獎學金總表，AI 把幾十種獎學金寫成一筆的 75 個申請期
+    session = SessionLocal()
+    try:
+        source, row = run_listing(session, tmp_path, "Search our scholarships")
+        assert source.enabled is False and source.disabled_at is not None
+        assert (source.review_note or "").startswith("判斷是獎學金總表")
+        assert row.status == ScholarshipStatus.ARCHIVED
+    finally:
+        session.rollback()
+        session.close()

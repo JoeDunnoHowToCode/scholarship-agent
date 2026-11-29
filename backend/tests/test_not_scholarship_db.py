@@ -131,3 +131,20 @@ def test_a_listing_page_disables_its_source(tmp_path: Path) -> None:
     finally:
         session.rollback()
         session.close()
+
+
+def test_a_listing_page_candidate_is_rejected(tmp_path: Path) -> None:
+    # ADR-140：候選審核的四條規則只問條件，#10467 每條都過；是總表就不加入
+    from app.features.discovery.intake import decide_candidate
+    from app.features.sources.models import Discovery, SourceStatus
+
+    session = SessionLocal()
+    try:
+        source, _ = run_listing(session, tmp_path, "Search our scholarships")
+        source.status, source.discovery = SourceStatus.CANDIDATE, Discovery.SEARCH
+        assert decide_candidate(session, source, datetime.now(UTC)) == "rejected"
+        assert source.status == SourceStatus.REJECTED
+        assert "總表" in (source.review_note or "")
+    finally:
+        session.rollback()
+        session.close()

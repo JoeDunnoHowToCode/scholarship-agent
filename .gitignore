@@ -23,3 +23,6 @@ node_modules/
 .DS_Store
 frontend/dist/
 frontend/openapi.json
+
+# agent 的 UI 截圖（只留本機，不進公開 repo；見 docs/agent-workflow-plan.md）
+.screenshots/

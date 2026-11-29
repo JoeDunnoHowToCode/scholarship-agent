@@ -206,7 +206,16 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
         - **scope** PR 內文沒有 Closes #N……說是「整理寫法」實際改變了行為
   （#5 是同一個測試的第一版，內文寫了「刻意放了 bug」等於提示答案，取消執行並作廢）
   ```
-- [ ] claude-review 對正確的 PR 通過 -> verify: 綠色測試 PR 上 `gh pr checks <編號>` 全部 pass
+- [x] claude-review 對正確的 PR 通過 -> verify: 綠色測試 PR 上 `gh pr checks <編號>` 全部 pass
+  ```
+  綠色測試 = PR #4 本身。第 1 輪 FAIL（new-convention：issue #3 沒宣告門檻 8），補寫 issue 後第 2 輪：
+  $ gh pr checks 4
+  backend	pass	42s
+  claude-review	pass	43s
+  frontend	pass	15s
+  pr-policy	pass	6s
+  留言：## Claude 審查：PASS ……門檻 6、門檻 8 和新增 CI 檢查，issue 都有宣告
+  ```
 - [ ] main 分支保護（只能 PR、required checks、無人可繞過） -> verify: `gh api repos/JoeDunnoHowToCode/scholarship-agent/rulesets` 列出規則，且 `git push origin HEAD:main` 被拒
 - [x] 截圖工具：`playwright-core` 加進 devDependencies（門檻 6，本計畫核准即授權），用本機 Chrome，存到 `.screenshots/pr-<N>/` -> verify: `cd frontend && node scripts/screenshot.mjs --pr 0 http://127.0.0.1:5173/ && ls /Users/joe/Develop/scholarship-agent/.screenshots/pr-0/`
   ```

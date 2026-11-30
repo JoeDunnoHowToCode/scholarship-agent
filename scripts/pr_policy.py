@@ -17,6 +17,7 @@ class PullRequest:
     body: str
     changed_files: list[str] = field(default_factory=list)
     added_lines: list[str] = field(default_factory=list)  # diff 裡新增的每一行（不含開頭的 +）
+    pyproject_added_lines: list[str] = field(default_factory=list)  # 只有 pyproject.toml 新增的行（R4 用）
 
 
 @dataclass(frozen=True)

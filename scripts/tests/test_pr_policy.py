@@ -70,6 +70,18 @@ def test_r4_passes_when_issue_explains_the_check_change() -> None:
     assert not any(f.startswith("R4") for f in check(pr, issue))
 
 
+def test_r4_fails_when_pyproject_loosens_a_check_without_reason() -> None:
+    # 真的在 pyproject.toml 放寬 mypy：修 issue #7 的誤判時，這個仍然要擋
+    loosening = "ignore_missing_imports = true"
+    pr = PullRequest(
+        body="Closes #7",
+        changed_files=["backend/pyproject.toml"],
+        added_lines=[loosening],
+        pyproject_added_lines=[loosening],
+    )
+    assert any(f.startswith("R4") for f in check(pr, APPROVED))
+
+
 def test_r4_passes_for_ordinary_code() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()"])
     assert not any(f.startswith("R4") for f in check(pr, APPROVED))

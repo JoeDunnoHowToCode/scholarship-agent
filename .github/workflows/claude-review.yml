@@ -1,0 +1,74 @@
+# Claude 審查（決定 3B）：PR 開啟或標記 ready for review 時跑一次，draft 不跑。
+# 結論是 FAIL 就讓這個檢查失敗，main 的分支保護會擋住 merge。
+# 費用上限：--max-turns、timeout-minutes、concurrency，加上 Claude Console 的 workspace 花費上限。
+name: claude-review
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write  # 只用來貼審查結果的留言
+  issues: read
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  claude-review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Claude 審查
+        id: review
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # v1.0.290
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}  # 用工作流程自己的權杖，不需要安裝 Claude GitHub App
+          prompt: |
+            你是 ${{ github.repository }} 的程式審查者。審查 PR #${{ github.event.pull_request.number }}，用繁體中文寫結果。
+
+            步驟：
+            1. `gh pr view ${{ github.event.pull_request.number }}` 讀 PR 內文，找出 Closes #N 的 issue，再用 `gh issue view N` 讀 issue。
+            2. `gh pr diff ${{ github.event.pull_request.number }}` 讀改動；需要時用 Read、Grep 讀 repo 裡其他檔案。
+            3. 只回報下面五類問題，每個問題要有檔案、行號和具體理由：
+               - bug：會產生錯誤結果、例外或資料問題的程式
+               - missed-update：改了函式、資料表、API 或設定，但呼叫它或依賴它的地方沒有跟著改
+               - scope：PR 少做了 issue 的驗收項目，或做了 issue 沒寫的事
+               - weakened-test：刪掉 assert、改預期值去配合錯誤結果、略過測試，而 issue 的「檢查變更」沒寫理由
+               - new-convention：引入新的全專案規矩（例如所有 feature 都要改用某個新寫法），而 issue 的「需要核准的項目」沒宣告
+            4. 風格、命名、可以更好但沒錯的地方都不要回報。沒有把握的不要回報。
+            5. 有任何一個問題，verdict 就是 FAIL；沒有就是 PASS。
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 30
+            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["PASS","FAIL"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"category":{"type":"string","enum":["bug","missed-update","scope","weakened-test","new-convention"]},"file":{"type":"string"},"line":{"type":"integer"},"detail":{"type":"string"}},"required":["category","file","detail"]}}},"required":["verdict","summary","findings"]}'
+      - name: 貼出審查結果，FAIL 時讓檢查失敗
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT: ${{ steps.review.outputs.structured_output }}  # 用 env 傳，避免 Claude 的文字被當成指令執行
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$OUTPUT" ]; then
+            echo "::error::Claude 審查沒有產生結果（API 錯誤或逾時），請到 Actions 按 Re-run"
+            exit 1
+          fi
+          {
+            echo "## Claude 審查：$(echo "$OUTPUT" | jq -r .verdict)"
+            echo
+            echo "$OUTPUT" | jq -r .summary
+            echo
+            echo "$OUTPUT" | jq -r '.findings[] | "- **\(.category)** `\(.file):\(.line // "?")` \(.detail)"'
+          } > review.md
+          gh pr comment "$PR" --body-file review.md
+          [ "$(echo "$OUTPUT" | jq -r .verdict)" = "PASS" ]

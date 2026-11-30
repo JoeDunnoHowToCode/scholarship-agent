@@ -1,0 +1,107 @@
+"""pr_policy 的規則測試。每條規則的測試名稱以 test_r<編號>_ 開頭，可以用 -k r1 只跑一條。"""
+
+from pr_policy import Issue, PullRequest, check
+
+APPROVED = Issue(number=7, body="", labels=["approved"])
+
+
+def test_r1_fails_when_pr_body_has_no_closing_keyword() -> None:
+    pr = PullRequest(body="修好列表頁的排序")
+    assert any(f.startswith("R1") for f in check(pr, None))
+
+
+def test_r1_passes_when_pr_body_closes_an_issue() -> None:
+    pr = PullRequest(body="修好列表頁的排序\n\nCloses #7")
+    assert not any(f.startswith("R1") for f in check(pr, APPROVED))
+
+
+def test_r2_fails_when_issue_has_no_approval_label() -> None:
+    pr = PullRequest(body="Closes #7")
+    issue = Issue(number=7, body="", labels=["needs-approval"])
+    assert any(f.startswith("R2") for f in check(pr, issue))
+
+
+def test_r2_passes_for_approved_or_from_plan_issue() -> None:
+    pr = PullRequest(body="Closes #7")
+    for label in ("approved", "from-plan"):
+        issue = Issue(number=7, body="", labels=[label])
+        assert not any(f.startswith("R2") for f in check(pr, issue))
+
+
+def test_r3_fails_when_migration_changes_but_issue_declares_nothing() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/migrations/versions/0042_add_rank.py"])
+    issue = Issue(number=7, body="## 目標\n加排名欄位\n\n## 需要核准的項目\n無\n", labels=["approved"])
+    assert any(f.startswith("R3") for f in check(pr, issue))
+
+
+def test_r3_fails_when_lockfile_changes_and_section_is_missing() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["frontend/package-lock.json"])
+    issue = Issue(number=7, body="## 目標\n加圖表\n", labels=["from-plan"])
+    assert any(f.startswith("R3") for f in check(pr, issue))
+
+
+def test_r3_passes_when_issue_declares_the_threshold_item() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/uv.lock"])
+    issue = Issue(number=7, body="## 需要核准的項目\n新增套件 httpx-retry\n", labels=["approved"])
+    assert not any(f.startswith("R3") for f in check(pr, issue))
+
+
+def test_r4_fails_when_a_suppression_comment_is_added_without_reason() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()  # type: ignore"])
+    issue = Issue(number=7, body="## 目標\n修 x\n", labels=["approved"])
+    assert any(f.startswith("R4") for f in check(pr, issue))
+
+
+def test_r4_fails_when_ci_workflow_changes_without_reason() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=[".github/workflows/ci.yml"])
+    issue = Issue(number=7, body="## 檢查變更\n無\n", labels=["approved"])
+    assert any(f.startswith("R4") for f in check(pr, issue))
+
+
+def test_r4_fails_when_a_test_is_skipped_without_reason() -> None:
+    pr = PullRequest(body="Closes #7", added_lines=['@pytest.mark.skip(reason="flaky")'])
+    issue = Issue(number=7, body="", labels=["approved"])
+    assert any(f.startswith("R4") for f in check(pr, issue))
+
+
+def test_r4_passes_when_issue_explains_the_check_change() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=[".importlinter"], added_lines=["    app.features.search"])
+    issue = Issue(number=7, body="## 檢查變更\nsearch 拆成新 feature，分層規則要加它\n", labels=["approved"])
+    assert not any(f.startswith("R4") for f in check(pr, issue))
+
+
+def test_r4_passes_for_ordinary_code() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()"])
+    assert not any(f.startswith("R4") for f in check(pr, APPROVED))
+
+
+def test_r5_fails_when_ui_changes_without_screenshot_section() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["frontend/src/pages/ScholarshipList.tsx"])
+    assert any(f.startswith("R5") for f in check(pr, APPROVED))
+
+
+def test_r5_fails_when_screenshot_section_does_not_say_where() -> None:
+    pr = PullRequest(body="Closes #7\n\n## 截圖\n有截圖\n", changed_files=["frontend/src/index.css"])
+    assert any(f.startswith("R5") for f in check(pr, APPROVED))
+
+
+def test_r5_passes_when_pr_says_where_the_screenshots_are() -> None:
+    body = (
+        "Closes #7\n\n## 截圖\n"
+        "- 在哪裡看：Claude Code 桌面 App，session「list-sort」，已傳送 2 張\n"
+        "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+    )
+    pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
+    assert not any(f.startswith("R5") for f in check(pr, APPROVED))
+
+
+def test_r5_ignores_backend_only_changes() -> None:
+    pr = PullRequest(body="Closes #7", changed_files=["backend/app/main.py"])
+    assert not any(f.startswith("R5") for f in check(pr, APPROVED))
+
+
+def test_added_lines_come_from_plus_lines_of_the_patch() -> None:
+    from pr_policy import added_lines
+
+    patch = "@@ -1,2 +1,3 @@\n import os\n-x = 1\n+x = 2  # noqa\n+y = 3"
+    assert added_lines(patch) == ["x = 2  # noqa", "y = 3"]

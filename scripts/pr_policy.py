@@ -1,0 +1,143 @@
+"""PR 規則檢查（不用 AI）：見 docs/agent-workflow-plan.md 的「pr-policy 規則」。
+
+check() 是純函式：輸入 PR 與它連到的 issue，回傳沒通過的規則清單（空清單代表全部通過）。
+讀 GitHub 的部分放在檔案最後的 main()，和規則分開，規則才能用 pytest 測。
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class PullRequest:
+    body: str
+    changed_files: list[str] = field(default_factory=list)
+    added_lines: list[str] = field(default_factory=list)  # diff 裡新增的每一行（不含開頭的 +）
+
+
+@dataclass(frozen=True)
+class Issue:
+    number: int
+    body: str
+    labels: list[str] = field(default_factory=list)
+
+
+# GitHub 認得的關鍵字：Closes #7、Fixes #7、Resolves #7（大小寫、單複數都可以）
+_CLOSING = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", re.IGNORECASE)
+
+
+def linked_issue_number(pr_body: str) -> int | None:
+    """從 PR 內文找出它要關閉的 issue 編號；沒有就回傳 None。"""
+    match = _CLOSING.search(pr_body)
+    return int(match.group(1)) if match else None
+
+
+# 有這兩個標籤之一，代表使用者授權過：approved＝使用者核准 agent 自己發現的 issue；
+# from-plan＝issue 來自使用者核准過的計畫
+AUTHORIZED_LABELS = {"approved", "from-plan"}
+
+# 門檻 1（資料庫結構）與門檻 6（新增套件）會改到的檔案：改到就要在 issue 宣告
+THRESHOLD_PATHS = ("backend/migrations/versions/", "backend/uv.lock", "frontend/package-lock.json")
+
+# 段落裡只寫這些，當作沒寫
+_EMPTY = {"", "無", "-", "n/a", "none"}
+
+
+# 門檻 9＋12（降低檢查標準）：新增這些字樣，代表某個檢查被關掉或略過
+SUPPRESSIONS = re.compile(r"#\s*type:\s*ignore|#\s*noqa|pytest\.mark\.skip|@ts-ignore|eslint-disable")
+# 改到這些檢查設定檔也算
+CHECK_CONFIG_PATHS = (".github/workflows/", ".importlinter", ".dependency-cruiser", "frontend/.dependency-cruiser")
+# pyproject.toml 同時放套件和 ruff / mypy 設定；只有新增「放寬」類的設定行才算
+_LOOSENING = re.compile(r"ignore|disable_error_code|strict\s*=\s*false", re.IGNORECASE)
+
+
+# 門檻 11（UI 改變）：改到這些就要在 PR 內文附「## 截圖」段落，寫清楚在哪裡看
+UI_PATHS = ("frontend/src/pages/", "frontend/src/components/")
+
+
+def section(body: str, title: str) -> str:
+    """取出 markdown 裡「## title」底下的文字，到下一個「## 」為止；沒有這段就回傳空字串。"""
+    match = re.search(rf"^##\s*{re.escape(title)}\s*$(.*?)(?=^##\s|\Z)", body, re.MULTILINE | re.DOTALL)
+    return match.group(1).strip() if match else ""
+
+
+def _declared(body: str, title: str) -> bool:
+    return section(body, title).lower() not in _EMPTY
+
+
+def check(pr: PullRequest, issue: Issue | None) -> list[str]:
+    """回傳沒通過的規則，每項是「規則代號：原因」。"""
+    failures: list[str] = []
+    if linked_issue_number(pr.body) is None:
+        failures.append("R1：PR 內文沒有連到 issue（要寫 Closes #編號）")
+    if issue is not None and not AUTHORIZED_LABELS & set(issue.labels):
+        failures.append(f"R2：issue #{issue.number} 沒有 approved 或 from-plan 標籤")
+    touched = [f for f in pr.changed_files if f.startswith(THRESHOLD_PATHS)]
+    if issue is not None and touched and not _declared(issue.body, "需要核准的項目"):
+        failures.append(f"R3：改到 {', '.join(touched)}，但 issue 的「需要核准的項目」沒寫")
+    if issue is not None and _weakens_checks(pr) and not _declared(issue.body, "檢查變更"):
+        failures.append("R4：PR 放寬或略過了檢查，但 issue 的「檢查變更」沒寫理由")
+    ui_changed = any(f.startswith(UI_PATHS) or f.endswith(".css") for f in pr.changed_files)
+    shots = section(pr.body, "截圖")
+    # 「寫了位置」＝提到 session 或寫了檔案路徑
+    if ui_changed and not ("session" in shots.lower() or "/" in shots):
+        failures.append("R5：改到 UI，但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看")
+    return failures
+
+
+def _weakens_checks(pr: PullRequest) -> bool:
+    if any(SUPPRESSIONS.search(line) for line in pr.added_lines):
+        return True
+    if any(f.startswith(CHECK_CONFIG_PATHS) for f in pr.changed_files):
+        return True
+    pyproject_changed = any(f.endswith("pyproject.toml") for f in pr.changed_files)
+    return pyproject_changed and any(_LOOSENING.search(line) for line in pr.added_lines)
+
+
+def added_lines(patch: str) -> list[str]:
+    """從 GitHub 給的 diff（patch）取出新增的行：以 + 開頭、但不是檔頭的 +++。"""
+    return [line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")]
+
+
+# ---- 以下是讀 GitHub 的部分（在 GitHub Actions 裡跑），規則都在上面 ----
+
+
+def _gh(path: str) -> object:
+    """用 gh CLI 呼叫 GitHub API；GitHub Actions 的機器已經裝好 gh，用 GH_TOKEN 驗證。"""
+    out = subprocess.run(["gh", "api", "--paginate", "--slurp", path], check=True, capture_output=True, text=True)
+    pages = json.loads(out.stdout)
+    # --slurp 把每一頁包成清單；清單型的回應要攤平，單一物件就取第一頁
+    return [item for page in pages for item in page] if isinstance(pages[0], list) else pages[0]
+
+
+def main() -> int:
+    repo = os.environ["GITHUB_REPOSITORY"]
+    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+        pr_event = json.load(f)["pull_request"]
+    files = _gh(f"repos/{repo}/pulls/{pr_event['number']}/files")
+    assert isinstance(files, list)
+    pr = PullRequest(
+        body=pr_event.get("body") or "",
+        changed_files=[f["filename"] for f in files],
+        added_lines=[line for f in files for line in added_lines(f.get("patch", ""))],
+    )
+    issue = None
+    number = linked_issue_number(pr.body)
+    if number is not None:
+        data = _gh(f"repos/{repo}/issues/{number}")
+        assert isinstance(data, dict)
+        issue = Issue(number=number, body=data.get("body") or "", labels=[label["name"] for label in data["labels"]])
+    failures = check(pr, issue)
+    for failure in failures:
+        print(f"::error::{failure}")  # GitHub 會把 ::error:: 開頭的行標成紅色錯誤
+    if not failures:
+        print("pr-policy：R1–R5 全部通過")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,24 @@
+# PR 規則檢查（不用 AI）：連到 issue、issue 已授權、門檻項目有宣告、放寬檢查有理由、UI 有截圖提示。
+# 規則在 scripts/pr_policy.py，說明在 docs/agent-workflow-plan.md。
+# 使用者事後才在 issue 加 approved 的話，到 PR 的 Checks 分頁按 Re-run。
+name: pr-policy
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  pr-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: 檢查 R1–R5（只用 Python 標準函式庫，不用安裝套件）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/pr_policy.py

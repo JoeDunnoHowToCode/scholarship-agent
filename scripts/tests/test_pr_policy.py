@@ -82,6 +82,18 @@ def test_r4_fails_when_pyproject_loosens_a_check_without_reason() -> None:
     assert any(f.startswith("R4") for f in check(pr, APPROVED))
 
 
+def test_r4_passes_when_ignore_is_in_code_not_in_pyproject() -> None:
+    # issue #7：加套件（改 pyproject）時，程式碼裡正常的 errors="ignore" 不算放寬檢查
+    dependency = '    "httpx>=0.28",'
+    pr = PullRequest(
+        body="Closes #7",
+        changed_files=["backend/pyproject.toml", "backend/app/x.py"],
+        added_lines=[dependency, 'text.encode("ascii", errors="ignore")'],
+        pyproject_added_lines=[dependency],
+    )
+    assert not any(f.startswith("R4") for f in check(pr, APPROVED))
+
+
 def test_r4_passes_for_ordinary_code() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()"])
     assert not any(f.startswith("R4") for f in check(pr, APPROVED))

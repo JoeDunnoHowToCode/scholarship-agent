@@ -17,6 +17,7 @@ class PullRequest:
     body: str
     changed_files: list[str] = field(default_factory=list)
     added_lines: list[str] = field(default_factory=list)  # diff 裡新增的每一行（不含開頭的 +）
+    pyproject_added_lines: list[str] = field(default_factory=list)  # 只有 pyproject.toml 新增的行（R4 用）
 
 
 @dataclass(frozen=True)
@@ -94,8 +95,8 @@ def _weakens_checks(pr: PullRequest) -> bool:
         return True
     if any(f.startswith(CHECK_CONFIG_PATHS) for f in pr.changed_files):
         return True
-    pyproject_changed = any(f.endswith("pyproject.toml") for f in pr.changed_files)
-    return pyproject_changed and any(_LOOSENING.search(line) for line in pr.added_lines)
+    # 只看 pyproject.toml 自己新增的行；其他檔案的 errors="ignore" 之類是正常程式碼（issue #7）
+    return any(_LOOSENING.search(line) for line in pr.pyproject_added_lines)
 
 
 def added_lines(patch: str) -> list[str]:
@@ -124,6 +125,9 @@ def main() -> int:
         body=pr_event.get("body") or "",
         changed_files=[f["filename"] for f in files],
         added_lines=[line for f in files for line in added_lines(f.get("patch", ""))],
+        pyproject_added_lines=[
+            line for f in files if f["filename"].endswith("pyproject.toml") for line in added_lines(f.get("patch", ""))
+        ],
     )
     issue = None
     number = linked_issue_number(pr.body)

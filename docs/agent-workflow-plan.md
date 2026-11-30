@@ -132,6 +132,8 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 - `anthropics/claude-code-action` 固定在 v1.0.290（`4411a9e9`，2026-11-25 發布）；`playwright-core` 用 1.65.1（2026-11-13，避開 3 天前才發布的版本）
 - 截圖存主目錄 `.screenshots/`，用 `git rev-parse --git-common-dir` 找主目錄，任何 worktree 都存到同一處
 - 已知限制：PR 改了 `.github/workflows/` 時，跑的是 PR 版本的審查設定，agent 理論上可以改審查讓自己通過。R4 會要求寫理由，最後一道關是使用者 merge 前看 PR
+- 分支保護用 ruleset（id 28392725）：必要審核人數 0（單人開發，自己不能核准自己的 PR，把關靠 required checks 與使用者按 merge）；不要求「分支必須是最新」（否則 main 每動一次，所有 PR 都要重跑審查、多花錢）；required checks 綁 GitHub Actions（integration_id 15368），別的 App 不能冒用同名檢查；合併方式三種都允許（使用者沒要求限制）
+- 已知限制（決定 3B 加上 required check 的後果，使用者 2026-11-30 設定前已知）：審查只在 ready 時跑，審查通過後再 push，新 commit 沒有 claude-review 結果，PR 會被擋。處理方式：`gh pr ready --undo` 再 `gh pr ready` 重審一次
 - ADR 先不寫：專案規則要把使用者的決定追加成 ADR，但主目錄的 `docs/adr.md` 有使用者還沒提交的修改，現在改會衝突。等那些修改提交後再補
 
 ## Checklist
@@ -216,7 +218,19 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
   pr-policy	pass	6s
   留言：## Claude 審查：PASS ……門檻 6、門檻 8 和新增 CI 檢查，issue 都有宣告
   ```
-- [ ] main 分支保護（只能 PR、required checks、無人可繞過） -> verify: `gh api repos/JoeDunnoHowToCode/scholarship-agent/rulesets` 列出規則，且 `git push origin HEAD:main` 被拒
+- [x] main 分支保護（只能 PR、required checks、無人可繞過） -> verify: `gh api repos/JoeDunnoHowToCode/scholarship-agent/rulesets` 列出規則，且 `git push origin HEAD:main` 被拒
+  ```
+  使用者 2026-11-30 回覆「設」
+  $ gh api repos/JoeDunnoHowToCode/scholarship-agent/rulesets  (POST 結果)
+  {"bypass_actors":[],"enforcement":"active","id":28392725,"name":"main 保護（agent 工作流程）"}
+  $ gh api repos/JoeDunnoHowToCode/scholarship-agent/rules/branches/main
+  deletion
+  non_fast_forward
+  pull_request
+  required_status_checks backend,frontend,pr-policy,claude-review
+  偏離計畫：沒有實際跑 `git push origin HEAD:main`——全域 deny 規則禁止 Claude 執行這條指令（這正是設計目的），
+  用 GitHub 回報「main 實際套用的規則」代替。真正的推送拒絕要等使用者或試行任務碰到時才看得到。
+  ```
 - [x] 截圖工具：`playwright-core` 加進 devDependencies（門檻 6，本計畫核准即授權），用本機 Chrome，存到 `.screenshots/pr-<N>/` -> verify: `cd frontend && node scripts/screenshot.mjs --pr 0 http://127.0.0.1:5173/ && ls /Users/joe/Develop/scholarship-agent/.screenshots/pr-0/`
   ```
   （實際用 port 5199 的臨時 dev server；vite 只綁 localhost，所以用 localhost 不用 127.0.0.1）

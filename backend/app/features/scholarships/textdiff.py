@@ -7,6 +7,8 @@ from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from app.features.scholarships.relevance import PER_LOAD
+
 
 @dataclass(frozen=True)
 class Lines:
@@ -25,7 +27,9 @@ def changed_lines(old_text: str, new_text: str) -> Lines:
     以「字」為單位比，不以「行」：網站換版型時，同一句話常被拆成兩行或合成一行，
     以行比會把整句都當成變動。整段搬到別的位置（同一段文字一邊不見、一邊出現）也不算變動。
     """
-    old_words, new_words = old_text.split(), new_text.split()  # split() 不給參數：任何空白、換行都當分隔
+    # 先拿掉每次載入都換的東西（email 代碼、UUID、時間戳；和 ADR-079 的指紋用同一份規則）
+    # split() 不給參數：任何空白、換行都當分隔
+    old_words, new_words = PER_LOAD.sub("", old_text).split(), PER_LOAD.sub("", new_text).split()
     # autojunk=False：預設會把很常出現的字（例如 the）當雜訊略過，長網頁會因此比錯位置
     matcher = SequenceMatcher(None, old_words, new_words, autojunk=False)
     added: list[str] = []

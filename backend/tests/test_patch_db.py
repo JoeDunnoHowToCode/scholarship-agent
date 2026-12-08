@@ -34,11 +34,11 @@ def test_no_real_change_moved_section_does_not_call_the_ai(tmp_path: Path) -> No
         session.flush()
         earlier = datetime.now(UTC) - timedelta(days=1)
         add_snapshot(session, source, tmp_path, PAGE.format(SCHOLARSHIP + APPLY), "a" * 64, earlier)
-        extract_source(session, FakeLLM(), source)  # type: ignore[arg-type]
+        extract_source(session, FakeLLM(), source)
 
         add_snapshot(session, source, tmp_path, PAGE.format(APPLY + SCHOLARSHIP), "b" * 64, datetime.now(UTC))
         llm = FakeLLM()
-        result = extract_source(session, llm, source)  # type: ignore[arg-type]
+        result = extract_source(session, llm, source)
 
         assert llm.calls == 0  # 沒有呼叫 AI
         assert result == "unchanged"

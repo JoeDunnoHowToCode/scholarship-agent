@@ -35,6 +35,7 @@ from app.features.scholarships import (
     relevance,
     retry,
     rules,
+    textdiff,
     verify,
 )
 from app.features.scholarships.models import (
@@ -543,6 +544,19 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
     if existing and same_model and old_meta.get("snapshots") == hashes:
         return "unchanged"
     if existing and same_model:
+        now = datetime.now(UTC)
+        new_text = snapshot_text(session, source.id, hashes)
+        # docs/change-update-plan.md 段 1：整頁雜湊變了，但文字一個字都沒改（只是換行、搬段落、
+        # 每次載入都換的代碼）：不必請 AI，記下新快照就好。30 天的安全網照舊（段 3 才處理）
+        if not relevance.too_old(existing.last_verified_at, now) and not textdiff.changed_lines(
+            snapshot_text(session, source.id, old_meta.get("snapshots") or []), new_text
+        ):
+            existing.extracted = {  # JSONB 整個重新指定
+                **existing.extracted,
+                "meta": {**old_meta, "snapshots": hashes},
+                "relevance": relevance_fingerprint(session, source.id, hashes),
+            }
+            return "unchanged"
         # ADR-079：只有網頁內容變了（模型沒變）：只看和獎學金有關的段落有沒有變
         new_fingerprint = relevance_fingerprint(session, source.id, hashes)
         # 這個功能上線前抽的資料沒存指紋：用上次抽取時的快照算
@@ -553,9 +567,9 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
             old_fingerprint,
             new_fingerprint,
             stored_quotes(existing.extracted),
-            snapshot_text(session, source.id, hashes),
+            new_text,
             existing.last_verified_at,
-            datetime.now(UTC),
+            now,
         )
         if decision == "skip":
             # 不重抽：記下新的快照與指紋，之後核對變更、核對引用都用新版原文（JSONB 整個重新指定）

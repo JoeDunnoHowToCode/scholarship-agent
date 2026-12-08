@@ -47,6 +47,11 @@ def fingerprint(chunks: list[Chunk]) -> str:
     return hashlib.sha256("\n".join(related).encode()).hexdigest()
 
 
+def too_old(last_extracted: datetime | None, now: datetime) -> bool:
+    """上次真的抽取超過 FULL_REEXTRACT_AFTER（安全網：不管網頁變了什麼，都整份重抽一次）。"""
+    return last_extracted is None or now - last_extracted >= FULL_REEXTRACT_AFTER
+
+
 def decide(
     old_fingerprint: str,
     new_fingerprint: str,
@@ -59,7 +64,7 @@ def decide(
 
     quotes 是已存的原文引用（截止日、國籍、學位、金額）；有一句在新版找不到，代表相關內容可能變了。
     """
-    if last_extracted is None or now - last_extracted >= FULL_REEXTRACT_AFTER:
+    if too_old(last_extracted, now):
         return "too_old"
     if old_fingerprint != new_fingerprint:
         return "relevant_changed"

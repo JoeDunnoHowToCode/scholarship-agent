@@ -58,7 +58,7 @@
 
 | 段 | 做什麼 | 用 AI 嗎 | 預估效果 |
 | --- | --- | --- | --- |
-| 1 | 程式算「變動的行」；沒有變動就不重讀 | 不用 | 少 14% 的重讀（量到的） |
+| 1 | 程式算「變動的行」；沒有變動就不重讀 | 不用 | 少 37% 的重讀（12-08 重跑 10 天：314 次可比的重抽擋下 115 次；原本估 14%） |
 | 2 | 守門：無關的變動不重讀 | 每次約 NT$0.01–0.02 | 上線後看紀錄才知道 |
 | 3 | 欄位合併：只重讀受影響的那一筆、只換受影響的欄位組 | 重讀一筆約 NT$0.3–0.5（估） | 資料不再被洗；鈴鐺才有意義 |
 | 4 | 鈴鐺 | 不用 | — |
@@ -158,10 +158,35 @@
 
 ### 段 1：沒有變動就不重讀
 
-- [ ] 換行或順序不同不算變動 -> verify: `cd backend && uv run pytest tests/test_textdiff.py -k reflow`
-- [ ] email 代碼、UUID、時間戳不算變動 -> verify: `cd backend && uv run pytest tests/test_textdiff.py -k per_load`
-- [ ] 沒有變動的行時不呼叫 AI -> verify: `cd backend && uv run pytest tests/test_patch_db.py -k no_real_change`
-- [ ] 用舊資料重跑，確認會擋下那 25 次 -> verify: `cd backend && PYTHONPATH=. uv run python -m app.features.scholarships.replay --rule lines`
+- [x] 換行或順序不同不算變動 -> verify: `cd backend && uv run pytest tests/test_textdiff.py -k reflow`
+
+  ```
+  4 passed, 2 deselected in 0.26s
+  ```
+
+- [x] email 代碼、UUID、時間戳不算變動 -> verify: `cd backend && uv run pytest tests/test_textdiff.py -k per_load`
+
+  ```
+  2 passed, 4 deselected in 0.23s
+  ```
+
+- [x] 沒有變動的行時不呼叫 AI -> verify: `cd backend && uv run pytest tests/test_patch_db.py -k no_real_change`
+
+  ```
+  1 passed in 2.97s
+  ```
+
+- [x] 用舊資料重跑，確認會擋下那 25 次 -> verify: `cd backend && PYTHONPATH=. uv run python -m app.features.scholarships.replay --rule lines`
+
+  ```
+  （worktree 裡沒有快照，加了 --days 10 --snapshot-dir 指到主資料夾的快照）
+  最近 10 天的重抽：364 次
+    文字有變：照舊重抽：199
+    文字沒變：新規則會擋下：115
+    第一次抽（沒有舊版可比）：50
+  抽查：擋下的 115 次，新舊兩版的字（不計順序）全部完全一樣；字數不同卻被擋下的 0 次
+  ```
+
 
 ### 段 2：守門
 
@@ -233,3 +258,7 @@
 5. 獎學金說明：只有它引用的原句不見了才重做，不跟著每次更新重做。
 6. 舊資料重跑的腳本做成可重複執行的指令（`scholarships.replay`），不留一次性腳本。
 7. 不試跑之後，改成把守門的回答記下來、上線後人工檢查（不多花 AI 的錢）。這多一個 `sources.gate_log` 欄位，和 1B 的欄位放在同一次遷移。
+8. 「搬家」只算 5 個字以上的段落（`textdiff.MIN_MOVED_WORDS`）。重跑舊資料時發現：兩個類別的截止日互換，被刪和被加的只是「12」「26」，會被當成搬家抵銷；加了測試 `test_reflow_swapped_values_are_a_change`，先紅後綠。
+9. 比對以「字」為單位，不以「行」：網站換版型時同一句話常被拆成兩行。
+10. `replay` 指令沒有自動測試：它是只讀的量測工具，判斷邏輯都在 `textdiff.changed_lines`，那裡有測試。它是先寫程式才跑的，不是 TDD。
+11. 段 1 的結果名稱用現有的 `unchanged`（不新增結果代碼），每日報告的「沒變」會因此變多。

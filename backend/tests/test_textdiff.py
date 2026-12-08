@@ -47,6 +47,13 @@ def test_per_load_removal_keeps_ordinary_dates() -> None:
     assert changed_lines(old, new)
 
 
+def test_reflow_swapped_values_are_a_change() -> None:
+    # 兩個類別的截止日互換：每個值都還在頁面上，但對應的類別變了，要算變動（不能當成「搬家」抵銷掉）
+    old = "Category A deadline: 12 February 2027.\nCategory B deadline: 26 February 2027."
+    new = "Category A deadline: 26 February 2027.\nCategory B deadline: 12 February 2027."
+    assert changed_lines(old, new)
+
+
 def test_reflow_does_not_hide_a_real_change() -> None:
     # 換行的同時截止日也改了：要找得到改掉的那幾個字
     new = """Erasmus Mundus Scholarship

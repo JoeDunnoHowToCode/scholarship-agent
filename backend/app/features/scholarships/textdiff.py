@@ -9,6 +9,9 @@ from difflib import SequenceMatcher
 
 from app.features.scholarships.relevance import PER_LOAD
 
+# 一段文字至少這麼多字，一邊不見、一邊出現才當成「搬家」（docs/change-update-plan.md「Claude 自行決定」第 8 點）
+MIN_MOVED_WORDS = 5
+
 
 @dataclass(frozen=True)
 class Lines:
@@ -39,8 +42,9 @@ def changed_lines(old_text: str, new_text: str) -> Lines:
             removed.append(" ".join(old_words[i1:i2]))
         if tag in ("replace", "insert"):
             added.append(" ".join(new_words[j1:j2]))
-    # 搬家：同一段文字在一處被刪、在另一處被加，兩邊各拿掉一次
-    moved = Counter(added) & Counter(removed)
+    # 搬家：同一段文字在一處被刪、在另一處被加，兩邊各拿掉一次。
+    # 只算夠長的段落：兩個類別的截止日互換時，被刪和被加的都只是「12」「26」這種短片段，那是真的變動
+    moved = Counter(piece for piece in added if len(piece.split()) >= MIN_MOVED_WORDS) & Counter(removed)
     return Lines(added=_without(added, moved), removed=_without(removed, moved))
 
 

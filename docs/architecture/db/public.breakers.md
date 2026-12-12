@@ -1,31 +1,31 @@
 # public.breakers
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | id | bigint |  | false |  |  |  |
 | name | varchar(32) |  | false |  |  |  |
 | opened_at | timestamp with time zone |  | true |  |  |  |
 | reason | text |  | true |  |  |  |
 | source_id | bigint |  | true |  | [public.sources](public.sources.md) |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | breakers_name_key | UNIQUE | UNIQUE (name) |
 | breakers_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | breakers_source_id_fkey | FOREIGN KEY | FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE SET NULL |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | breakers_name_key | CREATE UNIQUE INDEX breakers_name_key ON public.breakers USING btree (name) |
 | breakers_pkey | CREATE UNIQUE INDEX breakers_pkey ON public.breakers USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

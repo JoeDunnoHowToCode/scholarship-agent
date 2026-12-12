@@ -1,9 +1,9 @@
 # public.cycles
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | closes_at | timestamp with time zone |  | false |  |  |  |
 | estimated | boolean | false | false |  |  |  |
 | evidence | text |  | true |  |  |  |
@@ -21,20 +21,20 @@
 | timezone_assumed | boolean | false | false |  |  |  |
 | verification | varchar(32) |  | true |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | cycles_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | cycles_scholarship_id_fkey | FOREIGN KEY | FOREIGN KEY (scholarship_id) REFERENCES scholarships(id) ON DELETE CASCADE |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | cycles_pkey | CREATE UNIQUE INDEX cycles_pkey ON public.cycles USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

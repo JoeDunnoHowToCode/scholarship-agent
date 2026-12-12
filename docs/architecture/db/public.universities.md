@@ -1,9 +1,9 @@
 # public.universities
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | country | varchar(2) |  | false |  |  |  |
 | homepage | text |  | false |  |  |  |
 | id | bigint |  | false |  |  |  |
@@ -14,21 +14,21 @@
 | region | varchar(32) |  | true |  |  |  |
 | source_url | text |  | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | universities_homepage_key | UNIQUE | UNIQUE (homepage) |
 | universities_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | universities_homepage_key | CREATE UNIQUE INDEX universities_homepage_key ON public.universities USING btree (homepage) |
 | universities_pkey | CREATE UNIQUE INDEX universities_pkey ON public.universities USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

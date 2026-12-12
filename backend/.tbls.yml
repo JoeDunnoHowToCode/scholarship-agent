@@ -9,4 +9,20 @@ format:
 disableOutputSchema: true  # 不另外輸出 schema.json（內容和 Markdown 重複）
 exclude:
   - alembic_version  # Alembic 自己記遷移版本用的表，不是應用程式的資料
-name: scholar  # 文件標題固定用這個名字，不跟著連到的資料庫名稱變
+name: 資料表與關係  # 文件標題固定用這個名字，不跟著連到的資料庫名稱變
+# 文件裡的標題與表頭改成中文（tbls 預設是英文）。
+# 「Stored procedures and functions」刻意不翻：scripts/gen-docs.sh 靠這個英文標題把那一段拿掉。
+dict:
+  Tables: 資料表
+  Columns: 欄位
+  Constraints: 限制
+  Indexes: 索引
+  Relations: 關聯
+  Name: 名稱
+  Type: 型別
+  Default: 預設值
+  Nullable: 可為空
+  Children: 被誰參照
+  Parents: 參照誰
+  Comment: 說明
+  Definition: 定義

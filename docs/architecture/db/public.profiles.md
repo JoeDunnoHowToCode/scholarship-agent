@@ -1,9 +1,9 @@
 # public.profiles
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | current_major | text |  | true |  |  |  |
 | id | bigint |  | false |  |  |  |
 | nationality | varchar(2) |  | false |  |  |  |
@@ -14,21 +14,21 @@
 | user_id | bigint |  | false |  |  |  |
 | version | integer | 1 | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | profiles_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | profiles_user_id_key | UNIQUE | UNIQUE (user_id) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | profiles_pkey | CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id) |
 | profiles_user_id_key | CREATE UNIQUE INDEX profiles_user_id_key ON public.profiles USING btree (user_id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

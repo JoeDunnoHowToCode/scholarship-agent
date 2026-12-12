@@ -1,9 +1,9 @@
 # public.requirements
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | category_id | bigint |  | true |  | [public.scholarship_categories](public.scholarship_categories.md) |  |
 | count | integer |  | true |  |  |  |
 | details | text |  | true |  |  |  |
@@ -13,21 +13,21 @@
 | required | boolean |  | true |  |  |  |
 | scholarship_id | bigint |  | false |  | [public.scholarships](public.scholarships.md) |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | requirements_category_id_fkey | FOREIGN KEY | FOREIGN KEY (category_id) REFERENCES scholarship_categories(id) ON DELETE CASCADE |
 | requirements_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | requirements_scholarship_id_fkey | FOREIGN KEY | FOREIGN KEY (scholarship_id) REFERENCES scholarships(id) ON DELETE CASCADE |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | requirements_pkey | CREATE UNIQUE INDEX requirements_pkey ON public.requirements USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

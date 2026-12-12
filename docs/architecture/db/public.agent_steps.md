@@ -1,9 +1,9 @@
 # public.agent_steps
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | agent_run_id | bigint |  | false |  | [public.agent_runs](public.agent_runs.md) |  |
 | args | jsonb |  | true |  |  |  |
 | created_at | timestamp with time zone | now() | false |  |  |  |
@@ -16,22 +16,22 @@
 | summary | text |  | false |  |  |  |
 | tool | varchar(64) |  | true |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | agent_steps_agent_run_id_fkey | FOREIGN KEY | FOREIGN KEY (agent_run_id) REFERENCES agent_runs(id) ON DELETE CASCADE |
 | agent_steps_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | agent_steps_pkey | CREATE UNIQUE INDEX agent_steps_pkey ON public.agent_steps USING btree (id) |
 | ix_agent_steps_agent_run_id | CREATE INDEX ix_agent_steps_agent_run_id ON public.agent_steps USING btree (agent_run_id) |
 | ix_agent_steps_created_at | CREATE INDEX ix_agent_steps_created_at ON public.agent_steps USING btree (created_at) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

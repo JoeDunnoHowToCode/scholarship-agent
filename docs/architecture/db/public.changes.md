@@ -1,9 +1,9 @@
 # public.changes
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | changed_at | timestamp with time zone |  | false |  |  |  |
 | field | text |  | false |  |  |  |
 | id | bigint |  | false |  |  |  |
@@ -12,21 +12,21 @@
 | scholarship_id | bigint |  | false |  | [public.scholarships](public.scholarships.md) |  |
 | snapshot_id | bigint |  | true |  | [public.snapshots](public.snapshots.md) |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | changes_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | changes_scholarship_id_fkey | FOREIGN KEY | FOREIGN KEY (scholarship_id) REFERENCES scholarships(id) ON DELETE CASCADE |
 | changes_snapshot_id_fkey | FOREIGN KEY | FOREIGN KEY (snapshot_id) REFERENCES snapshots(id) ON DELETE SET NULL |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | changes_pkey | CREATE UNIQUE INDEX changes_pkey ON public.changes USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

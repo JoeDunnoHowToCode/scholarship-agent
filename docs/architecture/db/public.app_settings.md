@@ -1,29 +1,29 @@
 # public.app_settings
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | id | bigint |  | false |  |  |  |
 | monthly_cap_ntd | double precision |  | true |  |  |  |
 | notify_threshold | integer |  | true |  |  |  |
 | user_id | bigint |  | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | app_settings_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | app_settings_user_id_key | UNIQUE | UNIQUE (user_id) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | app_settings_pkey | CREATE UNIQUE INDEX app_settings_pkey ON public.app_settings USING btree (id) |
 | app_settings_user_id_key | CREATE UNIQUE INDEX app_settings_user_id_key ON public.app_settings USING btree (user_id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

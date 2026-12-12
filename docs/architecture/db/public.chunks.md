@@ -1,9 +1,9 @@
 # public.chunks
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | content_hash | varchar(64) |  | false |  |  |  |
 | embed_model | text |  | true |  |  |  |
 | embedding | vector(1536) |  | true |  |  |  |
@@ -17,21 +17,21 @@
 | text | text |  | false |  |  |  |
 | topics | text[] | '{}'::text[] | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | chunks_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | chunks_snapshot_id_fkey | FOREIGN KEY | FOREIGN KEY (snapshot_id) REFERENCES snapshots(id) ON DELETE CASCADE |
 | chunks_source_id_fkey | FOREIGN KEY | FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | chunks_pkey | CREATE UNIQUE INDEX chunks_pkey ON public.chunks USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

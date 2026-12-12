@@ -1,9 +1,9 @@
 # public.sources
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | agent_run_id | bigint |  | true |  | [public.agent_runs](public.agent_runs.md) |  |
 | check_interval_hours | integer | 24 | false |  |  |  |
 | country | text |  | true |  |  |  |
@@ -34,23 +34,23 @@
 | unreachable_since | date |  | true |  |  |  |
 | url | text |  | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | sources_agent_run_id_fkey | FOREIGN KEY | FOREIGN KEY (agent_run_id) REFERENCES agent_runs(id) ON DELETE SET NULL |
 | sources_parent_id_fkey | FOREIGN KEY | FOREIGN KEY (parent_id) REFERENCES sources(id) |
 | sources_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | sources_url_key | UNIQUE | UNIQUE (url) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | sources_pkey | CREATE UNIQUE INDEX sources_pkey ON public.sources USING btree (id) |
 | sources_url_key | CREATE UNIQUE INDEX sources_url_key ON public.sources USING btree (url) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

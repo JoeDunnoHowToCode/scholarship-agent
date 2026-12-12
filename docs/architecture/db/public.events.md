@@ -1,9 +1,9 @@
 # public.events
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | attempts | integer | 0 | false |  |  |  |
 | created_at | timestamp with time zone |  | false |  |  |  |
 | dedup_key | text |  | false |  |  |  |
@@ -16,22 +16,22 @@
 | status | varchar(16) | 'pending'::character varying | false |  |  |  |
 | user_id | bigint |  | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | events_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | events_scholarship_id_fkey | FOREIGN KEY | FOREIGN KEY (scholarship_id) REFERENCES scholarships(id) ON DELETE CASCADE |
 | events_user_id_dedup_key_key | UNIQUE | UNIQUE (user_id, dedup_key) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | events_pkey | CREATE UNIQUE INDEX events_pkey ON public.events USING btree (id) |
 | events_user_id_dedup_key_key | CREATE UNIQUE INDEX events_user_id_dedup_key_key ON public.events USING btree (user_id, dedup_key) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

@@ -1,9 +1,9 @@
 # public.scholarships
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | amount | text |  | true |  |  |  |
 | countries | text[] | '{}'::text[] | false |  |  |  |
 | coverage | text |  | true |  |  |  |
@@ -32,23 +32,23 @@
 | source_id | bigint |  | true |  | [public.sources](public.sources.md) |  |
 | status | varchar(16) | 'active'::character varying | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | scholarships_duplicate_of_fkey | FOREIGN KEY | FOREIGN KEY (duplicate_of) REFERENCES scholarships(id) ON DELETE SET NULL |
 | scholarships_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | scholarships_source_id_fkey | FOREIGN KEY | FOREIGN KEY (source_id) REFERENCES sources(id) |
 | scholarships_source_id_key_key | UNIQUE | UNIQUE (source_id, key) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | scholarships_pkey | CREATE UNIQUE INDEX scholarships_pkey ON public.scholarships USING btree (id) |
 | scholarships_source_id_key_key | CREATE UNIQUE INDEX scholarships_source_id_key_key ON public.scholarships USING btree (source_id, key) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

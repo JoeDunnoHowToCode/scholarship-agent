@@ -1,9 +1,9 @@
 # public.llm_calls
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | agent_run_id | bigint |  | true |  | [public.agent_runs](public.agent_runs.md) |  |
 | called_at | timestamp with time zone | now() | false |  |  |  |
 | cost_usd | double precision |  | false |  |  |  |
@@ -17,23 +17,23 @@
 | run_id | bigint |  | true |  | [public.runs](public.runs.md) |  |
 | source_id | bigint |  | true |  | [public.sources](public.sources.md) |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | llm_calls_agent_run_id_fkey | FOREIGN KEY | FOREIGN KEY (agent_run_id) REFERENCES agent_runs(id) ON DELETE SET NULL |
 | llm_calls_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | llm_calls_run_id_fkey | FOREIGN KEY | FOREIGN KEY (run_id) REFERENCES runs(id) ON DELETE SET NULL |
 | llm_calls_source_id_fkey | FOREIGN KEY | FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE SET NULL |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | ix_llm_calls_called_at | CREATE INDEX ix_llm_calls_called_at ON public.llm_calls USING btree (called_at) |
 | llm_calls_pkey | CREATE UNIQUE INDEX llm_calls_pkey ON public.llm_calls USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

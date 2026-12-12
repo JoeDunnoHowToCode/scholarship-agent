@@ -1,9 +1,9 @@
 # public.agent_runs
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | cost_usd | double precision | '0'::double precision | false |  |  |  |
 | final_text | text |  | true |  |  |  |
 | finished_at | timestamp with time zone |  | true |  |  |  |
@@ -14,20 +14,20 @@
 | target | varchar(256) |  | true |  |  |  |
 | task | varchar(32) |  | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | agent_runs_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | agent_runs_pkey | CREATE UNIQUE INDEX agent_runs_pkey ON public.agent_runs USING btree (id) |
 | ix_agent_runs_started_at | CREATE INDEX ix_agent_runs_started_at ON public.agent_runs USING btree (started_at) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

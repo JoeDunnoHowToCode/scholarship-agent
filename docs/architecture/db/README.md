@@ -1,8 +1,8 @@
-# scholar
+# 資料表與關係
 
-## Tables
+## 資料表
 
-| Name | Columns | Comment | Type |
+| 名稱 | 欄位 | 說明 | 型別 |
 | ---- | ------- | ------- | ---- |
 | [public.agent_runs](public.agent_runs.md) | 9 |  | BASE TABLE |
 | [public.agent_steps](public.agent_steps.md) | 11 |  | BASE TABLE |
@@ -23,7 +23,7 @@
 | [public.sources](public.sources.md) | 29 |  | BASE TABLE |
 | [public.universities](public.universities.md) | 9 |  | BASE TABLE |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

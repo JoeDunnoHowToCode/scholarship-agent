@@ -47,13 +47,22 @@ workspace "留學獎學金 Agent" "自動收集歐洲留學獎學金，依使用
 
     views {
         systemContext agent "SystemContext" "第 1 層：系統、使用者與外部服務" {
+            title "第 1 層：系統情境"
             include *
             autoLayout lr
         }
 
         container agent "Containers" "第 2 層：系統裡各自執行的幾大塊" {
+            title "第 2 層：容器"
             include *
             autoLayout lr
+        }
+
+        // 方塊上的類型標籤（預設是英文的 Person、Software System、Container）
+        terminology {
+            person "人"
+            softwareSystem "軟體系統"
+            container "容器"
         }
     }
 }

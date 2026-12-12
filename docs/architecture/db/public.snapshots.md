@@ -1,9 +1,9 @@
 # public.snapshots
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | content_hash | varchar(64) |  | false |  |  |  |
 | etag | text |  | true |  |  |  |
 | fetched_at | timestamp with time zone |  | false |  |  |  |
@@ -15,20 +15,20 @@
 | source_id | bigint |  | false |  | [public.sources](public.sources.md) |  |
 | url | text |  | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | snapshots_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | snapshots_source_id_fkey | FOREIGN KEY | FOREIGN KEY (source_id) REFERENCES sources(id) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | snapshots_pkey | CREATE UNIQUE INDEX snapshots_pkey ON public.snapshots USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

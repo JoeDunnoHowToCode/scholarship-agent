@@ -1,9 +1,9 @@
 # public.matches
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | cap | integer |  | true |  |  |  |
 | category_name | text |  | false |  |  |  |
 | checks | jsonb |  | false |  |  |  |
@@ -20,22 +20,22 @@
 | unclear | text[] | '{}'::text[] | false |  |  |  |
 | user_id | bigint |  | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | matches_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | matches_scholarship_id_fkey | FOREIGN KEY | FOREIGN KEY (scholarship_id) REFERENCES scholarships(id) ON DELETE CASCADE |
 | matches_user_id_scholarship_id_category_name_key | UNIQUE | UNIQUE (user_id, scholarship_id, category_name) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | matches_pkey | CREATE UNIQUE INDEX matches_pkey ON public.matches USING btree (id) |
 | matches_user_id_scholarship_id_category_name_key | CREATE UNIQUE INDEX matches_user_id_scholarship_id_category_name_key ON public.matches USING btree (user_id, scholarship_id, category_name) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

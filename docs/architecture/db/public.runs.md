@@ -1,30 +1,30 @@
 # public.runs
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | counts | jsonb | '{}'::jsonb | false |  |  |  |
 | finished_at | timestamp with time zone |  | true |  |  |  |
 | id | bigint |  | false | [public.llm_calls](public.llm_calls.md) |  |  |
 | local_date | date |  | false |  |  |  |
 | started_at | timestamp with time zone |  | false |  |  |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | runs_local_date_key | UNIQUE | UNIQUE (local_date) |
 | runs_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | runs_local_date_key | CREATE UNIQUE INDEX runs_local_date_key ON public.runs USING btree (local_date) |
 | runs_pkey | CREATE UNIQUE INDEX runs_pkey ON public.runs USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

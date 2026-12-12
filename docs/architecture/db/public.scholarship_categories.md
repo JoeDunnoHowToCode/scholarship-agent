@@ -1,9 +1,9 @@
 # public.scholarship_categories
 
-## Columns
+## 欄位
 
-| Name | Type | Default | Nullable | Children | Parents | Comment |
-| ---- | ---- | ------- | -------- | -------- | ------- | ------- |
+| 名稱 | 型別 | 預設值 | 可為空 | 被誰參照 | 參照誰 | 說明 |
+| ---- | ---- | ------ | ------ | -------- | ------ | ---- |
 | amount | text |  | true |  |  |  |
 | countries | text[] | '{}'::text[] | false |  |  |  |
 | degree_conditions | text |  | true |  |  |  |
@@ -14,20 +14,20 @@
 | quota | integer |  | true |  |  |  |
 | scholarship_id | bigint |  | false |  | [public.scholarships](public.scholarships.md) |  |
 
-## Constraints
+## 限制
 
-| Name | Type | Definition |
+| 名稱 | 型別 | 定義 |
 | ---- | ---- | ---------- |
 | scholarship_categories_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 | scholarship_categories_scholarship_id_fkey | FOREIGN KEY | FOREIGN KEY (scholarship_id) REFERENCES scholarships(id) ON DELETE CASCADE |
 
-## Indexes
+## 索引
 
-| Name | Definition |
+| 名稱 | 定義 |
 | ---- | ---------- |
 | scholarship_categories_pkey | CREATE UNIQUE INDEX scholarship_categories_pkey ON public.scholarship_categories USING btree (id) |
 
-## Relations
+## 關聯
 
 ```mermaid
 erDiagram

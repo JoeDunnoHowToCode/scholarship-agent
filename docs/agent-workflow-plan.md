@@ -272,4 +272,4 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
   frontend：npm run build ✓ built in 484ms
   scripts/tests：17 passed
   ```
-- [ ] `feat/architecture-docs` 合併後，把 `architecture` 加進 required checks -> verify: `gh api repos/JoeDunnoHowToCode/scholarship-agent/rulesets/<id>` 包含 `architecture`
+- [x] ~~`feat/architecture-docs` 合併後，把 `architecture` 加進 required checks~~ **不適用（2026-12-12）**：PR #2 已關閉，改由 PR #10（ADR-144）取代且不加 CI 檢查，無需修改 ruleset

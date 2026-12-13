@@ -1,9 +1,26 @@
 """Gemini PR 單次審查腳本（只用 Python 標準函式庫，對齊 scripts/pr_policy.py）。"""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 import json
+import os
+from pathlib import Path
 import re
+import subprocess
+import sys
 from typing import Any, Literal
+import urllib.error
+import urllib.request
+
+# 經 Google /v1beta/models 實查確認的免費額度模型鏈（強到弱；撞 429/404/503 自動往下跳）
+DEFAULT_MODELS: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash-preview",
+    "gemini-3.5-flash-lite",
+)
+_FALLBACK_HTTP_CODES = {404, 429, 503}
 
 # 這些 lockfile 動輒數千行，送進 AI 會浪費 TPM 且沒有審查價值
 _EXCLUDED_SUFFIXES = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock")
@@ -148,3 +165,112 @@ def format_comment(result: ReviewResult, threshold: int = 6) -> str:
         lines += [_format_finding(f) for f in result.recorded]
 
     return "\n".join(lines) + "\n"
+
+
+def _call_gemini_rest(model: str, prompt: str, api_key: str) -> str:
+    """用標準函式庫單次呼叫 Gemini REST API，強制要求 JSON 輸出。"""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    body = json.dumps(
+        {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "temperature": 0.1,
+                "responseMimeType": "application/json",
+            },
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    parts = data["candidates"][0]["content"]["parts"]
+    return "".join(str(p.get("text") or "") for p in parts)
+
+
+def call_with_fallback(
+    prompt: str,
+    api_key: str,
+    models: tuple[str, ...] = DEFAULT_MODELS,
+    caller: Callable[[str, str, str], str] = _call_gemini_rest,
+) -> tuple[str, dict[str, Any]]:
+    """依序嘗試模型鏈；遇到 429/404/503 自動切換下一個，全部失敗則丟出 RuntimeError。"""
+    errors: list[str] = []
+    for model in models:
+        try:
+            raw = caller(model, prompt, api_key)
+            return model, extract_json(raw)
+        except urllib.error.HTTPError as exc:
+            if exc.code in _FALLBACK_HTTP_CODES:
+                print(f"::warning::模型 {model} 回傳 HTTP {exc.code}，自動切換下一個模型", file=sys.stderr)
+                errors.append(f"{model}: HTTP {exc.code}")
+                continue
+            raise
+    raise RuntimeError(f"所有備援模型皆無法完成審查：{'; '.join(errors)}")
+
+
+# ---- 以下為 GitHub Actions 執行入口（透過 gh CLI 讀 PR / issue / diff） ----
+
+
+def _run_gh(*args: str) -> str:
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+
+
+def _build_prompt(repo: str, pr_number: str, pr_view: str, issue_view: str, diff: str, rules: str) -> str:
+    return (
+        f"你是 {repo} 的程式審查者，請以繁體中文審查 PR #{pr_number}。\n\n"
+        f"## 審查準則\n{rules}\n\n"
+        f"## PR 資訊\n{pr_view}\n\n"
+        f"## 對應 Issue\n{issue_view or '（無對應 issue）'}\n\n"
+        f"## PR Diff（已排除 lockfile）\n```diff\n{diff}\n```\n\n"
+        "請只回傳符合以下 JSON 結構的物件（不要多餘文字）：\n"
+        '{"summary": "繁體中文一句到三句總結", "findings": ['
+        '{"category": "security|data-integrity|correctness|breaking-change|verification-gap", '
+        '"file": "相對路徑", "line": 12, "impact": 1, "likelihood": 1, '
+        '"detail": "具體原因", "suggestion": "修正建議"}]}'
+    )
+
+
+def main() -> int:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        print("::error::未設定 GEMINI_API_KEY secret，請到 repo Settings → Secrets → Actions 新增", file=sys.stderr)
+        return 1
+
+    repo = os.environ["GITHUB_REPOSITORY"]
+    pr_number = os.environ["PR_NUMBER"]
+    threshold = int(os.environ.get("REVIEW_THRESHOLD", "6"))
+    rules_path = Path(os.environ.get("REVIEW_RULES_PATH", ".github/REVIEW_RULES.md"))
+    rules = rules_path.read_text(encoding="utf-8") if rules_path.exists() else ""
+
+    pr_view = _run_gh("pr", "view", pr_number, "--json", "title,body,files")
+    pr_meta = json.loads(pr_view)
+    pr_body = str(pr_meta.get("body") or "")
+
+    issue_match = re.search(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", pr_body, re.IGNORECASE)
+    issue_view = ""
+    if issue_match:
+        issue_view = _run_gh("issue", "view", issue_match.group(1), "--json", "title,body,labels")
+
+    raw_diff = _run_gh("pr", "diff", pr_number)
+    diff = filter_diff(raw_diff)
+    prompt = _build_prompt(repo, pr_number, pr_view, issue_view, diff, rules)
+
+    try:
+        used_model, payload = call_with_fallback(prompt, api_key)
+        result = evaluate(payload, model=used_model, threshold=threshold)
+    except Exception as exc:  # noqa: BLE001
+        print(f"::error::Gemini 審查失敗：{exc}", file=sys.stderr)
+        return 1
+
+    comment_md = format_comment(result, threshold=threshold)
+    Path("review.md").write_text(comment_md, encoding="utf-8")
+    subprocess.run(["gh", "pr", "comment", pr_number, "--body-file", "review.md"], check=True)
+    return 0 if result.verdict == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

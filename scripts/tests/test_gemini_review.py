@@ -38,3 +38,74 @@ def test_extract_json_parses_raw_and_fenced_and_rejects_invalid() -> None:
         gemini_review.extract_json("not json at all")
     with pytest.raises(ValueError):
         gemini_review.extract_json("")
+
+
+def test_evaluate_classifies_by_impact_times_likelihood() -> None:
+    payload = {
+        "summary": "發現 1 個高風險與 1 個觀察項目",
+        "findings": [
+            {
+                "category": "security",
+                "file": "backend/app/auth.py",
+                "line": 12,
+                "impact": 3,
+                "likelihood": 2,
+                "detail": "缺少權限檢查",
+                "suggestion": "加上 user_id 檢查",
+            },
+            {
+                "category": "correctness",
+                "file": "backend/app/sync.py",
+                "line": 44,
+                "impact": 3,
+                "likelihood": 1,
+                "detail": "極端併發下可能重複寫入",
+                "suggestion": "未來可加鎖",
+            },
+            {
+                "category": "correctness",
+                "file": "backend/app/utils.py",
+                "line": 5,
+                "impact": 1,
+                "likelihood": 2,
+                "detail": "變數命名可更清楚",
+                "suggestion": "",
+            },
+        ],
+    }
+    res = gemini_review.evaluate(payload, model="gemini-4-hydrogen", threshold=6)
+    assert res.verdict == "FAIL"
+    assert len(res.blocking) == 1
+    assert res.blocking[0].score == 6
+    assert len(res.recorded) == 1
+    assert res.recorded[0].score == 3
+    assert res.ignored_count == 1
+
+    pass_res = gemini_review.evaluate(
+        {"summary": "只有觀察", "findings": [payload["findings"][1]]},
+        model="gemini-4-hydrogen",
+        threshold=6,
+    )
+    assert pass_res.verdict == "PASS"
+    assert len(pass_res.blocking) == 0
+    assert len(pass_res.recorded) == 1
+
+
+def test_evaluate_rejects_invalid_score_bounds() -> None:
+    import pytest
+
+    bad = {
+        "summary": "bad",
+        "findings": [
+            {
+                "category": "security",
+                "file": "a.py",
+                "line": 1,
+                "impact": 4,
+                "likelihood": 2,
+                "detail": "out of bounds",
+            }
+        ],
+    }
+    with pytest.raises(ValueError):
+        gemini_review.evaluate(bad, model="gemini-4-hydrogen")

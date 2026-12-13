@@ -95,10 +95,38 @@
 
 ## Checklist
 
-- [ ] `filter_diff` 排除 lockfile 並在超過 `max_chars` 時截斷 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k filter_diff`
-- [ ] `extract_json` 可解析純 JSON 與 markdown json code fence，無效文字拋出 ValueError -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k extract_json`
-- [ ] `evaluate` 依 `impact * likelihood` 分類：`>= 6` 歸 blocking（FAIL）、`3..5` 歸 recorded（PASS）、`<= 2` 歸 ignored（PASS），並拒絕超出 `1..3` 範圍的分數 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k evaluate`
-- [ ] `format_comment` 輸出繁體中文 Markdown（含 verdict、模型名稱、summary、blocking 與 recorded，不含 ignored） -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k format_comment`
-- [ ] `call_with_fallback` 在 429 / 404 / 503 時自動切換下一個模型，全部失敗時拋出 RuntimeError -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k fallback`
-- [ ] `.github/REVIEW_RULES.md`、`.github/pull_request_template.md` 與 `.github/workflows/gemini-review.yml` 建立完成且 YAML 格式有效 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/python -c "import yaml; yaml.safe_load(open('.github/workflows/gemini-review.yml'))"`
-- [ ] 專案完整後端與腳本檢查通過（不破壞既有測試與規則） -> verify: `cd /Users/joe/Develop/scholarship-agent/backend && uv run pytest -q ../scripts/tests tests && uv run ruff check . && uv run mypy app`
+- [x] `filter_diff` 排除 lockfile 並在超過 `max_chars` 時截斷 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k filter_diff`
+  ```
+  scripts/tests/test_gemini_review.py .                                    [100%]
+  1 passed in 0.01s
+  ```
+- [x] `extract_json` 可解析純 JSON 與 markdown json code fence，無效文字拋出 ValueError -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k extract_json`
+  ```
+  scripts/tests/test_gemini_review.py .                                    [100%]
+  1 passed, 1 deselected in 0.01s
+  ```
+- [x] `evaluate` 依 `impact * likelihood` 分類：`>= 6` 歸 blocking（FAIL）、`3..5` 歸 recorded（PASS）、`<= 2` 歸 ignored（PASS），並拒絕超出 `1..3` 範圍的分數 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k evaluate`
+  ```
+  scripts/tests/test_gemini_review.py ..                                   [100%]
+  2 passed, 2 deselected in 0.02s
+  ```
+- [x] `format_comment` 輸出繁體中文 Markdown（含 verdict、模型名稱、summary、blocking 與 recorded，不含 ignored） -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k format_comment`
+  ```
+  scripts/tests/test_gemini_review.py .                                    [100%]
+  1 passed, 4 deselected in 0.01s
+  ```
+- [x] `call_with_fallback` 在 429 / 404 / 503 時自動切換下一個模型，全部失敗時拋出 RuntimeError -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k fallback`
+  ```
+  scripts/tests/test_gemini_review.py .                                    [100%]
+  1 passed, 5 deselected in 0.01s
+  ```
+- [x] `.github/REVIEW_RULES.md`、`.github/pull_request_template.md` 與 `.github/workflows/gemini-review.yml` 建立完成且 YAML 格式有效 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/python -c "import yaml; yaml.safe_load(open('.github/workflows/gemini-review.yml'))"`
+  ```
+  YAML OK: ['gemini-review']
+  ```
+- [x] 專案完整後端與腳本檢查通過（不破壞既有測試與規則） -> verify: `cd /Users/joe/Develop/scholarship-agent/backend && uv run pytest -q ../scripts/tests tests && uv run ruff check . && uv run mypy app`
+  ```
+  514 passed, 1 warning in 23.11s
+  All checks passed!
+  Success: no issues found in 128 source files
+  ```

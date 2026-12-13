@@ -152,6 +152,7 @@ def test_format_comment_includes_model_blocking_and_recorded_only() -> None:
 
 def test_call_with_fallback_switches_on_429_404_503_and_raises_when_exhausted() -> None:
     import urllib.error
+
     import pytest
 
     tried: list[str] = []

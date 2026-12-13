@@ -1,16 +1,16 @@
 """Gemini PR 單次審查腳本（只用 Python 標準函式庫，對齊 scripts/pr_policy.py）。"""
 
-from collections.abc import Callable
-from dataclasses import dataclass
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any, Literal
 import urllib.error
 import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
 
 # 經 Google /v1beta/models 實查確認的免費額度模型鏈（強到弱；撞 429/404/503 自動往下跳）
 DEFAULT_MODELS: tuple[str, ...] = (
@@ -58,7 +58,7 @@ def extract_json(raw: str) -> dict[str, Any]:
     except json.JSONDecodeError as exc:
         raise ValueError(f"無法解析 Gemini JSON：{exc}") from exc
     if not isinstance(parsed, dict):
-        raise ValueError("Gemini 回傳的 JSON 根節點必須是物件")
+        raise TypeError("Gemini 回傳的 JSON 根節點必須是物件")
     return parsed
 
 
@@ -98,7 +98,7 @@ def evaluate(payload: dict[str, Any], model: str, threshold: int = 6) -> ReviewR
     summary = str(payload.get("summary") or "").strip()
     raw_findings = payload.get("findings")
     if not isinstance(raw_findings, list):
-        raise ValueError("findings 必須是陣列")
+        raise TypeError("findings 必須是陣列")
 
     blocking: list[Finding] = []
     recorded: list[Finding] = []
@@ -106,7 +106,7 @@ def evaluate(payload: dict[str, Any], model: str, threshold: int = 6) -> ReviewR
 
     for item in raw_findings:
         if not isinstance(item, dict):
-            raise ValueError("每個 finding 必須是物件")
+            raise TypeError("每個 finding 必須是物件")
         impact = _validate_rating(item.get("impact"), "impact")
         likelihood = _validate_rating(item.get("likelihood"), "likelihood")
         line_val = item.get("line")

@@ -148,3 +148,39 @@ def test_format_comment_includes_model_blocking_and_recorded_only() -> None:
     assert "backend/app/sync.py:44" in md
     assert "3 分" in md
     assert "不擋合併" in md
+
+
+def test_call_with_fallback_switches_on_429_404_503_and_raises_when_exhausted() -> None:
+    import urllib.error
+    import pytest
+
+    tried: list[str] = []
+
+    def fake_caller(model: str, prompt: str, api_key: str) -> str:
+        tried.append(model)
+        if model == "gemini-4-hydrogen":
+            raise urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)  # type: ignore[arg-type]
+        if model == "gemini-3.8-flash":
+            raise urllib.error.HTTPError("url", 404, "Not Found", {}, None)  # type: ignore[arg-type]
+        return '{"summary": "ok", "findings": []}'
+
+    used_model, payload = gemini_review.call_with_fallback(
+        prompt="review",
+        api_key="dummy",
+        models=("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"),
+        caller=fake_caller,
+    )
+    assert used_model == "gemini-3.6-flash"
+    assert payload == {"summary": "ok", "findings": []}
+    assert tried == ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"]
+
+    def always_503(model: str, prompt: str, api_key: str) -> str:
+        raise urllib.error.HTTPError("url", 503, "Unavailable", {}, None)  # type: ignore[arg-type]
+
+    with pytest.raises(RuntimeError):
+        gemini_review.call_with_fallback(
+            prompt="review",
+            api_key="dummy",
+            models=("gemini-4-hydrogen", "gemini-3.5-flash-lite"),
+            caller=always_503,
+        )

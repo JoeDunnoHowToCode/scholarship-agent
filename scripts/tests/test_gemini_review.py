@@ -109,3 +109,42 @@ def test_evaluate_rejects_invalid_score_bounds() -> None:
     }
     with pytest.raises(ValueError):
         gemini_review.evaluate(bad, model="gemini-4-hydrogen")
+
+
+def test_format_comment_includes_model_blocking_and_recorded_only() -> None:
+    res = gemini_review.ReviewResult(
+        summary="整體正常，有 1 個必改項目與 1 個觀察項目",
+        blocking=[
+            gemini_review.Finding(
+                category="security",
+                file="backend/app/auth.py",
+                line=12,
+                impact=3,
+                likelihood=2,
+                detail="缺少權限檢查",
+                suggestion="加上 user_id 檢查",
+            )
+        ],
+        recorded=[
+            gemini_review.Finding(
+                category="correctness",
+                file="backend/app/sync.py",
+                line=44,
+                impact=3,
+                likelihood=1,
+                detail="極端併發可能重複寫入",
+                suggestion="",
+            )
+        ],
+        ignored_count=2,
+        verdict="FAIL",
+        model="gemini-4-hydrogen",
+    )
+    md = gemini_review.format_comment(res, threshold=6)
+    assert "FAIL" in md
+    assert "gemini-4-hydrogen" in md
+    assert "backend/app/auth.py:12" in md
+    assert "6 分" in md
+    assert "backend/app/sync.py:44" in md
+    assert "3 分" in md
+    assert "不擋合併" in md

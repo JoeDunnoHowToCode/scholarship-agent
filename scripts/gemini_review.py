@@ -1,8 +1,9 @@
 """Gemini PR 單次審查腳本（只用 Python 標準函式庫，對齊 scripts/pr_policy.py）。"""
 
+from dataclasses import dataclass
 import json
 import re
-from typing import Any
+from typing import Any, Literal
 
 # 這些 lockfile 動輒數千行，送進 AI 會浪費 TPM 且沒有審查價值
 _EXCLUDED_SUFFIXES = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock")
@@ -42,3 +43,79 @@ def extract_json(raw: str) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise ValueError("Gemini 回傳的 JSON 根節點必須是物件")
     return parsed
+
+
+@dataclass(frozen=True)
+class Finding:
+    category: str
+    file: str
+    line: int | None
+    impact: int
+    likelihood: int
+    detail: str
+    suggestion: str = ""
+
+    @property
+    def score(self) -> int:
+        return self.impact * self.likelihood
+
+
+@dataclass(frozen=True)
+class ReviewResult:
+    summary: str
+    blocking: list[Finding]
+    recorded: list[Finding]
+    ignored_count: int
+    verdict: Literal["PASS", "FAIL"]
+    model: str
+
+
+def _validate_rating(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not (1 <= value <= 3):
+        raise ValueError(f"{name} 必須是 1 到 3 的整數，收到：{value!r}")
+    return value
+
+
+def evaluate(payload: dict[str, Any], model: str, threshold: int = 6) -> ReviewResult:
+    """依 impact × likelihood 分類問題；>= threshold 為 blocking（FAIL），3..threshold-1 為 recorded，<= 2 忽略。"""
+    summary = str(payload.get("summary") or "").strip()
+    raw_findings = payload.get("findings")
+    if not isinstance(raw_findings, list):
+        raise ValueError("findings 必須是陣列")
+
+    blocking: list[Finding] = []
+    recorded: list[Finding] = []
+    ignored_count = 0
+
+    for item in raw_findings:
+        if not isinstance(item, dict):
+            raise ValueError("每個 finding 必須是物件")
+        impact = _validate_rating(item.get("impact"), "impact")
+        likelihood = _validate_rating(item.get("likelihood"), "likelihood")
+        line_val = item.get("line")
+        line = int(line_val) if isinstance(line_val, int) and not isinstance(line_val, bool) else None
+        finding = Finding(
+            category=str(item.get("category") or "unknown"),
+            file=str(item.get("file") or "?"),
+            line=line,
+            impact=impact,
+            likelihood=likelihood,
+            detail=str(item.get("detail") or ""),
+            suggestion=str(item.get("suggestion") or ""),
+        )
+        if finding.score >= threshold:
+            blocking.append(finding)
+        elif finding.score >= 3:
+            recorded.append(finding)
+        else:
+            ignored_count += 1
+
+    verdict: Literal["PASS", "FAIL"] = "FAIL" if blocking else "PASS"
+    return ReviewResult(
+        summary=summary,
+        blocking=blocking,
+        recorded=recorded,
+        ignored_count=ignored_count,
+        verdict=verdict,
+        model=model,
+    )

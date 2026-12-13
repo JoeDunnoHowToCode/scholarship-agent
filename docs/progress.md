@@ -70,6 +70,6 @@
 
 - 斷路器事件的兩個漏洞（2026-11-29，計畫 `docs/breaker-listing-plan.md`，ADR-140、141，已推上 main）：11-25 來源 #10467（Imperial 的獎學金總表）一次抽取 NT$6.7，超過每個來源 NT$5 的上限，斷路器打開，AI 停了 3 天（11-28 手動重設）。你選漏洞一 B、漏洞二 B：抽取的 AI 標記「很多種獎學金的總表頁」（提示詞 outline-13、extract-20），核對通過就停用、候選直接排除，每日報告列出來；斷路器記下是哪個來源造成的（遷移 `breakers.source_id`），那個來源停用後新的一輪開始前自動關回並通知，其他原因照舊等你重設；斷路器開著時每日報告每天寫一行。實跑：#10467 判成總表、核對通過，4 個一頁多筆的正常來源都沒誤判（NT$1.4）。學習卡第 21 張
 
-- 架構圖只留兩張（2026-12-08，issue #9，PR 待你審）：`docs/architecture/` 放整體大地圖（C4 第 1、2 層）和資料表關係圖（18 張表，含 main 上最新的遷移）；`scripts/gen-docs.sh` 手動重新產生，CI 不檢查。取代 PR #2 的六種視圖：API 端點檔、前端依賴圖、import-linter、dependency-cruiser、CI 新鮮度檢查都不要（使用者 12-08 選 C）
+- 架構圖只留兩張（2026-12-08，issue #9，PR #10 已合併，ADR-144）：`docs/architecture/` 放整體大地圖（C4 第 1、2 層）和資料表關係圖（18 張表，含 main 上最新的遷移）；`scripts/gen-docs.sh` 手動重新產生，CI 不檢查。取代 PR #2 的六種視圖：API 端點檔、前端依賴圖、import-linter、dependency-cruiser、CI 新鮮度檢查都不要（使用者 12-08 選 C）
 
 下一步：段 10 清理（刪除要你同意）；ADR-118 每日檢查要搬到哪台機器待你決定；offered 要再降，要換更獨立的檢查者（決策簡報的 C 或 D）；標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

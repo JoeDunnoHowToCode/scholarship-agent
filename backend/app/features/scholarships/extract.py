@@ -604,15 +604,8 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
         # 之前是程式判斷不是獎學金而停用的，這次判斷改了：自己打開（使用者在設定頁停用的不動）
         source.enabled, source.disabled_at, source.review_note = True, None, None
         row.status = ScholarshipStatus.ACTIVE  # 之後每天的 refresh 會依申請期再決定要不要封存
-    # 同一頁的其他獎學金（ADR-108）：整份抽的網頁才做，每個各抽一次、存成自己的一筆
-    others = list({award_key(o.name): o.name for o in verified.other_scholarships if award_key(o.name)}.items())
-    if extracted.get("mode") == "whole":
-        for key, name in others[:MAX_OTHERS]:
-            other_verified, other_extracted = build_extraction(session, llm, source, snapshots, meta, focus=name)
-            if not has_own_details(other_verified):
-                continue  # 頁面只列了名字或連結（外部資助管道），不算同一頁的另一個獎學金
-            kept.add(save(session, source, other_verified, other_extracted, latest.id, key).id)
-    archive_gone(session, source.id, kept)
+    # 2026-12-14 使用者選 4C-1（修改 ADR-108）：不再花錢用 focus 另抽同頁其他獎學金，
+    # 也不自動封存既有的同頁獎學金；other_scholarships 已存在主角的 extracted 中供詳細頁直接列出
     checks = " ".join(f"{f}={status[f]}" for f in ("nationality", "degrees"))
     flagged = len(status["categories"]) + len(status["issues"])
     return (

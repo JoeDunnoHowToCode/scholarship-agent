@@ -175,6 +175,13 @@ class ChangeOut(BaseModel):
     text: str
 
 
+class OtherScholarshipOut(BaseModel):
+    """同一個官方網頁提到的其他獎學金（4C-1，修改 ADR-108）：只列名稱與原文，不另外花 AI 抽取。"""
+
+    name: str
+    evidence: str | None = None
+
+
 class ScholarshipDetail(BaseModel):
     id: int
     name: str
@@ -219,6 +226,7 @@ class ScholarshipDetail(BaseModel):
     requirements: list[RequirementOut]
     scores: list[ScoreOut]
     changes: list[ChangeOut]
+    other_scholarships: list[OtherScholarshipOut] = []
 
 
 def country_list(codes: list[str]) -> list[Country]:
@@ -550,4 +558,9 @@ def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDeta
         requirements=requirements,
         scores=scores,
         changes=changes,
+        other_scholarships=[
+            OtherScholarshipOut(name=o["name"], evidence=o.get("evidence"))
+            for o in extracted.get("other_scholarships", [])
+            if o.get("name")
+        ],
     )

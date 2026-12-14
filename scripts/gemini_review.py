@@ -231,7 +231,7 @@ def _call_gemini_rest(model: str, prompt: str, api_key: str) -> str:
         headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=90) as resp:
+    with urllib.request.urlopen(req, timeout=60) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return extract_response_text(data)
 
@@ -254,6 +254,10 @@ def call_with_fallback(
                 errors.append(f"{model}: HTTP {exc.code}")
                 continue
             raise
+        except (TimeoutError, urllib.error.URLError) as exc:
+            print(f"::warning::模型 {model} 逾時或連線異常（{exc}），自動切換下一個模型", file=sys.stderr)
+            errors.append(f"{model}: {exc}")
+            continue
     raise RuntimeError(f"所有備援模型皆無法完成審查：{'; '.join(errors)}")
 
 

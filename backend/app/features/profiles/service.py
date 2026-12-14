@@ -40,7 +40,7 @@ class ProfileIn(BaseModel):
 
 
 class ProfileOut(ProfileIn):
-    """API 回傳的個人資料：多了版本號與更新時間。資料表物件不直接回傳（CLAUDE.md）。"""
+    """API 回傳的個人資料：多了版本號與更新時間。資料表物件不直接回傳（AGENTS.md）。"""
 
     version: int
     updated_at: datetime

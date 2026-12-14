@@ -417,7 +417,7 @@ def finish_daily_run(run_id: int) -> str:
         if run is not None:
             finished = datetime.now(UTC)
             run.finished_at = finished
-            # JSONB 欄位整個重新指定（CLAUDE.md 程式規範）
+            # JSONB 欄位整個重新指定（AGENTS.md 程式規範）
             run.counts = {**run.counts, "sources": sources, "cycles": dict(cycles), "scores": scores, "events": events}
             # 每日檢查報告（ADR-076）：每一輪都讓你知道做了沒、做了什麼；同一輪只送一則（去重鍵 run:id）
             new_events = sum(n for kind, n in events.items() if kind.endswith(":pending"))

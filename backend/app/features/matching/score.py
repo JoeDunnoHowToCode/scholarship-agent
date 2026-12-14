@@ -264,7 +264,7 @@ def score_all(session: Session, llm: StructuredLLM, model_id: str, profile: Prof
                 session.add(Match(user_id=profile.user_id, scholarship_id=row.id, category_name=key[1], **values))
             else:
                 for name, value in values.items():
-                    setattr(match, name, value)  # JSONB 欄位整個重新指定（CLAUDE.md 程式規範）
+                    setattr(match, name, value)  # JSONB 欄位整個重新指定（AGENTS.md 程式規範）
             counts["scored"] += 1
         session.commit()  # 每筆獎學金各自一個交易：中途停下，已評好的不會不見
     # 已經不存在的類別（重抽後改名或刪掉）：刪掉它們的評分

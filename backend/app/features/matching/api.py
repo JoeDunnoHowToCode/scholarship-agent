@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/matches", tags=["評分"])
 
 
 class MatchOut(BaseModel):
-    """一筆評分；資料表物件不直接回傳（CLAUDE.md）。"""
+    """一筆評分；資料表物件不直接回傳（AGENTS.md）。"""
 
     scholarship_id: int
     name: str

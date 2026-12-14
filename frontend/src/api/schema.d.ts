@@ -639,7 +639,7 @@ export interface components {
         };
         /**
          * MatchOut
-         * @description 一筆評分；資料表物件不直接回傳（CLAUDE.md）。
+         * @description 一筆評分；資料表物件不直接回傳（AGENTS.md）。
          */
         MatchOut: {
             /** Scholarship Id */
@@ -715,7 +715,7 @@ export interface components {
         };
         /**
          * ProfileOut
-         * @description API 回傳的個人資料：多了版本號與更新時間。資料表物件不直接回傳（CLAUDE.md）。
+         * @description API 回傳的個人資料：多了版本號與更新時間。資料表物件不直接回傳（AGENTS.md）。
          */
         ProfileOut: {
             /**

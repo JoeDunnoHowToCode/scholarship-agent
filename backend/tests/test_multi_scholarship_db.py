@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.features.scholarships.extract import extract_source
+from app.features.scholarships import api
+from app.features.scholarships.extract import build_extraction, current_prompts, documents, extract_source
 from app.features.scholarships.models import Scholarship, ScholarshipStatus
 from app.features.scholarships.schemas import (
     AmountDraft,
@@ -93,23 +94,27 @@ class MultiLLM(FakeLLM):
         return super().extract(prompt, schema)
 
 
-def test_other_scholarships_on_the_page_are_saved_and_archived_when_gone(tmp_path: Path) -> None:
+def test_other_scholarships_are_listed_on_detail_without_focus_extraction(tmp_path: Path) -> None:
+    """2026-12-14 使用者選 4C-1（修改 ADR-108）：不再用 focus 另外花錢抽同頁其他獎學金，
+    改在詳情 API 回傳 other_scholarships 清單；既有同頁獎學金原樣保留，不封存。"""
     session = SessionLocal()
     try:
         source = source_with_page(session, tmp_path)
-        extract_source(session, MultiLLM(["Regional Grant"]), source)  # type: ignore[arg-type]
+        llm: Any = MultiLLM(["Regional Grant"])
+        extract_source(session, llm, source)
         rows = {row.key: row for row in session.scalars(select(Scholarship).where(Scholarship.source_id == source.id))}
-        assert sorted(rows) == ["main", "regionalgrant"]
-        assert (rows["main"].name, rows["regionalgrant"].name) == ("Test Global Scholarship", "Regional Grant")
-        assert rows["regionalgrant"].extracted["focus"] == "Regional Grant"
-        # AI 這次寫成 Regional Grants：同一來源內名稱很像（相似度 ≥ 0.9）就是同一筆，不另外新增
-        extract_source(session, MultiLLM(["Regional Grants"]), source, force=True)  # type: ignore[arg-type]
-        keys = sorted(session.scalars(select(Scholarship.key).where(Scholarship.source_id == source.id)))
-        assert keys == ["main", "regionalgrant"] and rows["regionalgrant"].name == "Regional Grants"
-        # 頁面上不再出現：封存，不刪
-        extract_source(session, MultiLLM([]), source, force=True)  # type: ignore[arg-type]
-        assert rows["regionalgrant"].status == ScholarshipStatus.ARCHIVED
-        assert rows["main"].status == ScholarshipStatus.ACTIVE
+        assert sorted(rows) == ["main"]
+        detail = api.read_scholarship(rows["main"].id, session)
+        assert [(o.name, o.evidence) for o in detail.other_scholarships] == [
+            ("Regional Grant", "Regional Grant is also offered"),
+        ]
+        # 既有同頁其他獎學金原樣保留，即使新版頁面的清單沒再列出也不自動封存
+        existing_other = scholarship(source.id, "regionalgrant")
+        session.add(existing_other)
+        session.flush()
+        empty_llm: Any = MultiLLM([])
+        extract_source(session, empty_llm, source, force=True)
+        assert existing_other.status == ScholarshipStatus.ACTIVE
     finally:
         session.rollback()
         session.close()
@@ -192,19 +197,20 @@ def test_another_scholarship_on_a_catalogue_page_does_not_take_the_catalogue_nat
     try:
         source = source_with_page(session, tmp_path)
         source.parent_id = session.scalars(select(Source.id).where(Source.url == CATALOGUE_URL)).one()
-        llm = MultiLLM(["Regional Grant"])
         own = AmountDraft(value=600, currency="EUR", period="once", kind="other", applies_to=None, evidence="600 EUR")
         unclear = DRAFT.model_copy(update={"name": "Regional Grant", "amounts": [own], "nationality_scope": "unclear",
                                            "nationalities": [], "nationality_evidence": None})
-        llm.extract = lambda prompt, schema: (  # type: ignore[method-assign]
+        unclear_llm: Any = MultiLLM(["Regional Grant"])
+        unclear_llm.extract = lambda prompt, schema: (
             unclear if schema is ScholarshipDraft and "只抽「Regional Grant」" in prompt
-            else MultiLLM.extract(llm, prompt, schema)
+            else MultiLLM.extract(unclear_llm, prompt, schema)
         )
-        extract_source(session, llm, source)  # type: ignore[arg-type]
-        other = session.scalars(select(Scholarship).where(Scholarship.source_id == source.id,
-                                                          Scholarship.key == "regionalgrant")).one()
-        assert other.nationality_scope == "unclear"
-        assert other.extracted["verification"]["nationality"] != "catalogue"
+        meta = {"snapshots": ["8" * 64], "prompts": current_prompts(), "model": "fake-model"}
+        other_verified, other_extracted = build_extraction(
+            session, unclear_llm, source, documents(session, source), meta, focus="Regional Grant",
+        )
+        assert other_verified.nationality_scope == "unclear"
+        assert other_extracted["verification"]["nationality"] != "catalogue"
     finally:
         session.rollback()
         session.close()

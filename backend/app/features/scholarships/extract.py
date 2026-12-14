@@ -481,6 +481,7 @@ def check_draft(
 def build_extraction(
     session: Session, llm: GeminiLLM, source: Source, snapshots: list[Snapshot], meta: dict[str, Any],
     focus: str | None = None,
+    allow_retry: bool = True,
 ) -> tuple[ScholarshipDraft, dict[str, Any]]:
     """抽取、核對並組出要存的結果，但不寫資料庫（第 11 天段 2：評估要用同一套流程比較模型）。
 
@@ -492,7 +493,7 @@ def build_extraction(
     else:
         draft, raw, extra = extract_web(llm, snapshots, focus)
     draft, verified, status = check_draft(session, llm, source, draft, raw, extra, focus)
-    if extra.get("mode") == "whole" and (lines := retry.problems(draft, status)):
+    if allow_retry and extra.get("mode") == "whole" and (lines := retry.problems(draft, status)):
         # 核對沒過：把錯誤拋回 AI 重抽一次（ADR-111）；沒過的欄位比第一次少才用重抽的
         before, failed = retry.failures(status), retry.fields(status)
         try:
@@ -580,7 +581,8 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
             }
             return "noise"
 
-    verified, extracted = build_extraction(session, llm, source, snapshots, meta)
+    # 2026-12-14 使用者選 3C（修改 ADR-111）：只有新來源首次抽取時才自動 retry，既有來源重抽不再重試
+    verified, extracted = build_extraction(session, llm, source, snapshots, meta, allow_retry=existing is None)
     status = extracted["verification"]
     deadline = extracted["deadline"]
     latest = max(snapshots, key=lambda snap: snap.fetched_at)

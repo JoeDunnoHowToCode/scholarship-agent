@@ -51,12 +51,18 @@ def extract_json(raw: str) -> dict[str, Any]:
     text = raw.strip()
     if not text:
         raise ValueError("Gemini 回傳為空")
-    match = _JSON_FENCE.search(text)
-    candidate = match.group(1) if match else text
     try:
-        parsed = json.loads(candidate)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"無法解析 Gemini JSON：{exc}") from exc
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        match = _JSON_FENCE.search(text)
+        if not match:
+            preview = text[:200].replace("\n", "\\n")
+            raise ValueError(f"無法解析 Gemini JSON（前 200 字：{preview}）") from None
+        try:
+            parsed = json.loads(match.group(1))
+        except json.JSONDecodeError as exc:
+            preview = text[:200].replace("\n", "\\n")
+            raise ValueError(f"無法解析 Gemini JSON：{exc}（前 200 字：{preview}）") from exc
     if not isinstance(parsed, dict):
         raise TypeError("Gemini 回傳的 JSON 根節點必須是物件")
     return parsed
@@ -167,15 +173,55 @@ def format_comment(result: ReviewResult, threshold: int = 6) -> str:
     return "\n".join(lines) + "\n"
 
 
+_REVIEW_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "summary": {"type": "STRING"},
+        "findings": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "category": {
+                        "type": "STRING",
+                        "enum": [
+                            "security",
+                            "data-integrity",
+                            "correctness",
+                            "breaking-change",
+                            "verification-gap",
+                        ],
+                    },
+                    "file": {"type": "STRING"},
+                    "line": {"type": "INTEGER"},
+                    "impact": {"type": "INTEGER"},
+                    "likelihood": {"type": "INTEGER"},
+                    "detail": {"type": "STRING"},
+                    "suggestion": {"type": "STRING"},
+                },
+                "required": ["category", "file", "impact", "likelihood", "detail"],
+            },
+        },
+    },
+    "required": ["summary", "findings"],
+}
+
+
+def extract_response_text(api_response: dict[str, Any]) -> str:
+    """從 Gemini generateContent 回應取出最終回答文字，跳過 thinking model 的 thought 段落。"""
+    parts = api_response["candidates"][0]["content"]["parts"]
+    return "".join(str(p.get("text") or "") for p in parts if not p.get("thought"))
+
+
 def _call_gemini_rest(model: str, prompt: str, api_key: str) -> str:
-    """用標準函式庫單次呼叫 Gemini REST API，強制要求 JSON 輸出。"""
+    """用標準函式庫單次呼叫 Gemini REST API，強制要求符合 responseSchema 的 JSON 輸出。"""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = json.dumps(
         {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
-                "temperature": 0.1,
                 "responseMimeType": "application/json",
+                "responseSchema": _REVIEW_RESPONSE_SCHEMA,
             },
         }
     ).encode("utf-8")
@@ -187,8 +233,7 @@ def _call_gemini_rest(model: str, prompt: str, api_key: str) -> str:
     )
     with urllib.request.urlopen(req, timeout=90) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    parts = data["candidates"][0]["content"]["parts"]
-    return "".join(str(p.get("text") or "") for p in parts)
+    return extract_response_text(data)
 
 
 def call_with_fallback(

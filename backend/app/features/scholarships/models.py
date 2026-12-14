@@ -69,6 +69,8 @@ class Scholarship(Base):
     official_url: Mapped[str | None] = mapped_column(Text)
     # 最後驗證時間（UTC）；第 3 天由驗證者寫入
     last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 使用者上次打開詳情頁看變更紀錄的時間（UTC）；NULL 代表還沒看過（階段 4）
+    changes_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[ScholarshipStatus] = mapped_column(
         Enum(ScholarshipStatus, native_enum=False, values_callable=_enum_values, length=16),
         server_default=ScholarshipStatus.ACTIVE.value,

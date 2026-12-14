@@ -1,5 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { api, unwrap, type Schemas } from "@/api/client";
@@ -52,6 +53,29 @@ export default function ScholarshipDetail() {
     queryFn: async () =>
       unwrap(await api.GET("/api/scholarships/{scholarship_id}", { params: { path: { scholarship_id: id } } })),
   });
+  const queryClient = useQueryClient();
+  const markedSeenIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const scholarship = detail.data;
+    if (!scholarship?.has_unseen_changes || markedSeenIdRef.current === scholarship.id) {
+      return;
+    }
+    const scholarshipId = scholarship.id;
+    markedSeenIdRef.current = scholarshipId;
+    void (async () => {
+      try {
+        unwrap(
+          await api.POST("/api/scholarships/{scholarship_id}/seen", {
+            params: { path: { scholarship_id: scholarshipId } },
+          }),
+        );
+        void queryClient.invalidateQueries({ queryKey: ["scholarships"] });
+      } catch {
+        markedSeenIdRef.current = null;
+      }
+    })();
+  }, [detail.data, queryClient]);
 
   if (detail.isPending) return <PageSkeleton cards={2} />;
   if (detail.isError)
@@ -70,8 +94,14 @@ export default function ScholarshipDetail() {
         <div className="min-w-0 space-y-1">
           <h1 className="text-xl font-semibold">{d.name}</h1>
           <p className="text-muted-foreground">{[d.name_zh, d.provider].filter(Boolean).join("｜")}</p>
-          {(d.stale || d.status === "archived" || d.offered === "no") && (
+          {(d.stale || d.status === "archived" || d.offered === "no" || d.has_unseen_changes) && (
             <div className="flex flex-wrap gap-2">
+              {d.has_unseen_changes && (
+                <Badge variant="destructive" aria-label="有未讀變更" className="gap-1">
+                  <Bell className="size-3" aria-hidden="true" />
+                  有更新
+                </Badge>
+              )}
               {d.stale && <Badge variant="destructive">{STALE}</Badge>}
               {d.status === "archived" && <Badge variant="secondary">已封存</Badge>}
               {/* ADR-105：原文寫明這次不提供 */}
@@ -122,6 +152,9 @@ export default function ScholarshipDetail() {
           {TABS.map((t) => (
             <TabsTab key={t.value} value={t.value}>
               {t.label}
+              {t.value === "history" && d.has_unseen_changes && (
+                <span className="ml-1.5 inline-block size-2 rounded-full bg-destructive" aria-label="有未讀變更" />
+              )}
             </TabsTab>
           ))}
         </TabsList>
@@ -282,8 +315,11 @@ export default function ScholarshipDetail() {
                 ) : (
                   <ul className="space-y-1 text-sm">
                     {d.changes.map((c, index) => (
-                      <li key={index}>
-                        {taipeiTime(c.changed_at)}：{c.text}
+                      <li key={index} className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {taipeiTime(c.changed_at)}：{c.text}
+                        </span>
+                        {c.unseen && <Badge variant="destructive">新</Badge>}
                       </li>
                     ))}
                   </ul>

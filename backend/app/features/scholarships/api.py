@@ -80,6 +80,7 @@ class ScholarshipRow(BaseModel):
     failed: list[str]  # 不符合的條件
     amount_headline: str | None  # 大概的金額，例如「每月 1,400 EUR」；只看核對通過的（ADR-070）
     official_url: str | None
+    has_unseen_changes: bool = False
 
 
 class ScholarshipList(BaseModel):
@@ -173,6 +174,11 @@ class OtherDateOut(BaseModel):
 class ChangeOut(BaseModel):
     changed_at: datetime
     text: str
+    unseen: bool = False
+
+
+class SeenOut(BaseModel):
+    seen_at: datetime
 
 
 class OtherScholarshipOut(BaseModel):
@@ -184,6 +190,7 @@ class OtherScholarshipOut(BaseModel):
 
 class ScholarshipDetail(BaseModel):
     id: int
+    has_unseen_changes: bool = False
     name: str
     name_zh: str | None
     provider: str | None
@@ -316,9 +323,32 @@ def last_seen_by_source(session: Session, source_ids: list[int]) -> dict[int, da
     return {source_id: seen for source_id, seen in session.execute(query)}
 
 
+def unseen_scholarship_ids(session: Session, scholarship_ids: list[int], today: date) -> set[int]:
+    """批次找出有未讀實質通知變更的獎學金 ID（階段 4，只看 NOTIFIED_FIELDS 避免雜訊）。"""
+    if not scholarship_ids:
+        return set()
+    rows = session.scalars(
+        select(Change)
+        .join(Scholarship, Scholarship.id == Change.scholarship_id)
+        .where(
+            Change.scholarship_id.in_(scholarship_ids),
+            Change.field.in_(NOTIFIED_FIELDS),
+            or_(Scholarship.changes_seen_at.is_(None), Change.changed_at > Scholarship.changes_seen_at),
+        )
+    )
+    unseen: set[int] = set()
+    for change in rows:
+        if change.scholarship_id in unseen:
+            continue
+        if describe_change(change.field, change.old_value, change.new_value, today=today) is not None:
+            unseen.add(change.scholarship_id)
+    return unseen
+
+
 def to_row(
     row: Scholarship, match: Match | None, today: date, nationality: str | None, now: datetime,
     last_seen: datetime | None = None,
+    has_unseen_changes: bool = False,
 ) -> ScholarshipRow:
     time_check = match.checks["time"] if match else None
     shown = card_cycle(list(row.cycles), nationality)
@@ -342,6 +372,7 @@ def to_row(
         failed=list(match.failed) if match else [],
         amount_headline=amounts.headline(amount_items(row.extracted)),
         official_url=row.official_url,
+        has_unseen_changes=has_unseen_changes,
     )
 
 
@@ -395,6 +426,7 @@ def list_scholarships(
     nationality = profile.nationality if profile else None  # 只在本機用來挑申請期，不送出去
     semantic = False
     seen = last_seen_by_source(session, [r.source_id for r in found.values() if r.no_date_reason == "unreachable" and r.source_id])
+    unseen_ids = unseen_scholarship_ids(session, list(found), today)
     if q and q.strip():
         keyword = keyword_ranking(session, list(found), q.strip())
         meaning, semantic = semantic_ranking(session, q.strip())
@@ -402,11 +434,15 @@ def list_scholarships(
         ranked = rrf([keyword, [scholarship_id for scholarship_id in meaning if scholarship_id in found]])
         rows = [
             to_row(found[scholarship_id], best.get(scholarship_id), today, nationality, now,
-                   seen.get(found[scholarship_id].source_id or 0))
+                   seen.get(found[scholarship_id].source_id or 0),
+                   scholarship_id in unseen_ids)
             for scholarship_id in ranked
         ]
     else:
-        rows = [to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0)) for row in found.values()]
+        rows = [
+            to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids)
+            for row in found.values()
+        ]
         rows.sort(key=lambda r: list_order(r.group, r.score))
     outdated = profile is not None and bool(
         session.scalar(
@@ -496,6 +532,7 @@ def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDeta
             .order_by(Match.total.desc())
         )
     ]
+    seen_at = row.changes_seen_at
     today = datetime.now(TAIPEI).date()
     changes: list[ChangeOut] = []
     for change in session.scalars(
@@ -506,13 +543,20 @@ def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDeta
         # 和通知用同一套規則決定值不值得列出（ADR-064、065）
         text = describe_change(change.field, change.old_value, change.new_value, today=today)
         if text is not None:
-            changes.append(ChangeOut(changed_at=change.changed_at, text=text))
+            changes.append(
+                ChangeOut(
+                    changed_at=change.changed_at,
+                    text=text,
+                    unseen=seen_at is None or change.changed_at > seen_at,
+                )
+            )
     profile = get_profile(session, CURRENT_USER_ID)
     shown = card_cycle(list(row.cycles), profile.nationality if profile else None)  # 國籍只在本機用來挑申請期
     return ScholarshipDetail(
         deadline_line=describe_cycle(shown, datetime.now(UTC), label=False) if shown else None,
         amount_headline=amounts.headline(amount_items(row.extracted)),
         id=row.id,
+        has_unseen_changes=any(c.unseen for c in changes),
         name=row.name,
         name_zh=row.name_zh,
         provider=row.provider,
@@ -564,3 +608,15 @@ def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDeta
             if o.get("name")
         ],
     )
+
+
+@router.post("/{scholarship_id}/seen", response_model=SeenOut)
+def mark_changes_seen(scholarship_id: int, session: DbSession) -> SeenOut:
+    """使用者點進詳情頁後標記變更已讀（階段 4），讓列表頁的更新鈴鐺熄滅。"""
+    row = session.get(Scholarship, scholarship_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="找不到這筆獎學金")
+    now = datetime.now(UTC)
+    row.changes_seen_at = now
+    session.commit()
+    return SeenOut(seen_at=now)

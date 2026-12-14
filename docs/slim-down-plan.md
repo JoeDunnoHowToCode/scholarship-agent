@@ -1,6 +1,6 @@
 # 架構瘦身計畫（2026-12-14）
 
-狀態：**動工中**（2026-12-14 選 **1A、2C、3C、4C-1**；PR A 為第一層止血，PR B 為第二層降乘數）。軌道：一般功能（Gate 1–3）。
+狀態：**PR A（#29）、PR B（#31）與收尾文件（ADR-148–152、`docs/progress.md`）已完成**（2026-12-14 選 **1A、2C、3C、4C-1**）。軌道：一般功能（Gate 1–3）。
 
 ## 問題
 
@@ -155,9 +155,28 @@
 
 ### 收尾
 
-- [ ] 補寫 `docs/learning/` 學習卡（涵蓋段 1 與架構瘦身）
-- [ ] 將 1A、2C、3C、4C-1、12-06 2C 追加為 ADR（從 ADR-148 起算）至 `docs/adr.md`
-- [ ] 更新 `docs/progress.md`
+- [x] 依新 `AGENTS.md` 取消獨立學習卡並清理未使用的 `docs/learning/` -> verify: `test ! -d docs/learning && ! grep -n "docs/learning" README.md`
+
+  ```
+  docs/learning 已移除（5 份舊檔案）；README.md 連結已移除
+  ```
+
+- [x] 將 1A、2C、3C、4C-1、12-06 2C 追加為 ADR（ADR-148–152）至 `docs/adr.md` -> verify: `grep -n "^### ADR-14[89]\|^### ADR-15[012]" docs/adr.md`
+
+  ```
+  722:### ADR-148 使用中來源改為每週檢查一次...
+  727:### ADR-149 背景發掘只保留壞掉來源找新網址...
+  732:### ADR-150 拿掉每 30 天強制整份重抽安全網...
+  737:### ADR-151 自動重試 retry 僅限新來源首次抽取...
+  742:### ADR-152 停止同頁其他獎學金 focus 另抽...
+  ```
+
+- [x] 更新 `docs/progress.md` -> verify: `grep -n "PR #31" docs/progress.md`
+
+  ```
+  79:- 架構瘦身第二層（2026-12-14，issue #30，PR #31 已合併，ADR-151–152）...
+  ```
+
 - [ ] Google AI Studio 上限恢復後實測 7 天，對照每日花費 -> verify: `cd backend && uv run python -m app.features.costs`
 
 ## Claude 自行決定

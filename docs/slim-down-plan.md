@@ -120,11 +120,32 @@
 
 ### PR B：第二層降乘數（PR A 合併後開新 worktree）
 
-- [ ] `retry` 只限首次抽取新來源（3C） -> verify: `cd backend && uv run pytest tests/test_retry_db.py`
-- [ ] 重抽時舊 `summary` 引用全在新版原文就沿用 -> verify: `cd backend && uv run pytest tests/test_slim_down_db.py -k reuse_summary`
-- [ ] 停止 `focus` 另抽，詳情 API 回傳 `other_scholarships`（4C-1） -> verify: `cd backend && uv run pytest tests/test_multi_scholarship_db.py`
+- [x] `retry` 只限首次抽取新來源（3C） -> verify: `cd backend && uv run pytest tests/test_retry_db.py`
+
+  ```
+  6 passed in 0.60s
+  ```
+
+- [x] 重抽時舊 `summary` 引用全在新版原文就沿用 -> verify: `cd backend && uv run pytest tests/test_slim_down_db.py -k reuse_summary`
+
+  ```
+  1 passed, 1 deselected in 0.47s
+  ```
+
+- [x] 停止 `focus` 另抽，詳情 API 回傳 `other_scholarships`（4C-1） -> verify: `cd backend && uv run pytest tests/test_multi_scholarship_db.py`
+
+  ```
+  8 passed in 0.68s
+  ```
+
 - [ ] 詳細頁新增「同頁其他獎學金」區塊、前端型別重產與建置、附 UI 截圖 -> verify: `cd frontend && npm run gen:api && npm run build`
-- [ ] PR B 完整檢查 -> verify: `cd backend && uv run pytest && uv run ruff check . && uv run mypy app`
+- [x] PR B 完整檢查 -> verify: `cd backend && uv run pytest && uv run ruff check . && uv run mypy app`
+
+  ```
+  495 passed, 1 warning in 7.57s
+  All checks passed!
+  Success: no issues found in 128 source files
+  ```
 
 ### 收尾
 

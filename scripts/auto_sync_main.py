@@ -48,11 +48,29 @@ def _has_in_progress_operation(git_dir: Path) -> bool:
     return any((git_dir / marker).exists() for marker in _IN_PROGRESS_MARKERS)
 
 
+def _read_stamp(stamp_path: Path) -> float | None:
+    try:
+        return float(stamp_path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+
+
 def _write_stamp(stamp_path: Path, current_time: float) -> None:
     try:
         stamp_path.write_text(f"{current_time}\n", encoding="utf-8")
     except OSError:
         pass
+
+
+def _env_cooldown() -> int:
+    raw = os.environ.get("AUTO_SYNC_COOLDOWN_SECONDS", "").strip()
+    if not raw:
+        return DEFAULT_COOLDOWN_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_COOLDOWN_SECONDS
+    return value if value >= 0 else DEFAULT_COOLDOWN_SECONDS
 
 
 def sync_main(
@@ -62,10 +80,17 @@ def sync_main(
     fetch_timeout: float = DEFAULT_FETCH_TIMEOUT,
     now: float | None = None,
 ) -> SyncResult:
-    """檢查三道安全鎖，並在符合條件時安全快轉乾淨的 main 分支。"""
+    """檢查冷卻時間與三道安全鎖，並在符合條件時安全快轉乾淨的 main 分支。"""
     git_dir = _resolve_git_dir(repo_root)
     if git_dir is None:
         return SyncResult("skipped")
+
+    current_time = now if now is not None else time.time()
+    stamp_path = git_dir / _STAMP_FILENAME
+    if cooldown_seconds > 0:
+        last_ts = _read_stamp(stamp_path)
+        if last_ts is not None and 0 <= current_time - last_ts < cooldown_seconds:
+            return SyncResult("skipped")
 
     try:
         # 安全鎖 1：只在 main 分支執行（功能分支或 detached HEAD 一律跳過）
@@ -86,15 +111,19 @@ def sync_main(
     except (subprocess.SubprocessError, OSError):
         return SyncResult("skipped")
 
-    current_time = now if now is not None else time.time()
     # 寫在 .git/ 底下，不會污染工作樹；先記下時間戳，就算網路失敗也不會每輪重試
-    _write_stamp(git_dir / _STAMP_FILENAME, current_time)
+    _write_stamp(stamp_path, current_time)
 
     try:
         _git("fetch", "origin", "main", "--quiet", cwd=repo_root, timeout=fetch_timeout)
         counts = _git("rev-list", "--left-right", "--count", "HEAD...origin/main", cwd=repo_root)
         ahead_str, behind_str = counts.split()
         ahead, behind = int(ahead_str), int(behind_str)
+        if ahead > 0 and behind > 0:
+            return SyncResult(
+                "diverged",
+                f"[auto-sync-main] 本機 main 與 origin/main 分歧（領先 {ahead}、落後 {behind}），已跳過自動同步，請手動確認。",
+            )
         if ahead == 0 and behind > 0:
             old_sha = _git("rev-parse", "--short=7", "HEAD", cwd=repo_root)
             _git("merge", "--ff-only", "origin/main", cwd=repo_root)
@@ -149,7 +178,7 @@ def main(
         if raw:
             parsed = json.loads(raw)
             if isinstance(parsed, dict):
-                response = handle_hook(parsed, target_root)
+                response = handle_hook(parsed, target_root, cooldown_seconds=_env_cooldown())
     except (json.JSONDecodeError, OSError, ValueError, subprocess.SubprocessError):
         # 勾點失敗絕不卡住主對話（fail-open），靜默回傳空物件
         response = {}

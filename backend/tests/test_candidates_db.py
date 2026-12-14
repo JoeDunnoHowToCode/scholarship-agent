@@ -143,8 +143,8 @@ def test_daily_flow_checks_candidates_and_reviews_them_after_extraction() -> Non
     try:
         without_real_candidates(session)
         source = candidate(session, "https://test-daily.example/s")
-        # 候選排進今天的檢查
-        assert source.id in due_source_ids(session, NOW.astimezone(TAIPEI).date())
+        # 2026-12-14 使用者選 2C：候選不再自動排進每日檢查，改手動處理
+        assert source.id not in due_source_ids(session, NOW.astimezone(TAIPEI).date())
         scholarship(session, source, ["FI"])
         # 抽完：候選就決定
         assert review_after_extraction(session, source, "類別 1、文件 3", NOW) == "approved"

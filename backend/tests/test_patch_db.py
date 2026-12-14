@@ -47,3 +47,28 @@ def test_no_real_change_moved_section_does_not_call_the_ai(tmp_path: Path) -> No
     finally:
         session.rollback()
         session.close()
+
+
+def test_no_forced_reextract_after_30_days(tmp_path: Path) -> None:
+    # 2026-12-06 使用者選 2C：超過 30 天沒重抽，只要文字沒真正變動，就不再強制重抽
+    session = SessionLocal()
+    try:
+        source = Source(name="Test 2C", url="https://test-2c.example/", kind=SourceKind.UNIVERSITY)
+        session.add(source)
+        session.flush()
+        earlier = datetime.now(UTC) - timedelta(days=45)
+        add_snapshot(session, source, tmp_path, PAGE.format(SCHOLARSHIP + APPLY), "a" * 64, earlier)
+        extract_source(session, FakeLLM(), source)
+        row = session.query(Scholarship).filter_by(source_id=source.id, key=MAIN_KEY).one()
+        row.last_verified_at = earlier
+        session.flush()
+
+        add_snapshot(session, source, tmp_path, PAGE.format(APPLY + SCHOLARSHIP), "b" * 64, datetime.now(UTC))
+        llm = FakeLLM()
+        result = extract_source(session, llm, source)
+
+        assert llm.calls == 0
+        assert result == "unchanged"
+    finally:
+        session.rollback()
+        session.close()

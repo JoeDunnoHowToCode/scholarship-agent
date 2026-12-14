@@ -546,9 +546,9 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
     if existing and same_model:
         now = datetime.now(UTC)
         new_text = snapshot_text(session, source.id, hashes)
-        # docs/change-update-plan.md 段 1：整頁雜湊變了，但文字一個字都沒改（只是換行、搬段落、
-        # 每次載入都換的代碼）：不必請 AI，記下新快照就好。30 天的安全網照舊（段 3 才處理）
-        if not relevance.too_old(existing.last_verified_at, now) and not textdiff.changed_lines(
+        # docs/change-update-plan.md 段 1 ＋ 2C：整頁雜湊變了，但文字一個字都沒改（只是換行、搬段落、
+        # 每次載入都換的代碼）：不必請 AI，記下新快照就好（不再設 30 天強制重抽）
+        if not textdiff.changed_lines(
             snapshot_text(session, source.id, old_meta.get("snapshots") or []), new_text
         ):
             existing.extracted = {  # JSONB 整個重新指定

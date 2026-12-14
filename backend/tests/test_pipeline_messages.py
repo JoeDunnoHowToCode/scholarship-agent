@@ -168,7 +168,8 @@ def test_missing_homepages_have_their_own_kind_and_count_as_gone() -> None:
     # 11-09 使用者選 B：網站不在了才派 agent 找新官網；暫時的故障只重試
     assert report.site_gone("gaierror: [Errno 8] nodename nor servname provided") is True
     assert report.site_gone("PageGone: 首頁不存在（410）：https://gone.example/") is True
-    assert report.site_gone("SSLCertVerificationError: certificate verify failed") is True
+    # 2026-12-14 使用者選 2C：憑證過期多半是對方沒續期，不是網站搬家，不派 agent 找新官網
+    assert report.site_gone("SSLCertVerificationError: certificate verify failed") is False
     assert report.site_gone("httpx.ConnectTimeout: timed out") is False
     assert report.site_gone("TemporaryFetchError: robots.txt 暫時無法讀取（520）") is False
     assert report.site_gone(None) is False

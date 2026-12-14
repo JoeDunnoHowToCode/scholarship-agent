@@ -40,10 +40,9 @@ def test_decide_reextracts_only_when_needed() -> None:
     # 已存的引用有一句在新版找不到（例如截止日那句被改掉）：重抽
     changed = "Application period: 1 November 2026 – 26 February 2027."
     assert relevance.decide("a", "a", quotes, changed, recent, now) == "quote_missing"
-    # 上次真的抽取超過 30 天（含剛好 30 天）：整份重抽一次
-    assert relevance.decide("a", "a", quotes, text, now - timedelta(days=30), now) == "too_old"
-    # 沒有抽取時間的舊資料：當成太久
-    assert relevance.decide("a", "a", quotes, text, None, now) == "too_old"
+    # 2026-12-06 使用者選 2C：拿掉 30 天強制重抽安全網，超過 30 天或沒有紀錄仍以內容和引用決定，回傳 skip
+    assert relevance.decide("a", "a", quotes, text, now - timedelta(days=30), now) == "skip"
+    assert relevance.decide("a", "a", quotes, text, None, now) == "skip"
 
 
 def test_fingerprint_ignores_tokens_that_change_on_every_fetch() -> None:

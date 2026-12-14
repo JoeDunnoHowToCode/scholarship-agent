@@ -198,8 +198,9 @@ def new_url_digest_message(results: list[tuple[str, str, str]]) -> Message | Non
     return title, lines
 
 
-# 這些種類代表「網站不在了」：才值得派 agent 找新官網（11-09 使用者選 B）；伺服器錯誤、逾時只重試
-GONE_KINDS = frozenset({"網域不存在", "頁面不存在（404）", "頁面不存在（410）", "對方憑證或加密設定有問題"})
+# 這些種類代表「網站不在了」：才值得派 agent 找新官網（11-09 使用者選 B）；
+# 伺服器錯誤、逾時，以及對方憑證過期（2026-12-14 使用者選 2C）只重試，不派 agent 找新官網
+GONE_KINDS = frozenset({"網域不存在", "頁面不存在（404）", "頁面不存在（410）"})
 
 
 def site_gone(error: str | None) -> bool:

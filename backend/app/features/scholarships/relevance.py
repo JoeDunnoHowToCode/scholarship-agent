@@ -6,14 +6,11 @@
 
 import hashlib
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Literal
 
 from app.features.documents.chunking import Chunk
 from app.features.scholarships.changes import _found
-
-# 上次真的抽取超過這麼久，就整份重抽一次（安全網：萬一關鍵字漏掉了真的變更）
-FULL_REEXTRACT_AFTER = timedelta(days=30)
 
 # 和獎學金有關的字（英文與中文，不分大小寫）：標題或內文有其中一個，這一段就算相關
 KEYWORDS = re.compile(
@@ -33,8 +30,8 @@ PER_LOAD = re.compile(
     re.IGNORECASE,
 )
 
-# 要不要重抽：略過（只有無關內容變了）、相關段落變了、引用不見了、太久沒重抽
-Decision = Literal["skip", "relevant_changed", "quote_missing", "too_old"]
+# 要不要重抽：略過（只有無關內容變了）、相關段落變了、引用不見了（2026-12-06 選 2C 拿掉 too_old）
+Decision = Literal["skip", "relevant_changed", "quote_missing"]
 
 
 def fingerprint(chunks: list[Chunk]) -> str:
@@ -47,25 +44,19 @@ def fingerprint(chunks: list[Chunk]) -> str:
     return hashlib.sha256("\n".join(related).encode()).hexdigest()
 
 
-def too_old(last_extracted: datetime | None, now: datetime) -> bool:
-    """上次真的抽取超過 FULL_REEXTRACT_AFTER（安全網：不管網頁變了什麼，都整份重抽一次）。"""
-    return last_extracted is None or now - last_extracted >= FULL_REEXTRACT_AFTER
-
-
 def decide(
     old_fingerprint: str,
     new_fingerprint: str,
     quotes: list[str],
     new_text: str,
-    last_extracted: datetime | None,
-    now: datetime,
+    last_extracted: datetime | None = None,
+    now: datetime | None = None,
 ) -> Decision:
-    """快照變了之後，要不要請 AI 重抽。
+    """快照變了之後，要不要請 AI 重抽（2026-12-06 使用者選 2C：不再用時間強制重抽，改靠指紋與引用檢查）。
 
     quotes 是已存的原文引用（截止日、國籍、學位、金額）；有一句在新版找不到，代表相關內容可能變了。
     """
-    if too_old(last_extracted, now):
-        return "too_old"
+    del last_extracted, now  # 保留選填參數與現有呼叫端相容
     if old_fingerprint != new_fingerprint:
         return "relevant_changed"
     # 用和驗證者一樣的比對方式找引用（_found 回傳 0 代表完全找不到）

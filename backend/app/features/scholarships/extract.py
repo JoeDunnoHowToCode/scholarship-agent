@@ -57,7 +57,11 @@ from app.features.scholarships.schemas import (
     WindowDraft,
     section_schema,
 )
-from app.features.scholarships.summary import ensure_summary, needs_summary
+from app.features.scholarships.summary import (
+    ensure_summary,
+    needs_summary,
+    reusable_summary,
+)
 from app.features.sources.catalogue import CATALOGUE_URL
 from app.features.sources.fetch import SNAPSHOT_DIR, in_shard, latest_snapshot
 from app.features.sources.models import Discovery, FetchMethod, Snapshot, Source
@@ -481,6 +485,7 @@ def check_draft(
 def build_extraction(
     session: Session, llm: GeminiLLM, source: Source, snapshots: list[Snapshot], meta: dict[str, Any],
     focus: str | None = None,
+    allow_retry: bool = True,
 ) -> tuple[ScholarshipDraft, dict[str, Any]]:
     """抽取、核對並組出要存的結果，但不寫資料庫（第 11 天段 2：評估要用同一套流程比較模型）。
 
@@ -492,7 +497,7 @@ def build_extraction(
     else:
         draft, raw, extra = extract_web(llm, snapshots, focus)
     draft, verified, status = check_draft(session, llm, source, draft, raw, extra, focus)
-    if extra.get("mode") == "whole" and (lines := retry.problems(draft, status)):
+    if allow_retry and extra.get("mode") == "whole" and (lines := retry.problems(draft, status)):
         # 核對沒過：把錯誤拋回 AI 重抽一次（ADR-111）；沒過的欄位比第一次少才用重抽的
         before, failed = retry.failures(status), retry.fields(status)
         try:
@@ -543,8 +548,8 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
     same_model = bool(existing) and not force and old_meta.get("model") == meta["model"]
     if existing and same_model and old_meta.get("snapshots") == hashes:
         return "unchanged"
+    new_text: str | None = None
     if existing and same_model:
-        now = datetime.now(UTC)
         new_text = snapshot_text(session, source.id, hashes)
         # docs/change-update-plan.md 段 1 ＋ 2C：整頁雜湊變了，但文字一個字都沒改（只是換行、搬段落、
         # 每次載入都換的代碼）：不必請 AI，記下新快照就好（不再設 30 天強制重抽）
@@ -568,8 +573,6 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
             new_fingerprint,
             stored_quotes(existing.extracted),
             new_text,
-            existing.last_verified_at,
-            now,
         )
         if decision == "skip":
             # 不重抽：記下新的快照與指紋，之後核對變更、核對引用都用新版原文（JSONB 整個重新指定）
@@ -580,7 +583,13 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
             }
             return "noise"
 
-    verified, extracted = build_extraction(session, llm, source, snapshots, meta)
+    # 2026-12-14 使用者選 3C（修改 ADR-111）：只有新來源首次抽取時才自動 retry，既有來源重抽不再重試
+    verified, extracted = build_extraction(session, llm, source, snapshots, meta, allow_retry=existing is None)
+    if existing is not None:
+        # 舊說明版本最新且每句引用仍在新版原文找得到時沿用，覆寫時不再多花錢重寫（docs/slim-down-plan.md）
+        kept_summary = reusable_summary(existing.extracted, new_text if new_text is not None else snapshot_text(session, source.id, hashes))
+        if kept_summary:
+            extracted = {**extracted, **kept_summary}
     status = extracted["verification"]
     deadline = extracted["deadline"]
     latest = max(snapshots, key=lambda snap: snap.fetched_at)
@@ -599,15 +608,8 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
         # 之前是程式判斷不是獎學金而停用的，這次判斷改了：自己打開（使用者在設定頁停用的不動）
         source.enabled, source.disabled_at, source.review_note = True, None, None
         row.status = ScholarshipStatus.ACTIVE  # 之後每天的 refresh 會依申請期再決定要不要封存
-    # 同一頁的其他獎學金（ADR-108）：整份抽的網頁才做，每個各抽一次、存成自己的一筆
-    others = list({award_key(o.name): o.name for o in verified.other_scholarships if award_key(o.name)}.items())
-    if extracted.get("mode") == "whole":
-        for key, name in others[:MAX_OTHERS]:
-            other_verified, other_extracted = build_extraction(session, llm, source, snapshots, meta, focus=name)
-            if not has_own_details(other_verified):
-                continue  # 頁面只列了名字或連結（外部資助管道），不算同一頁的另一個獎學金
-            kept.add(save(session, source, other_verified, other_extracted, latest.id, key).id)
-    archive_gone(session, source.id, kept)
+    # 2026-12-14 使用者選 4C-1（修改 ADR-108）：不再花錢用 focus 另抽同頁其他獎學金，
+    # 也不自動封存既有的同頁獎學金；other_scholarships 已存在主角的 extracted 中供詳細頁直接列出
     checks = " ".join(f"{f}={status[f]}" for f in ("nationality", "degrees"))
     flagged = len(status["categories"]) + len(status["issues"])
     return (

@@ -682,6 +682,16 @@ export interface components {
             evidence: string | null;
         };
         /**
+         * OtherScholarshipOut
+         * @description 同一個官方網頁提到的其他獎學金（4C-1，修改 ADR-108）：只列名稱與原文，不另外花 AI 抽取。
+         */
+        OtherScholarshipOut: {
+            /** Name */
+            name: string;
+            /** Evidence */
+            evidence?: string | null;
+        };
+        /**
          * ProfileIn
          * @description API 與指令收到的個人資料；國籍、想讀的學位必填，其他選填（ADR-055）。
          */
@@ -875,6 +885,11 @@ export interface components {
             scores: components["schemas"]["ScoreOut"][];
             /** Changes */
             changes: components["schemas"]["ChangeOut"][];
+            /**
+             * Other Scholarships
+             * @default []
+             */
+            other_scholarships: components["schemas"]["OtherScholarshipOut"][];
         };
         /** ScholarshipList */
         ScholarshipList: {

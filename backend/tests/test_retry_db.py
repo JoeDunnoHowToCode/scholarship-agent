@@ -33,10 +33,12 @@ class JudgingLLM:
         return Verdicts(verdicts=[ClaimVerdict(claim=c, supported=c not in bad, reason="") for c in claims])
 
 
-def source_with_page(session: Session, tmp_path: Path) -> Source:
-    path = tmp_path / "page.html"
+def source_with_page(
+    session: Session, tmp_path: Path, url: str = "https://test-retry.example/", tag: str = "page"
+) -> Source:
+    path = tmp_path / f"{tag}.html"
     path.write_text(PAGE, encoding="utf-8")
-    source = Source(name="Test retry", url="https://test-retry.example/", kind=SourceKind.UNIVERSITY)
+    source = Source(name=f"Test retry {tag}", url=url, kind=SourceKind.UNIVERSITY)
     session.add(source)
     session.flush()
     now = datetime.now(UTC)
@@ -82,11 +84,40 @@ def test_the_retry_is_kept_only_when_it_has_fewer_failed_checks(tmp_path: Path) 
         row = session.scalars(select(Scholarship).where(Scholarship.source_id == source.id)).one()
         assert row.name == "Retried Scholarship"
         assert row.extracted["retry"] == {"fields": ["degrees"], "before": 1, "after": 0, "kept": "retry"}
-        # 重抽也沒變好：留第一次的
-        llm = JudgingLLM([DRAFT, retried], [{"degrees"}, {"degrees"}])
-        extract_source(session, llm, source, force=True)  # type: ignore[arg-type]
-        assert row.name == "Test Global Scholarship"
-        assert row.extracted["retry"] == {"fields": ["degrees"], "before": 1, "after": 1, "kept": "first"}
+        # 重抽也沒變好：留第一次的（用新來源測首次抽取的重試）
+        source2 = source_with_page(session, tmp_path, "https://test-retry-second.example/", tag="second")
+        retry_llm: Any = JudgingLLM([DRAFT, retried], [{"degrees"}, {"degrees"}])
+        extract_source(session, retry_llm, source2)
+        row2 = session.scalars(select(Scholarship).where(Scholarship.source_id == source2.id)).one()
+        assert row2.name == "Test Global Scholarship"
+        assert row2.extracted["retry"] == {"fields": ["degrees"], "before": 1, "after": 1, "kept": "first"}
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_reextraction_of_existing_source_does_not_retry(tmp_path: Path) -> None:
+    """2026-12-14 使用者選 3C（修改 ADR-111）：既有來源重抽時，核對沒過也不再花錢重試。"""
+    session = SessionLocal()
+    try:
+        source = source_with_page(session, tmp_path)
+        first_llm: Any = JudgingLLM([DRAFT], [set()])
+        extract_source(session, first_llm, source)
+        # 放一份文字有變的新快照，觸發重抽
+        updated = tmp_path / "updated.html"
+        updated.write_text(PAGE.replace("Open to all nationalities.", "Open to EU nationalities."), encoding="utf-8")
+        later = datetime.now(UTC)
+        session.add(Snapshot(
+            source_id=source.id, url=source.url, fetched_at=later, seen_at=later,
+            content_hash="6" * 64, file_path=str(updated), http_status=200, etag=None, last_modified=None,
+        ))
+        session.flush()
+
+        reextract_llm: Any = JudgingLLM([DRAFT, DRAFT], [{"degrees"}, set()])
+        extract_source(session, reextract_llm, source)
+        row = session.scalars(select(Scholarship).where(Scholarship.source_id == source.id)).one()
+        assert len(reextract_llm.prompts) == 1
+        assert "retry" not in row.extracted
     finally:
         session.rollback()
         session.close()

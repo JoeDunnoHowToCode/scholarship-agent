@@ -107,3 +107,31 @@ def test_safety_locks_skip_dirty_untracked_in_progress_and_missing_origin(tmp_pa
     _run_git(clone_a, "remote", "remove", "origin")
     assert auto_sync_main.sync_main(clone_a, cooldown_seconds=0).status == "skipped"
     assert _run_git(clone_a, "rev-parse", "HEAD") == initial_sha
+
+
+def test_fast_forward_updates_clean_main_and_stays_silent_when_up_to_date(tmp_path: Path) -> None:
+    _, clone_a, clone_b = _init_origin_and_clones(tmp_path)
+    old_short = _run_git(clone_a, "rev-parse", "--short=7", "HEAD")
+    _push_commit(clone_b, "f1.txt", "1\n", "commit 1")
+    latest_sha = _push_commit(clone_b, "f2.txt", "2\n", "commit 2")
+    new_short = latest_sha[:7]
+
+    response = auto_sync_main.handle_hook(
+        {"invocationNum": 0},
+        clone_a,
+        cooldown_seconds=600,
+        now=1000.0,
+    )
+
+    assert _run_git(clone_a, "rev-parse", "HEAD") == latest_sha
+    assert _run_git(clone_a, "status", "--porcelain") == ""
+    assert (clone_a / ".git" / ".auto-sync-main-ts").exists()
+    assert set(response.keys()) == {"injectSteps"}
+    steps = response["injectSteps"]
+    assert isinstance(steps, list) and len(steps) == 1
+    msg = steps[0]["systemMessage"]["systemMessage"]
+    assert old_short in msg and new_short in msg and "2" in msg
+
+    # 已在最新時（超過冷卻時間後再檢查）應靜默回傳 {}
+    assert auto_sync_main.handle_hook({"invocationNum": 0}, clone_a, cooldown_seconds=600, now=2000.0) == {}
+    assert auto_sync_main.sync_main(clone_a, cooldown_seconds=600, now=3000.0).status == "up_to_date"

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Bell } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
@@ -310,7 +311,13 @@ function ScholarshipCard({ row, showGroup }: { row: Row; showGroup: boolean }) {
           </Link>
         </CardTitle>
         <CardDescription>{[row.name_zh, row.provider].filter(Boolean).join("｜")}</CardDescription>
-        <CardAction>
+        <CardAction className="flex items-center gap-1.5">
+          {row.has_unseen_changes && (
+            <Badge variant="destructive" aria-label="有未讀變更" className="gap-1">
+              <Bell className="size-3" aria-hidden="true" />
+              有更新
+            </Badge>
+          )}
           <Badge variant={row.score === null ? "outline" : "default"} className="tabular-nums">
             {row.score === null ? "未評分" : `${Math.round(row.score)} 分`}
           </Badge>

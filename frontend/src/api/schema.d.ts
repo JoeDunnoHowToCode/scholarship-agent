@@ -98,6 +98,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scholarships/{scholarship_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Changes Seen
+         * @description 使用者點進詳情頁後標記變更已讀（階段 4），讓列表頁的更新鈴鐺熄滅。
+         */
+        post: operations["mark_changes_seen_api_scholarships__scholarship_id__seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ask": {
         parameters: {
             query?: never;
@@ -491,6 +511,11 @@ export interface components {
             changed_at: string;
             /** Text */
             text: string;
+            /**
+             * Unseen
+             * @default false
+             */
+            unseen: boolean;
         };
         /** CitationOut */
         CitationOut: {
@@ -805,6 +830,11 @@ export interface components {
         ScholarshipDetail: {
             /** Id */
             id: number;
+            /**
+             * Has Unseen Changes
+             * @default false
+             */
+            has_unseen_changes: boolean;
             /** Name */
             name: string;
             /** Name Zh */
@@ -943,6 +973,11 @@ export interface components {
             amount_headline: string | null;
             /** Official Url */
             official_url: string | null;
+            /**
+             * Has Unseen Changes
+             * @default false
+             */
+            has_unseen_changes: boolean;
         };
         /**
          * ScoreOut
@@ -972,6 +1007,14 @@ export interface components {
              * Format: date-time
              */
             computed_at: string;
+        };
+        /** SeenOut */
+        SeenOut: {
+            /**
+             * Seen At
+             * Format: date-time
+             */
+            seen_at: string;
         };
         /** SettingsIn */
         SettingsIn: {
@@ -1186,6 +1229,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScholarshipDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_changes_seen_api_scholarships__scholarship_id__seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scholarship_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeenOut"];
                 };
             };
             /** @description Validation Error */

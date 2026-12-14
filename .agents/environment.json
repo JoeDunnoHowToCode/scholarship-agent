@@ -1,0 +1,3 @@
+{
+  "install": "docker compose up -d --wait && (cd backend && uv sync --frozen && uv run alembic upgrade head && uv run python -m app.features.sources.seed && uv run python scripts/ci_sample_data.py) && (cd frontend && npm ci)"
+}

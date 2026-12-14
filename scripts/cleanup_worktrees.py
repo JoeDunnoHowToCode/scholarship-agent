@@ -17,7 +17,7 @@ class Worktree:
     is_main: bool
     is_dirty: bool
     upstream_gone: bool
-    at_main_head: bool = False
+    on_main_first_parent: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,8 +75,8 @@ def select_removable(worktrees: list[Worktree], merged_branches: set[str], cwd: 
         if wt.branch in _PROTECTED_BRANCHES:
             skipped.append((wt, f"保護分支 {wt.branch}"))
             continue
-        if wt.at_main_head and not wt.upstream_gone:
-            skipped.append((wt, f"分支 {wt.branch} 與 main 指向同一 commit，疑似新建尚未開發"))
+        if wt.on_main_first_parent and not wt.upstream_gone:
+            skipped.append((wt, f"分支 {wt.branch} 位於 main 主幹歷史且無遠端刪除紀錄，疑似新建尚未開發"))
             continue
         is_merged = wt.branch in merged_branches or wt.upstream_gone
         if not is_merged:
@@ -107,7 +107,11 @@ def _collect_worktrees() -> tuple[list[Worktree], set[str]]:
     porcelain = _git("worktree", "list", "--porcelain")
     raw_entries = parse_worktree_porcelain(porcelain)
 
-    main_sha = _git("rev-parse", "main").strip()
+    main_first_parents = {
+        line.strip()
+        for line in _git("rev-list", "--first-parent", "main").splitlines()
+        if line.strip()
+    }
     merged_out = _git("branch", "--merged", "main", "--format=%(refname:short)")
     merged_branches = {line.strip() for line in merged_out.splitlines() if line.strip()}
 
@@ -132,7 +136,7 @@ def _collect_worktrees() -> tuple[list[Worktree], set[str]]:
                 is_main=(idx == 0),
                 is_dirty=is_dirty,
                 upstream_gone=(branch in gone_branches) if branch else False,
-                at_main_head=(branch_sha == main_sha) if branch else False,
+                on_main_first_parent=(branch_sha in main_first_parents) if branch else False,
             )
         )
     return worktrees, merged_branches
@@ -162,8 +166,10 @@ def main(argv: list[str] | None = None) -> int:
             _git("worktree", "remove", wt.path)
             print(f"[worktree-cleanup] 已移除 worktree：{wt.path}")
             if wt.branch:
-                flag = "-d" if wt.branch in merged_branches else "-D"
-                subprocess.run(["git", "branch", flag, wt.branch], check=False, capture_output=True)
+                # 一律只用安全的 git branch -d，避免誤刪 upstream_gone 分支上尚未推送的本機 commit
+                res = subprocess.run(["git", "branch", "-d", wt.branch], check=False, capture_output=True, text=True)
+                if res.returncode != 0:
+                    print(f"[worktree-cleanup] 提示：保留本機分支 {wt.branch}（若確認為 squash 合併可手動執行 git branch -D {wt.branch}）")
         except subprocess.CalledProcessError as exc:
             print(f"[worktree-cleanup] 警告：移除 {wt.path} 失敗（{exc.stderr.strip()}）", file=sys.stderr)
 

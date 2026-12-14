@@ -46,20 +46,20 @@ def test_select_removable_enforces_all_safety_rules() -> None:
     assert skipped_paths == {"/repo-dirty", "/repo-cwd", "/repo-unmerged", "/repo-detached"}
 
 
-def test_select_removable_skips_fresh_branch_at_main_head() -> None:
+def test_select_removable_skips_fresh_branch_on_main_first_parent() -> None:
     wt = cleanup_worktrees.Worktree
-    fresh = wt(
-        path="/repo-fresh",
-        branch="feat/just-created",
+    fresh_from_old_main = wt(
+        path="/repo-fresh-old",
+        branch="feat/just-created-from-old-main",
         is_main=False,
         is_dirty=False,
         upstream_gone=False,
-        at_main_head=True,
+        on_main_first_parent=True,
     )
     plan = cleanup_worktrees.select_removable(
-        worktrees=[fresh],
-        merged_branches={"main", "feat/just-created"},
+        worktrees=[fresh_from_old_main],
+        merged_branches={"main", "feat/just-created-from-old-main"},
         cwd="/repo",
     )
     assert plan.removable == []
-    assert [w.path for w, _ in plan.skipped] == ["/repo-fresh"]
+    assert [w.path for w, _ in plan.skipped] == ["/repo-fresh-old"]

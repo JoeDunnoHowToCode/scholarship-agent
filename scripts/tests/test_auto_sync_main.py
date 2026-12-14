@@ -135,3 +135,47 @@ def test_fast_forward_updates_clean_main_and_stays_silent_when_up_to_date(tmp_pa
     # 已在最新時（超過冷卻時間後再檢查）應靜默回傳 {}
     assert auto_sync_main.handle_hook({"invocationNum": 0}, clone_a, cooldown_seconds=600, now=2000.0) == {}
     assert auto_sync_main.sync_main(clone_a, cooldown_seconds=600, now=3000.0).status == "up_to_date"
+
+
+def test_cooldown_skips_fetch_until_expired(tmp_path: Path) -> None:
+    _, clone_a, clone_b = _init_origin_and_clones(tmp_path)
+    first_sha = _run_git(clone_a, "rev-parse", "HEAD")
+
+    assert auto_sync_main.sync_main(clone_a, cooldown_seconds=600, now=1000.0).status == "up_to_date"
+    latest_sha = _push_commit(clone_b, "later.txt", "v2\n", "later commit")
+
+    # 距離上次檢查 599 秒：應直接跳過不聯網
+    during = auto_sync_main.sync_main(clone_a, cooldown_seconds=600, now=1599.0)
+    assert during.status == "skipped"
+    assert _run_git(clone_a, "rev-parse", "HEAD") == first_sha
+
+    # 滿 600 秒：恢復檢查並快轉更新
+    after = auto_sync_main.sync_main(clone_a, cooldown_seconds=600, now=1600.0)
+    assert after.status == "updated"
+    assert _run_git(clone_a, "rev-parse", "HEAD") == latest_sha
+
+
+def test_diverged_main_warns_without_overwriting(tmp_path: Path) -> None:
+    _, clone_a, clone_b = _init_origin_and_clones(tmp_path)
+    (clone_a / "local.txt").write_text("local\n", encoding="utf-8")
+    _run_git(clone_a, "add", "local.txt")
+    _run_git(clone_a, "commit", "-m", "local ahead")
+    local_sha = _run_git(clone_a, "rev-parse", "HEAD")
+    _push_commit(clone_b, "remote.txt", "remote\n", "remote ahead")
+
+    response = auto_sync_main.handle_hook({"invocationNum": 0}, clone_a, cooldown_seconds=0)
+
+    assert _run_git(clone_a, "rev-parse", "HEAD") == local_sha
+    assert set(response.keys()) == {"injectSteps"}
+    msg = response["injectSteps"][0]["systemMessage"]["systemMessage"]
+    assert "分歧" in msg and "領先 1" in msg and "落後 1" in msg
+
+
+def test_fail_open_on_unreachable_remote(tmp_path: Path) -> None:
+    _, clone_a, _ = _init_origin_and_clones(tmp_path)
+    _run_git(clone_a, "remote", "set-url", "origin", str(tmp_path / "nonexistent.git"))
+
+    res = auto_sync_main.sync_main(clone_a, cooldown_seconds=600, now=1000.0)
+    assert res.status == "error"
+    assert (clone_a / ".git" / ".auto-sync-main-ts").exists()
+    assert auto_sync_main.handle_hook({"invocationNum": 0}, clone_a, cooldown_seconds=0, now=2000.0) == {}

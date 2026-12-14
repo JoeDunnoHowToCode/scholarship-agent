@@ -4,12 +4,14 @@ import json
 import os
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TextIO
 
 DEFAULT_COOLDOWN_SECONDS = 600
 DEFAULT_FETCH_TIMEOUT = 6.0
+_STAMP_FILENAME = ".auto-sync-main-ts"
 _IN_PROGRESS_MARKERS = ("MERGE_HEAD", "REBASE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD")
 
 
@@ -46,6 +48,13 @@ def _has_in_progress_operation(git_dir: Path) -> bool:
     return any((git_dir / marker).exists() for marker in _IN_PROGRESS_MARKERS)
 
 
+def _write_stamp(stamp_path: Path, current_time: float) -> None:
+    try:
+        stamp_path.write_text(f"{current_time}\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def sync_main(
     repo_root: Path,
     *,
@@ -53,7 +62,7 @@ def sync_main(
     fetch_timeout: float = DEFAULT_FETCH_TIMEOUT,
     now: float | None = None,
 ) -> SyncResult:
-    """檢查三道安全鎖，並在符合條件時安全同步乾淨的 main 分支。"""
+    """檢查三道安全鎖，並在符合條件時安全快轉乾淨的 main 分支。"""
     git_dir = _resolve_git_dir(repo_root)
     if git_dir is None:
         return SyncResult("skipped")
@@ -77,6 +86,26 @@ def sync_main(
     except (subprocess.SubprocessError, OSError):
         return SyncResult("skipped")
 
+    current_time = now if now is not None else time.time()
+    # 寫在 .git/ 底下，不會污染工作樹；先記下時間戳，就算網路失敗也不會每輪重試
+    _write_stamp(git_dir / _STAMP_FILENAME, current_time)
+
+    try:
+        _git("fetch", "origin", "main", "--quiet", cwd=repo_root, timeout=fetch_timeout)
+        counts = _git("rev-list", "--left-right", "--count", "HEAD...origin/main", cwd=repo_root)
+        ahead_str, behind_str = counts.split()
+        ahead, behind = int(ahead_str), int(behind_str)
+        if ahead == 0 and behind > 0:
+            old_sha = _git("rev-parse", "--short=7", "HEAD", cwd=repo_root)
+            _git("merge", "--ff-only", "origin/main", cwd=repo_root)
+            new_sha = _git("rev-parse", "--short=7", "HEAD", cwd=repo_root)
+            return SyncResult(
+                "updated",
+                f"[auto-sync-main] 已將 main 從 {old_sha} 快轉更新至 {new_sha}（更新 {behind} 個提交）",
+            )
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return SyncResult("error")
+
     return SyncResult("up_to_date")
 
 
@@ -92,6 +121,15 @@ def handle_hook(
     # 一輪對話可能有多次模型呼叫（invocationNum 0, 1, 2...）；只在第 0 次開頭檢查
     if payload.get("invocationNum", 0) != 0:
         return {}
+
+    result = sync_main(
+        repo_root,
+        cooldown_seconds=cooldown_seconds,
+        fetch_timeout=fetch_timeout,
+        now=now,
+    )
+    if result.status in ("updated", "diverged") and result.message:
+        return {"injectSteps": [{"systemMessage": {"systemMessage": result.message}}]}
     return {}
 
 

@@ -1,0 +1,11 @@
+#!/bin/sh
+# 本機在 main 執行 git pull / git merge 後，自動安全清理「已合併且乾淨」的殘留 worktree。
+# 啟用（本 repo 已設定）：git config core.hooksPath .githooks
+# 建議搭配：git config --global fetch.prune true（讓 GitHub Squash merge 後的 [gone] 分支即時生效）
+if ! command -v python3 >/dev/null 2>&1; then
+  exit 0
+fi
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/scripts/cleanup_worktrees.py" ]; then
+  python3 "$REPO_ROOT/scripts/cleanup_worktrees.py" || true
+fi

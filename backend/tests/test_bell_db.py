@@ -1,7 +1,7 @@
 """更新鈴鐺（階段 4）HTTP API 與資料庫整合測試：交易結束即回滾，不污染資料庫。"""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Self
 from uuid import uuid4
 
@@ -169,3 +169,54 @@ def test_null_changes_seen_at_treats_existing_notified_change_as_unseen(db: Sess
     body = detail.json()
     assert body.get("has_unseen_changes") is True
     assert [c.get("unseen") for c in body["changes"]] == [True]
+
+
+def test_mark_changes_seen_turns_off_bell(db: Session) -> None:
+    row = _create_scholarship(db, f"Bell Seen {uuid4().hex}", None)
+    db.add(
+        Change(
+            scholarship_id=row.id,
+            field="degrees",
+            old_value=["master"],
+            new_value=["master", "phd"],
+            changed_at=datetime.now(UTC) - timedelta(seconds=10),
+        )
+    )
+    db.flush()
+
+    marked = client.post(f"/api/scholarships/{row.id}/seen")
+    assert marked.status_code == 200
+    assert marked.json()["seen_at"]
+
+    listed = client.get("/api/scholarships")
+    assert listed.status_code == 200
+    list_item = next(item for item in listed.json()["rows"] if item["id"] == row.id)
+    assert list_item["has_unseen_changes"] is False
+
+    detail = client.get(f"/api/scholarships/{row.id}")
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["has_unseen_changes"] is False
+    assert all(c["unseen"] is False for c in body["changes"])
+
+    # 標記已讀後若又出現更晚的實質變更，鈴鐺應重新亮起
+    db.add(
+        Change(
+            scholarship_id=row.id,
+            field="nationalities",
+            old_value=["TW"],
+            new_value=["TW", "JP"],
+            changed_at=datetime.now(UTC) + timedelta(seconds=5),
+        )
+    )
+    db.flush()
+
+    re_listed = client.get("/api/scholarships")
+    re_item = next(item for item in re_listed.json()["rows"] if item["id"] == row.id)
+    assert re_item["has_unseen_changes"] is True
+
+
+def test_mark_changes_seen_returns_404_for_missing_scholarship(db: Session) -> None:
+    res = client.post("/api/scholarships/999999999/seen")
+    assert res.status_code == 404
+

@@ -265,8 +265,13 @@ def process_source(source_id: int) -> dict[str, str]:
             if summary == "noise":
                 return {"result": "noise", "detail": "只有和獎學金無關的內容變了，沒重抽（ADR-079）"}
             has_chunks = session.scalar(select(exists().where(Chunk.source_id == source.id)))
-            if summary == "unchanged" and has_chunks:
-                return {"result": "unchanged", "detail": "內容沒變"}
+            if summary == "unchanged":
+                if not has_chunks:
+                    # 還沒建過段落索引（或空白頁）時補跑索引，但結果仍算內容沒變，不誤報 extracted
+                    index_source(session, llm, embedder, source)
+                    index_scholarship(session, embedder, source)
+                    session.commit()
+                return {"result": "candidate_approved" if review == "approved" else "unchanged", "detail": "內容沒變"}
             index_source(session, llm, embedder, source)
             index_scholarship(session, embedder, source)
             session.commit()

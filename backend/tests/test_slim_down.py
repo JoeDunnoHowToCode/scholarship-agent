@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from app.features.pipeline import jobs
+from app.features.sources.models import SourceStatus
 
 
 def test_discover_today_runs_only_new_urls(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -39,3 +40,50 @@ def test_discover_today_runs_only_new_urls(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(jobs, "new_url_targets", lambda _s, _now: [])
     monkeypatch.setattr(jobs, "discover", lambda *_a: pytest.fail("沒有目標時不應呼叫 discover"))
     assert "沒有" in jobs.discover_today()
+
+
+def test_unchanged_source_with_zero_chunks_reports_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    """來源 #151 空白頁：extract_source 回 unchanged 且目前沒有 chunks，仍應回報 unchanged 而非 extracted。"""
+    source = SimpleNamespace(id=151, name="Mbuild", url="http://www.mbuild.eu/", manual_reason=None, status=SourceStatus.APPROVED)
+    scalar_results = iter([True, False])  # 第 1 次查 Snapshot 存在，第 2 次查 Chunk 不存在
+
+    class FakeSession:
+        def __enter__(self) -> "FakeSession":
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def get(self, _model: Any, _pk: int) -> Any:
+            return source
+
+        def scalar(self, _query: Any) -> bool:
+            return next(scalar_results)
+
+        def commit(self) -> None:
+            return None
+
+        def rollback(self) -> None:
+            return None
+
+    class FakeLLM:
+        def cost_usd(self) -> float:
+            return 0.0
+
+    monkeypatch.setattr(jobs, "SessionLocal", lambda: FakeSession())
+    monkeypatch.setattr(jobs, "still_blocked", lambda *_a: False)
+    monkeypatch.setattr(jobs.breaker, "is_open", lambda _s: False)
+    monkeypatch.setattr(jobs, "make_picker", lambda: (None, None))
+    monkeypatch.setattr(jobs, "fetch_interval", lambda _s: 0.0)
+    monkeypatch.setattr(jobs, "HttpFetcher", lambda _i: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(jobs, "fetch_source", lambda *_a: None)
+    monkeypatch.setattr(jobs, "gemini", lambda **_kw: FakeLLM())
+    monkeypatch.setattr(jobs, "extract_source", lambda *_a: "unchanged")
+    monkeypatch.setattr(jobs, "summarize_source", lambda *_a: 0)
+    monkeypatch.setattr(jobs, "GeminiEmbedder", lambda *_a: object())
+    monkeypatch.setattr(jobs, "review_after_extraction", lambda *_a: None)
+    monkeypatch.setattr(jobs, "index_source", lambda *_a: None)
+    monkeypatch.setattr(jobs, "index_scholarship", lambda *_a: 0)
+
+    result = jobs.process_source(151)
+    assert result["result"] == "unchanged"

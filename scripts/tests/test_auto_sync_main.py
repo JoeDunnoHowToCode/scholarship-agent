@@ -2,9 +2,50 @@
 
 import io
 import json
+import subprocess
 from pathlib import Path
 
 import auto_sync_main
+
+
+def _run_git(cwd: Path, *args: str) -> str:
+    res = subprocess.run(
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return res.stdout.strip()
+
+
+def _init_origin_and_clones(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """建立真實 bare origin 與兩個獨立 clone（clone_a 為受測端、clone_b 模擬遠端更新）。"""
+    origin = tmp_path / "origin.git"
+    seed = tmp_path / "seed"
+    origin.mkdir()
+    seed.mkdir()
+    _run_git(origin, "init", "--bare", "--initial-branch=main")
+    _run_git(seed, "init", "--initial-branch=main")
+    (seed / "README.md").write_text("init\n", encoding="utf-8")
+    _run_git(seed, "add", "README.md")
+    _run_git(seed, "commit", "-m", "init")
+    _run_git(seed, "remote", "add", "origin", str(origin))
+    _run_git(seed, "push", "-u", "origin", "main")
+
+    clone_a = tmp_path / "clone_a"
+    clone_b = tmp_path / "clone_b"
+    subprocess.run(["git", "clone", str(origin), str(clone_a)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(origin), str(clone_b)], check=True, capture_output=True)
+    return origin, clone_a, clone_b
+
+
+def _push_commit(clone: Path, filename: str, content: str, message: str) -> str:
+    (clone / filename).write_text(content, encoding="utf-8")
+    _run_git(clone, "add", filename)
+    _run_git(clone, "commit", "-m", message)
+    _run_git(clone, "push", "origin", "main")
+    return _run_git(clone, "rev-parse", "HEAD")
 
 
 def test_non_zero_invocation_returns_empty_without_sync(tmp_path: Path) -> None:
@@ -19,3 +60,50 @@ def test_invalid_input_fails_open_with_empty_json(tmp_path: Path) -> None:
         code = auto_sync_main.main(stdin=io.StringIO(raw), stdout=stdout, repo_root=tmp_path)
         assert code == 0
         assert json.loads(stdout.getvalue()) == {}
+
+
+def test_safety_locks_skip_non_main_and_detached_head(tmp_path: Path) -> None:
+    _, clone_a, clone_b = _init_origin_and_clones(tmp_path)
+    _push_commit(clone_b, "new.txt", "v2\n", "remote update")
+    initial_sha = _run_git(clone_a, "rev-parse", "HEAD")
+
+    _run_git(clone_a, "checkout", "-b", "feat/demo")
+    res_branch = auto_sync_main.sync_main(clone_a, cooldown_seconds=0)
+    assert res_branch.status == "skipped"
+    assert _run_git(clone_a, "rev-parse", "HEAD") == initial_sha
+
+    _run_git(clone_a, "checkout", "--detach", initial_sha)
+    res_detached = auto_sync_main.sync_main(clone_a, cooldown_seconds=0)
+    assert res_detached.status == "skipped"
+    assert _run_git(clone_a, "rev-parse", "HEAD") == initial_sha
+
+
+def test_safety_locks_skip_dirty_untracked_in_progress_and_missing_origin(tmp_path: Path) -> None:
+    _, clone_a, clone_b = _init_origin_and_clones(tmp_path)
+    _push_commit(clone_b, "new.txt", "v2\n", "remote update")
+    initial_sha = _run_git(clone_a, "rev-parse", "HEAD")
+
+    # 1. 修改已追蹤檔案
+    (clone_a / "README.md").write_text("dirty\n", encoding="utf-8")
+    assert auto_sync_main.sync_main(clone_a, cooldown_seconds=0).status == "skipped"
+    assert _run_git(clone_a, "rev-parse", "HEAD") == initial_sha
+    _run_git(clone_a, "checkout", "--", "README.md")
+
+    # 2. 有未追蹤檔案
+    untracked = clone_a / "untracked.txt"
+    untracked.write_text("temp\n", encoding="utf-8")
+    assert auto_sync_main.sync_main(clone_a, cooldown_seconds=0).status == "skipped"
+    assert _run_git(clone_a, "rev-parse", "HEAD") == initial_sha
+    untracked.unlink()
+
+    # 3. 進行中 merge / rebase
+    merge_head = clone_a / ".git" / "MERGE_HEAD"
+    merge_head.write_text(initial_sha + "\n", encoding="utf-8")
+    assert auto_sync_main.sync_main(clone_a, cooldown_seconds=0).status == "skipped"
+    assert _run_git(clone_a, "rev-parse", "HEAD") == initial_sha
+    merge_head.unlink()
+
+    # 4. 沒有 origin 遠端
+    _run_git(clone_a, "remote", "remove", "origin")
+    assert auto_sync_main.sync_main(clone_a, cooldown_seconds=0).status == "skipped"
+    assert _run_git(clone_a, "rev-parse", "HEAD") == initial_sha

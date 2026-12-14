@@ -71,9 +71,34 @@
 
 ## Checklist
 
-- [ ] `handle_hook` 在 `invocationNum != 0` 時直接回 `{}` 且不執行 git 檢查；壞 JSON／空 stdin 亦 fail-open 回 `{}` -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k "non_zero_invocation or invalid_input"`
-- [ ] 安全鎖生效：非 `main` 分支、有未提交修改、有未追蹤檔案、或有進行中 merge/rebase 時一律跳過且不更動 `HEAD` -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k safety_locks`
-- [ ] 乾淨 `main` 落後 `origin/main` 時快轉更新 `HEAD`、寫入 `.git/.auto-sync-main-ts`（工作樹維持乾淨），並回傳合法 `PreInvocationHookResult` 通知訊息；已在最新時靜默回 `{}` -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k fast_forward`
-- [ ] 冷卻時間內（`< 600s`）不重複聯網檢查，超過冷卻時間才再次同步；`main` 與 `origin/main` 分歧時不覆寫且回傳分歧提醒訊息；遠端失敗時 fail-open 回 `{}` -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k "cooldown or diverged or fail_open"`
-- [ ] `.agents/hooks.json` 格式符合 `PreInvocation` 規格，且從 `.agents/` 實際執行設定的 `command` 通過驗證 -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k hooks_json`
-- [ ] 專案完整測試與靜態檢查通過 -> verify: `uv run --directory backend pytest -q ../scripts/tests tests && uv run --directory backend ruff check ../scripts app && uv run --directory backend mypy app`
+- [x] `handle_hook` 在 `invocationNum != 0` 時直接回 `{}` 且不執行 git 檢查；壞 JSON／空 stdin 亦 fail-open 回 `{}` -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k "non_zero_invocation or invalid_input"`
+  ```text
+  ..                                                                       [100%]
+  2 passed, 7 deselected in 0.03s
+  ```
+- [x] 安全鎖生效：非 `main` 分支、有未提交修改、有未追蹤檔案、或有進行中 merge/rebase 時一律跳過且不更動 `HEAD` -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k safety_locks`
+  ```text
+  ..                                                                       [100%]
+  2 passed, 7 deselected in 0.80s
+  ```
+- [x] 乾淨 `main` 落後 `origin/main` 時快轉更新 `HEAD`、寫入 `.git/.auto-sync-main-ts`（工作樹維持乾淨），並回傳合法 `PreInvocationHookResult` 通知訊息；已在最新時靜默回 `{}` -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k fast_forward`
+  ```text
+  .                                                                        [100%]
+  1 passed, 8 deselected in 0.67s
+  ```
+- [x] 冷卻時間內（`< 600s`）不重複聯網檢查，超過冷卻時間才再次同步；`main` 與 `origin/main` 分歧時不覆寫且回傳分歧提醒訊息；遠端失敗時 fail-open 回 `{}` -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k "cooldown or diverged or fail_open"`
+  ```text
+  ...                                                                      [100%]
+  3 passed, 6 deselected in 1.21s
+  ```
+- [x] `.agents/hooks.json` 格式符合 `PreInvocation` 規格，且從 `.agents/` 實際執行設定的 `command` 通過驗證 -> verify: `uv run --directory backend pytest -q ../scripts/tests/test_auto_sync_main.py -k hooks_json`
+  ```text
+  .                                                                        [100%]
+  1 passed, 8 deselected in 0.13s
+  ```
+- [x] 專案完整測試與靜態檢查通過 -> verify: `uv run --directory backend pytest -q ../scripts/tests tests && uv run --directory backend ruff check ../scripts app && uv run --directory backend mypy app`
+  ```text
+  534 passed, 1 warning in 17.44s
+  All checks passed!
+  Success: no issues found in 128 source files
+  ```

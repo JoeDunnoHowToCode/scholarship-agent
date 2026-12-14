@@ -73,13 +73,50 @@
 
 ### PR A：第一層止血
 
-- [ ] 使用中來源改為每週檢查一次（1A） -> verify: `cd backend && uv run pytest tests/test_pipeline_due.py`
-- [ ] SSL 憑證錯誤不計入 `site_gone`（2C） -> verify: `cd backend && uv run pytest tests/test_pipeline_messages.py -k missing_homepages`
-- [ ] 背景發掘只留 `new_url` 且不再自動排入候選（2C） -> verify: `cd backend && uv run pytest tests/test_candidates_db.py tests/test_slim_down.py -k discover_today`
-- [ ] 拿掉 30 天強制重抽安全網（12-06 2C） -> verify: `cd backend && uv run pytest tests/test_relevance.py tests/test_patch_db.py`
-- [ ] `index_source` 停止呼叫 AI `label_topics`（ADR-126） -> verify: `cd backend && uv run pytest tests/test_slim_down_db.py tests/test_prompts.py`
-- [ ] 空白頁 0 chunks 且 `unchanged` 時回報 `unchanged`（修 `#151`） -> verify: `cd backend && uv run pytest tests/test_slim_down.py -k zero_chunks`
-- [ ] PR A 後端完整檢查 -> verify: `cd backend && uv run pytest && uv run ruff check . && uv run mypy app`
+- [x] 使用中來源改為每週檢查一次（1A） -> verify: `cd backend && uv run pytest tests/test_pipeline_due.py`
+
+  ```
+  8 passed in 0.02s
+  ```
+
+- [x] SSL 憑證錯誤不計入 `site_gone`（2C） -> verify: `cd backend && uv run pytest tests/test_pipeline_messages.py -k missing_homepages`
+
+  ```
+  1 passed, 15 deselected in 0.03s
+  ```
+
+- [x] 背景發掘只留 `new_url` 且不再自動排入候選（2C） -> verify: `cd backend && uv run pytest tests/test_candidates_db.py` / `tests/test_slim_down.py -k discover_today`
+
+  ```
+  10 passed in 2.38s
+  1 passed, 1 deselected in 0.89s
+  ```
+
+- [x] 拿掉 30 天強制重抽安全網（12-06 2C） -> verify: `cd backend && uv run pytest tests/test_relevance.py tests/test_patch_db.py`
+
+  ```
+  5 passed in 0.93s
+  ```
+
+- [x] `index_source` 停止呼叫 AI `label_topics`（ADR-126） -> verify: `cd backend && uv run pytest tests/test_slim_down_db.py tests/test_prompts.py`
+
+  ```
+  16 passed in 0.91s
+  ```
+
+- [x] 空白頁 0 chunks 且 `unchanged` 時回報 `unchanged`（修 `#151`） -> verify: `cd backend && uv run pytest tests/test_slim_down.py -k zero_chunks`
+
+  ```
+  1 passed, 1 deselected in 0.87s
+  ```
+
+- [x] PR A 後端完整檢查 -> verify: `cd backend && uv run pytest && uv run ruff check . && uv run mypy app`
+
+  ```
+  493 passed, 1 warning in 18.22s
+  All checks passed!
+  Success: no issues found in 128 source files
+  ```
 
 ### PR B：第二層降乘數（PR A 合併後開新 worktree）
 

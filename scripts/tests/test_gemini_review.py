@@ -1,0 +1,223 @@
+"""scripts/gemini_review.py 的單元測試。"""
+
+import gemini_review
+
+
+def test_filter_diff_excludes_lockfiles_and_truncates_large_diff() -> None:
+    raw = (
+        "diff --git a/backend/uv.lock b/backend/uv.lock\n"
+        "+huge lock line\n"
+        "diff --git a/frontend/package-lock.json b/frontend/package-lock.json\n"
+        "+huge npm lock line\n"
+        "diff --git a/backend/app/main.py b/backend/app/main.py\n"
+        "+print('hello')\n"
+    )
+    filtered = gemini_review.filter_diff(raw, max_chars=500)
+    assert "backend/uv.lock" not in filtered
+    assert "frontend/package-lock.json" not in filtered
+    assert "backend/app/main.py" in filtered
+    assert "print('hello')" in filtered
+
+    long_raw = "diff --git a/a.py b/a.py\n" + ("+x\n" * 200)
+    truncated = gemini_review.filter_diff(long_raw, max_chars=80)
+    assert len(truncated) <= 120
+    assert "truncated" in truncated.lower()
+
+
+def test_extract_json_parses_raw_and_fenced_and_rejects_invalid() -> None:
+    import pytest
+
+    assert gemini_review.extract_json('{"summary": "ok", "findings": []}') == {
+        "summary": "ok",
+        "findings": [],
+    }
+    fenced = 'Here is the review:\n```json\n{"summary": "ok", "findings": []}\n```\nDone.'
+    assert gemini_review.extract_json(fenced) == {"summary": "ok", "findings": []}
+
+    with pytest.raises(ValueError):
+        gemini_review.extract_json("not json at all")
+    with pytest.raises(ValueError):
+        gemini_review.extract_json("")
+
+
+def test_evaluate_classifies_by_impact_times_likelihood() -> None:
+    payload = {
+        "summary": "發現 1 個高風險與 1 個觀察項目",
+        "findings": [
+            {
+                "category": "security",
+                "file": "backend/app/auth.py",
+                "line": 12,
+                "impact": 3,
+                "likelihood": 2,
+                "detail": "缺少權限檢查",
+                "suggestion": "加上 user_id 檢查",
+            },
+            {
+                "category": "correctness",
+                "file": "backend/app/sync.py",
+                "line": 44,
+                "impact": 3,
+                "likelihood": 1,
+                "detail": "極端併發下可能重複寫入",
+                "suggestion": "未來可加鎖",
+            },
+            {
+                "category": "correctness",
+                "file": "backend/app/utils.py",
+                "line": 5,
+                "impact": 1,
+                "likelihood": 2,
+                "detail": "變數命名可更清楚",
+                "suggestion": "",
+            },
+        ],
+    }
+    res = gemini_review.evaluate(payload, model="gemini-4-hydrogen", threshold=6)
+    assert res.verdict == "FAIL"
+    assert len(res.blocking) == 1
+    assert res.blocking[0].score == 6
+    assert len(res.recorded) == 1
+    assert res.recorded[0].score == 3
+    assert res.ignored_count == 1
+
+    pass_res = gemini_review.evaluate(
+        {"summary": "只有觀察", "findings": [payload["findings"][1]]},
+        model="gemini-4-hydrogen",
+        threshold=6,
+    )
+    assert pass_res.verdict == "PASS"
+    assert len(pass_res.blocking) == 0
+    assert len(pass_res.recorded) == 1
+
+
+def test_evaluate_rejects_invalid_score_bounds() -> None:
+    import pytest
+
+    bad = {
+        "summary": "bad",
+        "findings": [
+            {
+                "category": "security",
+                "file": "a.py",
+                "line": 1,
+                "impact": 4,
+                "likelihood": 2,
+                "detail": "out of bounds",
+            }
+        ],
+    }
+    with pytest.raises(ValueError):
+        gemini_review.evaluate(bad, model="gemini-4-hydrogen")
+
+
+def test_format_comment_includes_model_blocking_and_recorded_only() -> None:
+    res = gemini_review.ReviewResult(
+        summary="整體正常，有 1 個必改項目與 1 個觀察項目",
+        blocking=[
+            gemini_review.Finding(
+                category="security",
+                file="backend/app/auth.py",
+                line=12,
+                impact=3,
+                likelihood=2,
+                detail="缺少權限檢查",
+                suggestion="加上 user_id 檢查",
+            )
+        ],
+        recorded=[
+            gemini_review.Finding(
+                category="correctness",
+                file="backend/app/sync.py",
+                line=44,
+                impact=3,
+                likelihood=1,
+                detail="極端併發可能重複寫入",
+                suggestion="",
+            )
+        ],
+        ignored_count=2,
+        verdict="FAIL",
+        model="gemini-4-hydrogen",
+    )
+    md = gemini_review.format_comment(res, threshold=6)
+    assert "FAIL" in md
+    assert "gemini-4-hydrogen" in md
+    assert "backend/app/auth.py:12" in md
+    assert "6 分" in md
+    assert "backend/app/sync.py:44" in md
+    assert "3 分" in md
+    assert "不擋合併" in md
+
+
+def test_call_with_fallback_switches_on_429_404_503_and_raises_when_exhausted() -> None:
+    import urllib.error
+
+    import pytest
+
+    tried: list[str] = []
+
+    def fake_caller(model: str, prompt: str, api_key: str) -> str:
+        tried.append(model)
+        if model == "gemini-4-hydrogen":
+            raise urllib.error.HTTPError("url", 429, "Too Many Requests", {}, None)  # type: ignore[arg-type]
+        if model == "gemini-3.8-flash":
+            raise urllib.error.HTTPError("url", 404, "Not Found", {}, None)  # type: ignore[arg-type]
+        return '{"summary": "ok", "findings": []}'
+
+    used_model, payload = gemini_review.call_with_fallback(
+        prompt="review",
+        api_key="dummy",
+        models=("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"),
+        caller=fake_caller,
+    )
+    assert used_model == "gemini-3.6-flash"
+    assert payload == {"summary": "ok", "findings": []}
+    assert tried == ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"]
+
+    def always_503(model: str, prompt: str, api_key: str) -> str:
+        raise urllib.error.HTTPError("url", 503, "Unavailable", {}, None)  # type: ignore[arg-type]
+
+    with pytest.raises(RuntimeError):
+        gemini_review.call_with_fallback(
+            prompt="review",
+            api_key="dummy",
+            models=("gemini-4-hydrogen", "gemini-3.5-flash-lite"),
+            caller=always_503,
+        )
+
+
+def test_extract_response_text_skips_thought_parts() -> None:
+    api_response = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "Let me analyze this PR carefully..."},
+                        {"text": '{"summary": "ok", "findings": []}'},
+                    ]
+                }
+            }
+        ]
+    }
+    assert gemini_review.extract_response_text(api_response) == '{"summary": "ok", "findings": []}'
+
+
+def test_call_with_fallback_switches_on_timeout_error() -> None:
+    tried: list[str] = []
+
+    def flaky_caller(model: str, prompt: str, api_key: str) -> str:
+        tried.append(model)
+        if model == "gemini-3.8-flash":
+            raise TimeoutError("The read operation timed out")
+        return '{"summary": "ok", "findings": []}'
+
+    used_model, payload = gemini_review.call_with_fallback(
+        prompt="review",
+        api_key="dummy",
+        models=("gemini-3.8-flash", "gemini-3.6-flash"),
+        caller=flaky_caller,
+    )
+    assert used_model == "gemini-3.6-flash"
+    assert payload == {"summary": "ok", "findings": []}
+    assert tried == ["gemini-3.8-flash", "gemini-3.6-flash"]

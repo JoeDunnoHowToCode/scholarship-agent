@@ -1,0 +1,325 @@
+"""Gemini PR 單次審查腳本（只用 Python 標準函式庫，對齊 scripts/pr_policy.py）。"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+# 經 Google /v1beta/models 實查確認的免費額度模型鏈（強到弱；撞 429/404/503 自動往下跳）
+DEFAULT_MODELS: tuple[str, ...] = (
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash-preview",
+    "gemini-3.5-flash-lite",
+)
+_FALLBACK_HTTP_CODES = {404, 429, 503}
+
+# 這些 lockfile 動輒數千行，送進 AI 會浪費 TPM 且沒有審查價值
+_EXCLUDED_SUFFIXES = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock")
+_DIFF_HEADER = re.compile(r"(?=^diff --git )", re.MULTILINE)
+_JSON_FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+
+
+def filter_diff(raw_diff: str, max_chars: int = 120_000) -> str:
+    """移除 lockfile 的 diff 區塊，並在總長度超過 max_chars 時截斷以防撞 250K TPM。"""
+    chunks = [c for c in _DIFF_HEADER.split(raw_diff) if c]
+    kept: list[str] = []
+    for chunk in chunks:
+        first_line = chunk.splitlines()[0] if chunk else ""
+        # diff --git a/<path> b/<path>
+        parts = first_line.split()
+        target = parts[3][2:] if len(parts) >= 4 and parts[3].startswith("b/") else ""
+        if target.endswith(_EXCLUDED_SUFFIXES):
+            continue
+        kept.append(chunk)
+    combined = "".join(kept)
+    if len(combined) > max_chars:
+        return combined[:max_chars] + "\n... [truncated]\n"
+    return combined
+
+
+def extract_json(raw: str) -> dict[str, Any]:
+    """從 Gemini 回傳文字擷取 JSON 物件；支援純 JSON 或 ```json``` 區塊。"""
+    text = raw.strip()
+    if not text:
+        raise ValueError("Gemini 回傳為空")
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        match = _JSON_FENCE.search(text)
+        if not match:
+            preview = text[:200].replace("\n", "\\n")
+            raise ValueError(f"無法解析 Gemini JSON（前 200 字：{preview}）") from None
+        try:
+            parsed = json.loads(match.group(1))
+        except json.JSONDecodeError as exc:
+            preview = text[:200].replace("\n", "\\n")
+            raise ValueError(f"無法解析 Gemini JSON：{exc}（前 200 字：{preview}）") from exc
+    if not isinstance(parsed, dict):
+        raise TypeError("Gemini 回傳的 JSON 根節點必須是物件")
+    return parsed
+
+
+@dataclass(frozen=True)
+class Finding:
+    category: str
+    file: str
+    line: int | None
+    impact: int
+    likelihood: int
+    detail: str
+    suggestion: str = ""
+
+    @property
+    def score(self) -> int:
+        return self.impact * self.likelihood
+
+
+@dataclass(frozen=True)
+class ReviewResult:
+    summary: str
+    blocking: list[Finding]
+    recorded: list[Finding]
+    ignored_count: int
+    verdict: Literal["PASS", "FAIL"]
+    model: str
+
+
+def _validate_rating(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not (1 <= value <= 3):
+        raise ValueError(f"{name} 必須是 1 到 3 的整數，收到：{value!r}")
+    return value
+
+
+def evaluate(payload: dict[str, Any], model: str, threshold: int = 6) -> ReviewResult:
+    """依 impact × likelihood 分類問題；>= threshold 為 blocking（FAIL），3..threshold-1 為 recorded，<= 2 忽略。"""
+    summary = str(payload.get("summary") or "").strip()
+    raw_findings = payload.get("findings")
+    if not isinstance(raw_findings, list):
+        raise TypeError("findings 必須是陣列")
+
+    blocking: list[Finding] = []
+    recorded: list[Finding] = []
+    ignored_count = 0
+
+    for item in raw_findings:
+        if not isinstance(item, dict):
+            raise TypeError("每個 finding 必須是物件")
+        impact = _validate_rating(item.get("impact"), "impact")
+        likelihood = _validate_rating(item.get("likelihood"), "likelihood")
+        line_val = item.get("line")
+        line = int(line_val) if isinstance(line_val, int) and not isinstance(line_val, bool) else None
+        finding = Finding(
+            category=str(item.get("category") or "unknown"),
+            file=str(item.get("file") or "?"),
+            line=line,
+            impact=impact,
+            likelihood=likelihood,
+            detail=str(item.get("detail") or ""),
+            suggestion=str(item.get("suggestion") or ""),
+        )
+        if finding.score >= threshold:
+            blocking.append(finding)
+        elif finding.score >= 3:
+            recorded.append(finding)
+        else:
+            ignored_count += 1
+
+    verdict: Literal["PASS", "FAIL"] = "FAIL" if blocking else "PASS"
+    return ReviewResult(
+        summary=summary,
+        blocking=blocking,
+        recorded=recorded,
+        ignored_count=ignored_count,
+        verdict=verdict,
+        model=model,
+    )
+
+
+def _format_finding(f: Finding) -> str:
+    loc = f"`{f.file}:{f.line}`" if f.line is not None else f"`{f.file}`"
+    line = f"- **[{f.score} 分｜{f.category}]** {loc}（Impact {f.impact} × Likelihood {f.likelihood}）：{f.detail}"
+    if f.suggestion:
+        line += f"\n  - 建議：{f.suggestion}"
+    return line
+
+
+def format_comment(result: ReviewResult, threshold: int = 6) -> str:
+    """產出貼到 PR 的繁體中文審查留言。"""
+    lines = [
+        f"## Gemini 審查：{result.verdict}",
+        f"> 使用模型：`{result.model}`｜阻擋門檻：≥ {threshold} 分",
+        "",
+        result.summary or "（無摘要）",
+    ]
+    if result.blocking:
+        lines += ["", f"### 必改項目（≥ {threshold} 分，阻擋合併）"]
+        lines += [_format_finding(f) for f in result.blocking]
+    else:
+        lines += ["", f"未發現 ≥ {threshold} 分的 Critical 問題。"]
+
+    if result.recorded:
+        lines += ["", "### 觀察紀錄（3–5 分，不擋合併）"]
+        lines += [_format_finding(f) for f in result.recorded]
+
+    return "\n".join(lines) + "\n"
+
+
+_REVIEW_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "summary": {"type": "STRING"},
+        "findings": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "category": {
+                        "type": "STRING",
+                        "enum": [
+                            "security",
+                            "data-integrity",
+                            "correctness",
+                            "breaking-change",
+                            "verification-gap",
+                        ],
+                    },
+                    "file": {"type": "STRING"},
+                    "line": {"type": "INTEGER"},
+                    "impact": {"type": "INTEGER"},
+                    "likelihood": {"type": "INTEGER"},
+                    "detail": {"type": "STRING"},
+                    "suggestion": {"type": "STRING"},
+                },
+                "required": ["category", "file", "impact", "likelihood", "detail"],
+            },
+        },
+    },
+    "required": ["summary", "findings"],
+}
+
+
+def extract_response_text(api_response: dict[str, Any]) -> str:
+    """從 Gemini generateContent 回應取出最終回答文字，跳過 thinking model 的 thought 段落。"""
+    parts = api_response["candidates"][0]["content"]["parts"]
+    return "".join(str(p.get("text") or "") for p in parts if not p.get("thought"))
+
+
+def _call_gemini_rest(model: str, prompt: str, api_key: str) -> str:
+    """用標準函式庫單次呼叫 Gemini REST API，強制要求符合 responseSchema 的 JSON 輸出。"""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    body = json.dumps(
+        {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseSchema": _REVIEW_RESPONSE_SCHEMA,
+            },
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return extract_response_text(data)
+
+
+def call_with_fallback(
+    prompt: str,
+    api_key: str,
+    models: tuple[str, ...] = DEFAULT_MODELS,
+    caller: Callable[[str, str, str], str] = _call_gemini_rest,
+) -> tuple[str, dict[str, Any]]:
+    """依序嘗試模型鏈；遇到 429/404/503 自動切換下一個，全部失敗則丟出 RuntimeError。"""
+    errors: list[str] = []
+    for model in models:
+        try:
+            raw = caller(model, prompt, api_key)
+            return model, extract_json(raw)
+        except urllib.error.HTTPError as exc:
+            if exc.code in _FALLBACK_HTTP_CODES:
+                print(f"::warning::模型 {model} 回傳 HTTP {exc.code}，自動切換下一個模型", file=sys.stderr)
+                errors.append(f"{model}: HTTP {exc.code}")
+                continue
+            raise
+        except (TimeoutError, urllib.error.URLError) as exc:
+            print(f"::warning::模型 {model} 逾時或連線異常（{exc}），自動切換下一個模型", file=sys.stderr)
+            errors.append(f"{model}: {exc}")
+            continue
+    raise RuntimeError(f"所有備援模型皆無法完成審查：{'; '.join(errors)}")
+
+
+# ---- 以下為 GitHub Actions 執行入口（透過 gh CLI 讀 PR / issue / diff） ----
+
+
+def _run_gh(*args: str) -> str:
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+
+
+def _build_prompt(repo: str, pr_number: str, pr_view: str, issue_view: str, diff: str, rules: str) -> str:
+    return (
+        f"你是 {repo} 的程式審查者，請以繁體中文審查 PR #{pr_number}。\n\n"
+        f"## 審查準則\n{rules}\n\n"
+        f"## PR 資訊\n{pr_view}\n\n"
+        f"## 對應 Issue\n{issue_view or '（無對應 issue）'}\n\n"
+        f"## PR Diff（已排除 lockfile）\n```diff\n{diff}\n```\n\n"
+        "請只回傳符合以下 JSON 結構的物件（不要多餘文字）：\n"
+        '{"summary": "繁體中文一句到三句總結", "findings": ['
+        '{"category": "security|data-integrity|correctness|breaking-change|verification-gap", '
+        '"file": "相對路徑", "line": 12, "impact": 1, "likelihood": 1, '
+        '"detail": "具體原因", "suggestion": "修正建議"}]}'
+    )
+
+
+def main() -> int:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        print("::error::未設定 GEMINI_API_KEY secret，請到 repo Settings → Secrets → Actions 新增", file=sys.stderr)
+        return 1
+
+    repo = os.environ["GITHUB_REPOSITORY"]
+    pr_number = os.environ["PR_NUMBER"]
+    threshold = int(os.environ.get("REVIEW_THRESHOLD", "6"))
+    rules_path = Path(os.environ.get("REVIEW_RULES_PATH", ".github/REVIEW_RULES.md"))
+    rules = rules_path.read_text(encoding="utf-8") if rules_path.exists() else ""
+
+    pr_view = _run_gh("pr", "view", pr_number, "--json", "title,body,files")
+    pr_meta = json.loads(pr_view)
+    pr_body = str(pr_meta.get("body") or "")
+
+    issue_match = re.search(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", pr_body, re.IGNORECASE)
+    issue_view = ""
+    if issue_match:
+        issue_view = _run_gh("issue", "view", issue_match.group(1), "--json", "title,body,labels")
+
+    raw_diff = _run_gh("pr", "diff", pr_number)
+    diff = filter_diff(raw_diff)
+    prompt = _build_prompt(repo, pr_number, pr_view, issue_view, diff, rules)
+
+    try:
+        used_model, payload = call_with_fallback(prompt, api_key)
+        result = evaluate(payload, model=used_model, threshold=threshold)
+    except Exception as exc:  # noqa: BLE001
+        print(f"::error::Gemini 審查失敗：{exc}", file=sys.stderr)
+        return 1
+
+    comment_md = format_comment(result, threshold=threshold)
+    Path("review.md").write_text(comment_md, encoding="utf-8")
+    subprocess.run(["gh", "pr", "comment", pr_number, "--body-file", "review.md"], check=True)
+    return 0 if result.verdict == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

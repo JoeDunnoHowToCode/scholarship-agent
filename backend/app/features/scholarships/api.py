@@ -177,6 +177,10 @@ class ChangeOut(BaseModel):
     unseen: bool = False
 
 
+class SeenOut(BaseModel):
+    seen_at: datetime
+
+
 class OtherScholarshipOut(BaseModel):
     """同一個官方網頁提到的其他獎學金（4C-1，修改 ADR-108）：只列名稱與原文，不另外花 AI 抽取。"""
 
@@ -604,3 +608,15 @@ def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDeta
             if o.get("name")
         ],
     )
+
+
+@router.post("/{scholarship_id}/seen", response_model=SeenOut)
+def mark_changes_seen(scholarship_id: int, session: DbSession) -> SeenOut:
+    """使用者點進詳情頁後標記變更已讀（階段 4），讓列表頁的更新鈴鐺熄滅。"""
+    row = session.get(Scholarship, scholarship_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="找不到這筆獎學金")
+    now = datetime.now(UTC)
+    row.changes_seen_at = now
+    session.commit()
+    return SeenOut(seen_at=now)

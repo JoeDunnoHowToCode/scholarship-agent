@@ -293,6 +293,41 @@ export default function ScholarshipDetail() {
           )}
         </TabsPanel>
       </Tabs>
+      {/* 2026-12-14 使用者選 4C-1（修改 ADR-108）：同頁其他獎學金不再另外花 AI 抽取，直接列出名稱與原文供使用者自行前往原頁查看 */}
+      {d.other_scholarships.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <CardTitle>此頁面提到的其他獎學金</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                以下獎學金出現在同一個官方網頁，本系統不另外抽取，需要時請到原頁面查看。
+              </p>
+            </div>
+            {d.official_url && (
+              <a
+                href={d.official_url}
+                target="_blank"
+                rel="noreferrer"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full shrink-0 sm:w-auto")}
+              >
+                前往原頁面查看 ↗
+              </a>
+            )}
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {d.other_scholarships.map((o, index) => (
+                <li key={`${o.name}-${index}`} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
+                  <p className="font-medium">{o.name}</p>
+                  {o.evidence && (
+                    <p className="max-w-prose text-xs text-muted-foreground">原文引用：「{o.evidence}」</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

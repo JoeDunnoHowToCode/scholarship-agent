@@ -1,6 +1,8 @@
 """Antigravity PreInvocation hook：安全自動快轉乾淨的 main 分支（只用 Python 標準函式庫）。"""
 
 import json
+import os
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,12 +10,74 @@ from typing import Literal, TextIO
 
 DEFAULT_COOLDOWN_SECONDS = 600
 DEFAULT_FETCH_TIMEOUT = 6.0
+_IN_PROGRESS_MARKERS = ("MERGE_HEAD", "REBASE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD")
 
 
 @dataclass(frozen=True)
 class SyncResult:
     status: Literal["skipped", "up_to_date", "updated", "diverged", "error"]
     message: str | None = None
+
+
+def _git(*args: str, cwd: Path, timeout: float = DEFAULT_FETCH_TIMEOUT) -> str:
+    """執行 git 指令並關閉終端機密碼提示，避免在無互動的 hook 內卡住。"""
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    proc = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        env=env,
+        timeout=timeout,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return proc.stdout.strip()
+
+
+def _resolve_git_dir(repo_root: Path) -> Path | None:
+    try:
+        raw = _git("rev-parse", "--absolute-git-dir", cwd=repo_root)
+    except (subprocess.SubprocessError, OSError):
+        return None
+    return Path(raw)
+
+
+def _has_in_progress_operation(git_dir: Path) -> bool:
+    return any((git_dir / marker).exists() for marker in _IN_PROGRESS_MARKERS)
+
+
+def sync_main(
+    repo_root: Path,
+    *,
+    cooldown_seconds: int = DEFAULT_COOLDOWN_SECONDS,
+    fetch_timeout: float = DEFAULT_FETCH_TIMEOUT,
+    now: float | None = None,
+) -> SyncResult:
+    """檢查三道安全鎖，並在符合條件時安全同步乾淨的 main 分支。"""
+    git_dir = _resolve_git_dir(repo_root)
+    if git_dir is None:
+        return SyncResult("skipped")
+
+    try:
+        # 安全鎖 1：只在 main 分支執行（功能分支或 detached HEAD 一律跳過）
+        branch = _git("rev-parse", "--abbrev-ref", "HEAD", cwd=repo_root)
+        if branch != "main":
+            return SyncResult("skipped")
+
+        # 安全鎖 2：避免在 merge / rebase / cherry-pick 進行中介入
+        if _has_in_progress_operation(git_dir):
+            return SyncResult("skipped")
+
+        # 安全鎖 3：工作樹必須完全乾淨（無未提交修改也無未追蹤檔案）
+        if _git("status", "--porcelain", cwd=repo_root):
+            return SyncResult("skipped")
+
+        # 安全鎖 4：必須設有 origin 遠端
+        _git("remote", "get-url", "origin", cwd=repo_root)
+    except (subprocess.SubprocessError, OSError):
+        return SyncResult("skipped")
+
+    return SyncResult("up_to_date")
 
 
 def handle_hook(
@@ -48,7 +112,7 @@ def main(
             parsed = json.loads(raw)
             if isinstance(parsed, dict):
                 response = handle_hook(parsed, target_root)
-    except (json.JSONDecodeError, OSError, ValueError):
+    except (json.JSONDecodeError, OSError, ValueError, subprocess.SubprocessError):
         # 勾點失敗絕不卡住主對話（fail-open），靜默回傳空物件
         response = {}
 

@@ -26,7 +26,6 @@ from app.features.costs.summary import summarize
 from app.features.discovery.duplicates import ai_same
 from app.features.discovery.intake import (
     add_weekly_digest,
-    pending_candidate_ids,
     review_after_extraction,
 )
 from app.features.discovery.run import (
@@ -37,7 +36,6 @@ from app.features.discovery.run import (
     new_url_targets,
     notify_new_urls,
     real_deps,
-    schools_left_today,
 )
 from app.features.discovery.trace import clear_old_texts
 from app.features.matching.score import score_all
@@ -187,8 +185,8 @@ def due_source_ids(session: Session, today: date) -> list[int]:
         .options(selectinload(Scholarship.cycles))
         .order_by(Source.id)
     ).all()
-    # 發掘 agent 的候選（ADR-078）：每天排進檢查，抽完後決定加入或排除；受每週上限
-    due: list[int] = pending_candidate_ids(session, datetime.now(UTC))
+    # 2026-12-14 使用者選 2C：不再每天自動把候選排進檢查，改為手動觸發發掘與候選審核
+    due: list[int] = []
     for source, row in rows:
         if source.manual_reason is not None:
             # 被擋的來源（ADR-116）：到了再試日期才排，不看獎學金的檢查頻率
@@ -267,8 +265,13 @@ def process_source(source_id: int) -> dict[str, str]:
             if summary == "noise":
                 return {"result": "noise", "detail": "只有和獎學金無關的內容變了，沒重抽（ADR-079）"}
             has_chunks = session.scalar(select(exists().where(Chunk.source_id == source.id)))
-            if summary == "unchanged" and has_chunks:
-                return {"result": "unchanged", "detail": "內容沒變"}
+            if summary == "unchanged":
+                if not has_chunks:
+                    # 還沒建過段落索引（或空白頁）時補跑索引，但結果仍算內容沒變，不誤報 extracted
+                    index_source(session, llm, embedder, source)
+                    index_scholarship(session, embedder, source)
+                    session.commit()
+                return {"result": "candidate_approved" if review == "approved" else "unchanged", "detail": "內容沒變"}
             index_source(session, llm, embedder, source)
             index_scholarship(session, embedder, source)
             session.commit()
@@ -441,21 +444,19 @@ def finish_daily_run(run_id: int) -> str:
 
 
 def discover_today() -> str:
-    """每天收尾後的發掘工作（ADR-080、083）：找新網址 → 搜尋補漏（每週）→ 逐校找（每天最多 30 所）。"""
+    """每天收尾後的發掘工作（2026-12-14 使用者選 2C，修改 ADR-080、083）：只替壞掉的來源找新網址。"""
     now = datetime.now(UTC)
     with SessionLocal() as session:
         if breaker.is_open(session):
             return "斷路器打開中：今天不跑發掘"
-        targets, schools = new_url_targets(session, now), schools_left_today(session, now)
-        # 候選積壓超過上限（ADR-117）：逐校找與搜尋補漏先不跑；找新網址照跑（它修的是已加入的來源）
-        backlog = discovery_paused(session)
-        if backlog is not None:
-            schools = []
+        targets = new_url_targets(session, now)
+    if not targets:
+        return "沒有需要找新網址的來源"
     with httpx.Client() as http:
         fetcher = HttpFetcher(settings.fetch_min_interval_seconds)
         try:
             summary = discover(
-                real_deps(http, fetcher, MAX_COST_NTD / NTD_PER_USD), now, schools, backlog is None, targets
+                real_deps(http, fetcher, MAX_COST_NTD / NTD_PER_USD), now, [], False, targets
             )
         finally:
             fetcher.close()

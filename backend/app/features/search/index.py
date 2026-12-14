@@ -122,7 +122,7 @@ def index_source(
     reused, to_compute = plan.reuse_plan(old, hashes, embedder.model_id)
     tables = {i: pieces[i][1].text for i in to_compute if pieces[i][1].kind == "table"}
     summaries = summarize_tables(llm, tables) if tables else {}
-    topics = label_topics(llm, {i: pieces[i][1].text for i in to_compute}) if to_compute else {}
+    # ADR-126：已決定拿掉段落主題標籤與主題篩選，建立索引不再呼叫 AI 標記主題
     # 表格用一句說明算向量（ADR-036 B）；命中時回傳的是整個表格
     items = [
         (text.chunk_title(list(pieces[i][1].heading_path)), summaries.get(i) or pieces[i][1].text)
@@ -143,7 +143,7 @@ def index_source(
                 text=piece.text,
                 content_hash=hashes[i],
                 summary=kept.summary if kept else summaries.get(i),
-                topics=kept.topics if kept else topics[i],
+                topics=kept.topics if kept else [],
                 embedding=kept.embedding if kept else vectors[i],
                 embed_model=embedder.model_id,
             )

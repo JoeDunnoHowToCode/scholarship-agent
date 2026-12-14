@@ -13,7 +13,10 @@ def frequency_for(status: str | None, stale: bool) -> Frequency:
     if status == "archived":
         # 封存的：資料過舊（最近一次真的截止日超過 24 個月）每月看，其他每週看
         return "monthly" if stale else "weekly"
-    return "daily"  # 使用中，或還沒抽出獎學金
+    if status == "active":
+        # 使用中的改為每週看一次（2026-12-14 使用者選 1A，修改 ADR-058），減少無謂重抽
+        return "weekly"
+    return "daily"  # 還沒抽出獎學金的新來源與目錄頁維持每天看
 
 
 def is_due(

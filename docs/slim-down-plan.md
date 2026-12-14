@@ -138,7 +138,13 @@
   8 passed in 0.68s
   ```
 
-- [ ] 詳細頁新增「同頁其他獎學金」區塊、前端型別重產與建置、附 UI 截圖 -> verify: `cd frontend && npm run gen:api && npm run build`
+- [x] 詳細頁新增「同頁其他獎學金」區塊、前端型別重產與建置、附 UI 截圖 -> verify: `cd frontend && npm run gen:api && npm run build`
+
+  ```
+  openapi.json → src/api/schema.d.ts [44.7ms]
+  ✓ built in 449ms
+  截圖（#31）：/Users/joe/Develop/scholarship-agent/.screenshots/pr-31/（desktop 與 mobile 各 1 張）
+  ```
 - [x] PR B 完整檢查 -> verify: `cd backend && uv run pytest && uv run ruff check . && uv run mypy app`
 
   ```

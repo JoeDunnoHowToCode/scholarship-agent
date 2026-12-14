@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
@@ -48,7 +48,7 @@ def test_unchanged_source_with_zero_chunks_reports_unchanged(monkeypatch: pytest
     scalar_results = iter([True, False])  # 第 1 次查 Snapshot 存在，第 2 次查 Chunk 不存在
 
     class FakeSession:
-        def __enter__(self) -> "FakeSession":
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *_args: object) -> None:

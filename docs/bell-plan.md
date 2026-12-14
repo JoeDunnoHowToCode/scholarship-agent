@@ -77,7 +77,14 @@
   All checks passed!
   Success: no issues found in 128 source files
   ```
-- [ ] PR UI 截圖（列表頁＋詳情頁含手機與桌面共 4 張）並還原 DB 測試資料 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR_NUM> ...`
+- [x] PR UI 截圖（列表頁＋詳情頁含手機與桌面共 4 張）並還原 DB 測試資料 -> verify: `cd frontend && node scripts/screenshot.mjs --pr 41 ...`
+  ```text
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-41/home-desktop.png
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-41/home-mobile.png
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-41/scholarships-567-desktop.png
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-41/scholarships-567-mobile.png
+  RESTORED changes_seen_at = 2026-12-14T07:25:02.486308+00:00
+  ```
 
 ## Agent 自行決定
 

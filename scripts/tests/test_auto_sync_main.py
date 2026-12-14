@@ -179,3 +179,30 @@ def test_fail_open_on_unreachable_remote(tmp_path: Path) -> None:
     assert res.status == "error"
     assert (clone_a / ".git" / ".auto-sync-main-ts").exists()
     assert auto_sync_main.handle_hook({"invocationNum": 0}, clone_a, cooldown_seconds=0, now=2000.0) == {}
+
+
+def test_hooks_json_config_and_execution() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    hooks_path = repo_root / ".agents" / "hooks.json"
+    assert hooks_path.exists()
+
+    config = json.loads(hooks_path.read_text(encoding="utf-8"))
+    handlers = config["auto-sync-main"]["PreInvocation"]
+    assert isinstance(handlers, list) and len(handlers) == 1
+    handler = handlers[0]
+    assert handler["type"] == "command"
+    assert handler["command"] == "python3 ../scripts/auto_sync_main.py"
+    assert isinstance(handler["timeout"], int) and handler["timeout"] > 0
+
+    proc = subprocess.run(
+        handler["command"],
+        shell=True,
+        cwd=repo_root / ".agents",
+        input='{"invocationNum": 1}',
+        capture_output=True,
+        text=True,
+        timeout=handler["timeout"],
+        check=False,
+    )
+    assert proc.returncode == 0
+    assert json.loads(proc.stdout) == {}

@@ -201,3 +201,23 @@ def test_extract_response_text_skips_thought_parts() -> None:
         ]
     }
     assert gemini_review.extract_response_text(api_response) == '{"summary": "ok", "findings": []}'
+
+
+def test_call_with_fallback_switches_on_timeout_error() -> None:
+    tried: list[str] = []
+
+    def flaky_caller(model: str, prompt: str, api_key: str) -> str:
+        tried.append(model)
+        if model == "gemini-3.8-flash":
+            raise TimeoutError("The read operation timed out")
+        return '{"summary": "ok", "findings": []}'
+
+    used_model, payload = gemini_review.call_with_fallback(
+        prompt="review",
+        api_key="dummy",
+        models=("gemini-3.8-flash", "gemini-3.6-flash"),
+        caller=flaky_caller,
+    )
+    assert used_model == "gemini-3.6-flash"
+    assert payload == {"summary": "ok", "findings": []}
+    assert tried == ["gemini-3.8-flash", "gemini-3.6-flash"]

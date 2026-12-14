@@ -17,6 +17,7 @@ class Worktree:
     is_main: bool
     is_dirty: bool
     upstream_gone: bool
+    at_main_head: bool = False
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,9 @@ def select_removable(worktrees: list[Worktree], merged_branches: set[str], cwd: 
         if wt.branch in _PROTECTED_BRANCHES:
             skipped.append((wt, f"保護分支 {wt.branch}"))
             continue
+        if wt.at_main_head and not wt.upstream_gone:
+            skipped.append((wt, f"分支 {wt.branch} 與 main 指向同一 commit，疑似新建尚未開發"))
+            continue
         is_merged = wt.branch in merged_branches or wt.upstream_gone
         if not is_merged:
             skipped.append((wt, f"分支 {wt.branch} 尚未合併"))
@@ -103,6 +107,7 @@ def _collect_worktrees() -> tuple[list[Worktree], set[str]]:
     porcelain = _git("worktree", "list", "--porcelain")
     raw_entries = parse_worktree_porcelain(porcelain)
 
+    main_sha = _git("rev-parse", "main").strip()
     merged_out = _git("branch", "--merged", "main", "--format=%(refname:short)")
     merged_branches = {line.strip() for line in merged_out.splitlines() if line.strip()}
 
@@ -119,6 +124,7 @@ def _collect_worktrees() -> tuple[list[Worktree], set[str]]:
         if Path(path).exists():
             status = _git("-C", path, "status", "--porcelain")
             is_dirty = bool(status.strip())
+        branch_sha = _git("rev-parse", f"refs/heads/{branch}").strip() if branch else ""
         worktrees.append(
             Worktree(
                 path=path,
@@ -126,6 +132,7 @@ def _collect_worktrees() -> tuple[list[Worktree], set[str]]:
                 is_main=(idx == 0),
                 is_dirty=is_dirty,
                 upstream_gone=(branch in gone_branches) if branch else False,
+                at_main_head=(branch_sha == main_sha) if branch else False,
             )
         )
     return worktrees, merged_branches

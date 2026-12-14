@@ -11,14 +11,14 @@ from app.features.pipeline import due
     ("status", "stale", "expected"),
     [
         (None, False, "daily"),
-        ("active", False, "daily"),
+        ("active", False, "weekly"),
         ("archived", False, "weekly"),
         ("archived", True, "monthly"),
     ],
     ids=["no_scholarship_yet", "active", "archived", "archived_stale"],
 )
 def test_frequency_follows_the_scholarship_status(status: str | None, stale: bool, expected: str) -> None:
-    # 還沒抽出獎學金（目錄頁、剛加的學程）和使用中的：每天看
+    # 還沒抽出獎學金的（目錄頁、剛加的學程）：每天看；使用中的（1A，修改 ADR-058）：每週看
     # 封存的：每週看；資料過舊的（最近一次真的截止日超過 24 個月）：每月看
     assert due.frequency_for(status, stale) == expected
 

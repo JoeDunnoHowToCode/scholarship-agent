@@ -72,4 +72,10 @@
 
 - 架構圖只留兩張（2026-12-08，issue #9，PR #10 已合併，ADR-144）：`docs/architecture/` 放整體大地圖（C4 第 1、2 層）和資料表關係圖（18 張表，含 main 上最新的遷移）；`scripts/gen-docs.sh` 手動重新產生，CI 不檢查。取代 PR #2 的六種視圖：API 端點檔、前端依賴圖、import-linter、dependency-cruiser、CI 新鮮度檢查都不要（使用者 12-08 選 C）
 
-下一步：段 10 清理（刪除要你同意）；ADR-118 每日檢查要搬到哪台機器待你決定；offered 要再降，要換更獨立的檢查者（決策簡報的 C 或 D）；標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。
+- 變更更新計畫段 1（2026-12-08，issue #11–#14，PR #15 已合併，計畫 `docs/change-update-plan.md`）：新增 `textdiff.changed_lines` 以詞比對新舊網頁文字，忽略換行排版、搬家段落（≥5 詞）與每次載入變動的雜訊（email 代碼／UUID／時間戳），沒有實質文字變動即跳過抽取；重跑過去 10 天 364 次（314 次可比）擋下 115 次（37%）、0 誤擋
+
+- 架構瘦身第一層（2026-12-14，issue #28，PR #29 已合併，計畫 `docs/slim-down-plan.md`，ADR-148–150）：實測正常月花費約 NT$1,155 後改走瘦身路線——使用中來源改為每週檢查一次（1A）、背景發掘只留 `new_url` 並排除 SSL 憑證錯誤（2C）、拿掉 30 天強制重抽（12-06 2C）、建立索引停止呼叫 AI `label_topics`（ADR-126），並修復空白頁來源（`#151`，0 chunks）在 `unchanged` 時誤報 `extracted`
+
+- 架構瘦身第二層（2026-12-14，issue #30，PR #31 已合併，ADR-151–152）：自動 `retry` 限新來源首次抽取（3C）、重抽時若舊 `summary` 引用仍在新版原文中則直接沿用、停止同頁其他獎學金 `focus` 另抽並改於詳情頁直接列出 `other_scholarships` 名稱／原文／官網連結（4C-1，附 desktop＋mobile UI 截圖）。流程更新：以精簡版 `AGENTS.md` 取代 `CLAUDE.md`（PR #27）、雙 AI 審查並行（PR #23、#37）、合併後 `post-merge` hook 自動清理乾淨 worktree（PR #35），並已清理未使用的 `docs/learning/`
+
+下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

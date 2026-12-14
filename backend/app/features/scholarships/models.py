@@ -150,7 +150,7 @@ class Cycle(Base):
     )
     intake: Mapped[str | None] = mapped_column(Text)  # 入學年度，例如 2027/28
     label: Mapped[str | None] = mapped_column(Text)  # 原文的說明，例如 Partner countries
-    # 時間都以 UTC 存，原始時區另外記（CLAUDE.md 程式規範）
+    # 時間都以 UTC 存，原始時區另外記（AGENTS.md 程式規範）
     opens_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     timezone: Mapped[str | None] = mapped_column(Text)  # 原文的時區（IANA 名稱）

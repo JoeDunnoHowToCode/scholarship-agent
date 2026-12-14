@@ -1,0 +1,52 @@
+# 留學獎學金 Agent（專案規則）
+
+自動收集歐洲留學獎學金，依使用者條件評分並說明理由，用 Telegram 通知，在網頁列出獎學金與所需文件。目前第一版為單人本機使用（上雲規劃見 ADR-146、147）。
+
+## 目標與限制
+
+| 主題 | 決定 | ADR |
+| --- | --- | --- |
+| 品質屬性 | 盡快做出能用的版本、學習價值與作品集、結果準確可信 | 001 |
+| 限制 | 每月 AI 費用上限 NT$7,000；不送可識別個人的資料到雲端（上雲上線時依 ADR-146 調整） | 001、012、013、049、146 |
+
+## 專案協作約定
+
+- 實作前先讀 `docs/adr.md` 的「已決定」；遇新架構選擇依 `docs/decision-format.md` 說明，使用者選定後追加成 ADR；若選擇與品質屬性或既有 ADR 衝突須指出後果（架構審查）。
+- 程式碼附初學者看得懂的簡短註解；每完成一個階段更新 `docs/progress.md`。
+- 不寫目前無法測試的程式；不要要求使用者把 API 金鑰貼進對話（請自行寫入 `backend/.env`）。
+
+## 專案 Issue 與 PR 細則（詳見 `docs/agent-workflow-plan.md`）
+
+- **Issue**（`.github/ISSUE_TEMPLATE/task.md`）：核准計畫產生的標 `from-plan`；agent 自發發現的標 `needs-approval`，等使用者手動加 `approved` 才動工（禁止自加 `approved`）。門檻項寫「需要核准的項目」，檢查異動寫「檢查變更」。
+- **PR**（`.github/pull_request_template.md`）：在獨立 worktree 開分支 → 開 draft PR（含 `Closes #N`）→ CI 全綠後 `gh pr ready` 觸發審查（準則見 `.github/REVIEW_RULES.md`）→ 失敗則 `gh pr ready --undo` 修正。
+- **UI 變更**（`frontend/src/pages`、`components`、`.css`）：啟動網頁後跑 `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址>`，截圖存 `.screenshots/pr-<PR編號>/` 並填寫 PR 的「## 截圖」。
+
+## 程式規範
+
+- 目錄：`backend/app/features/<功能>/` 放路由、邏輯與資料表；`backend/app/core/{llm,notify,fetch}/` 放介面與轉接頭；`backend/app/shared/` 放 db 與 settings。
+- 每個資料表另有 API 用 Pydantic 模型，API 不直接回傳 ORM 物件。
+- 存取個人資料的函式一律將 `user_id` 設為必要參數。
+- 覆寫獎學金資料與寫入變更紀錄必須在同一個交易內。
+- JSONB 欄位須整個重新指定，不可原地修改字典（否則 SQLAlchemy 偵測不到變更）。
+- 列表查詢關聯資料一律使用 `selectinload`，避免 N+1 查詢。
+- 抽取用 Pydantic schema：可能缺的欄位允許 `null` 或 `unclear`；關鍵欄位附逐字引用 `evidence`，由程式確認引用存在於原文。
+- 提示詞有版本號；改提示詞必須同步改版號（為快取鍵一部分）。
+- 截止時間以 UTC 儲存，同時保留原始時區。
+- RQ 背景工作必須冪等：寫入前先以網址與內容雜湊檢查。
+- Alembic 自動產生的遷移腳本須先人工讀過再套用（欄位改名易誤判為刪後新增）。
+- 秘密放 `backend/.env`（不進 git）；`backend/data/snapshots/` 不進 git。
+
+## 常用指令
+
+```bash
+docker compose up -d                                  # 啟動本機 PostgreSQL 與 Redis
+cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app
+cd backend && uv run uvicorn app.main:app --reload    # 本機 API 與已建置前端（ADR-073 按需手動啟動）
+cd backend && uv run alembic upgrade head             # 套用遷移
+cd frontend && npm ci && npm run build                # 安裝與建置（改 API 後先跑 npm run gen:api）
+```
+
+## 文件索引
+
+- `docs/spec.md`：規格摘要　｜　`docs/adr.md`：架構決策與待決定清單　｜　`docs/progress.md`：目前進度
+- `docs/decision-format.md`：架構選項說明格式　｜　`docs/architecture/README.md`：系統與資料表架構圖

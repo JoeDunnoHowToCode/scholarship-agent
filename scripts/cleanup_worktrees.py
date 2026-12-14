@@ -103,7 +103,7 @@ def _collect_worktrees() -> tuple[list[Worktree], set[str]]:
     porcelain = _git("worktree", "list", "--porcelain")
     raw_entries = parse_worktree_porcelain(porcelain)
 
-    merged_out = _git("branch", "--merged", "HEAD", "--format=%(refname:short)")
+    merged_out = _git("branch", "--merged", "main", "--format=%(refname:short)")
     merged_branches = {line.strip() for line in merged_out.splitlines() if line.strip()}
 
     gone_out = _git("for-each-ref", "--format=%(refname:short)\t%(upstream:track)", "refs/heads")
@@ -137,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     current_branch = _git("rev-parse", "--abbrev-ref", "HEAD").strip()
-    if current_branch not in _PROTECTED_BRANCHES:
+    if not args.dry_run and current_branch not in _PROTECTED_BRANCHES:
         return 0
 
     worktrees, merged_branches = _collect_worktrees()

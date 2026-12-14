@@ -70,7 +70,25 @@
 
 ## Checklist
 
-- [ ] `parse_worktree_porcelain` 正確解析主 repo、linked worktree 與 detached HEAD -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_cleanup_worktrees.py -k parse`
-- [ ] `select_removable` 只選中「已合併（一般或 upstream gone）且乾淨、非主 repo、非 CWD、非 main」的 worktree，其餘全部進 skipped 並附原因 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_cleanup_worktrees.py -k select`
-- [ ] `.githooks/post-merge` 具備可執行權限且 `scripts/cleanup_worktrees.py --dry-run` 可在真實 repo 正常執行 -> verify: `cd /Users/joe/Develop/scholarship-agent && test -x .githooks/post-merge && python3 scripts/cleanup_worktrees.py --dry-run`
-- [ ] 專案完整測試與檢查通過 -> verify: `cd /Users/joe/Develop/scholarship-agent/backend && uv run pytest -q ../scripts/tests tests && uv run ruff check . && uv run mypy app`
+- [x] `parse_worktree_porcelain` 正確解析主 repo、linked worktree 與 detached HEAD -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_cleanup_worktrees.py -k parse`
+  ```
+  scripts/tests/test_cleanup_worktrees.py .                                [100%]
+  1 passed in 0.00s
+  ```
+- [x] `select_removable` 只選中「已合併（一般或 upstream gone）且乾淨、非主 repo、非 CWD、非 main」的 worktree，其餘全部進 skipped 並附原因 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_cleanup_worktrees.py -k select`
+  ```
+  scripts/tests/test_cleanup_worktrees.py ..                               [100%]
+  2 passed in 0.00s
+  ```
+- [x] `.githooks/post-merge` 具備可執行權限且 `scripts/cleanup_worktrees.py --dry-run` 可在真實 repo 正常執行 -> verify: `cd /Users/joe/Develop/scholarship-agent && test -x .githooks/post-merge && python3 scripts/cleanup_worktrees.py --dry-run`
+  ```
+  [worktree-cleanup] 跳過 /Users/joe/Develop/scholarship-agent-gemini-md（分支 docs/add-gemini-md 尚未合併）
+  [worktree-cleanup] 跳過 /Users/joe/Develop/scholarship-agent-slim-layer1（分支 feat/slim-down-layer1 尚未合併）
+  [worktree-cleanup] 跳過 /Users/joe/Develop/scholarship-agent-slim-layer2（分支 feat/slim-down-layer2 尚未合併）
+  ```
+- [x] 專案完整測試與檢查通過 -> verify: `cd /Users/joe/Develop/scholarship-agent/backend && uv run pytest -q ../scripts/tests tests && uv run ruff check . && uv run mypy app`
+  ```
+  522 passed, 1 warning in 7.38s
+  All checks passed!
+  Success: no issues found in 129 source files
+  ```

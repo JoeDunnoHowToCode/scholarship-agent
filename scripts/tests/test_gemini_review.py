@@ -185,3 +185,19 @@ def test_call_with_fallback_switches_on_429_404_503_and_raises_when_exhausted() 
             models=("gemini-4-hydrogen", "gemini-3.5-flash-lite"),
             caller=always_503,
         )
+
+
+def test_extract_response_text_skips_thought_parts() -> None:
+    api_response = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "Let me analyze this PR carefully..."},
+                        {"text": '{"summary": "ok", "findings": []}'},
+                    ]
+                }
+            }
+        ]
+    }
+    assert gemini_review.extract_response_text(api_response) == '{"summary": "ok", "findings": []}'

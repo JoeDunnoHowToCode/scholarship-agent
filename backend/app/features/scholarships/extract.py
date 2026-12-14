@@ -57,7 +57,7 @@ from app.features.scholarships.schemas import (
     WindowDraft,
     section_schema,
 )
-from app.features.scholarships.summary import ensure_summary, needs_summary
+from app.features.scholarships.summary import ensure_summary, needs_summary, reusable_summary
 from app.features.sources.catalogue import CATALOGUE_URL
 from app.features.sources.fetch import SNAPSHOT_DIR, in_shard, latest_snapshot
 from app.features.sources.models import Discovery, FetchMethod, Snapshot, Source
@@ -544,8 +544,8 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
     same_model = bool(existing) and not force and old_meta.get("model") == meta["model"]
     if existing and same_model and old_meta.get("snapshots") == hashes:
         return "unchanged"
+    new_text: str | None = None
     if existing and same_model:
-        now = datetime.now(UTC)
         new_text = snapshot_text(session, source.id, hashes)
         # docs/change-update-plan.md 段 1 ＋ 2C：整頁雜湊變了，但文字一個字都沒改（只是換行、搬段落、
         # 每次載入都換的代碼）：不必請 AI，記下新快照就好（不再設 30 天強制重抽）
@@ -569,8 +569,6 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
             new_fingerprint,
             stored_quotes(existing.extracted),
             new_text,
-            existing.last_verified_at,
-            now,
         )
         if decision == "skip":
             # 不重抽：記下新的快照與指紋，之後核對變更、核對引用都用新版原文（JSONB 整個重新指定）
@@ -583,6 +581,11 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
 
     # 2026-12-14 使用者選 3C（修改 ADR-111）：只有新來源首次抽取時才自動 retry，既有來源重抽不再重試
     verified, extracted = build_extraction(session, llm, source, snapshots, meta, allow_retry=existing is None)
+    if existing is not None:
+        # 舊說明版本最新且每句引用仍在新版原文找得到時沿用，覆寫時不再多花錢重寫（docs/slim-down-plan.md）
+        kept_summary = reusable_summary(existing.extracted, new_text if new_text is not None else snapshot_text(session, source.id, hashes))
+        if kept_summary:
+            extracted = {**extracted, **kept_summary}
     status = extracted["verification"]
     deadline = extracted["deadline"]
     latest = max(snapshots, key=lambda snap: snap.fetched_at)

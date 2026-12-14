@@ -79,3 +79,17 @@ def summarize_source(session: Session, llm: StructuredLLM, source_id: int) -> in
     """抽完一個來源後，替它的每一筆獎學金補說明（ADR-108：一頁可能有好幾筆）；回傳呼叫了幾次。"""
     rows = session.scalars(select(Scholarship).where(Scholarship.source_id == source_id).order_by(Scholarship.id))
     return sum(ensure_summary(session, llm, row) for row in rows.all() if needs_summary(row))
+
+
+def reusable_summary(old: dict[str, Any] | None, new_text: str) -> dict[str, Any]:
+    """重抽時沿用舊的獎學金說明（docs/slim-down-plan.md）：版本是最新、有通過核對的句子，
+    而且每句通過核對的原文引用在新版網頁都還找得到，就原樣保留 summary 與 summary_from。"""
+    if not old or old.get("summary_from") != SUMMARY_VERSION:
+        return {}
+    items = old.get("summary") or []
+    supported = [s for s in items if s.get("status") == "supported" and s.get("evidence")]
+    if not supported:
+        return {}
+    if all(quote_in_source(s["evidence"], new_text) or quote_in_table_text(s["evidence"], new_text) for s in supported):
+        return {"summary": items, "summary_from": SUMMARY_VERSION}
+    return {}

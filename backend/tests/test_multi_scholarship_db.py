@@ -10,7 +10,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.features.scholarships import api
-from app.features.scholarships.extract import build_extraction, current_prompts, documents, extract_source
+from app.features.scholarships.extract import (
+    build_extraction,
+    current_prompts,
+    documents,
+    extract_source,
+)
 from app.features.scholarships.models import Scholarship, ScholarshipStatus
 from app.features.scholarships.schemas import (
     AmountDraft,

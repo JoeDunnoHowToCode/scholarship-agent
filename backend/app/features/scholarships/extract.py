@@ -57,7 +57,11 @@ from app.features.scholarships.schemas import (
     WindowDraft,
     section_schema,
 )
-from app.features.scholarships.summary import ensure_summary, needs_summary, reusable_summary
+from app.features.scholarships.summary import (
+    ensure_summary,
+    needs_summary,
+    reusable_summary,
+)
 from app.features.sources.catalogue import CATALOGUE_URL
 from app.features.sources.fetch import SNAPSHOT_DIR, in_shard, latest_snapshot
 from app.features.sources.models import Discovery, FetchMethod, Snapshot, Source

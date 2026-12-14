@@ -51,11 +51,32 @@
 
 ## 檢查清單
 
-- [ ] 手寫並套用 `e7b2c4d9a1f0_scholarships_changes_seen_at.py` 遷移 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
-- [ ] TDD 切片 1：列表與詳情未讀判定（RED -> GREEN） -> verify: `cd backend && uv run pytest tests/test_bell_db.py -k "not mark_changes_seen"`
-- [ ] TDD 切片 2：`POST /api/scholarships/{id}/seen` 標記已讀（RED -> GREEN） -> verify: `cd backend && uv run pytest tests/test_bell_db.py`
-- [ ] 前端 OpenAPI client 生成與列表/詳情更新鈴鐺 UI 建置 -> verify: `cd frontend && npm run gen:api && npm run build`
-- [ ] 後端完整檢查（pytest / ruff / mypy） -> verify: `cd backend && uv run pytest && uv run ruff check . && uv run mypy app`
+- [x] 手寫並套用 `e7b2c4d9a1f0_scholarships_changes_seen_at.py` 遷移 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
+  ```text
+  INFO  [alembic.runtime.migration] Running upgrade d4f1a7c2b8e3 -> e7b2c4d9a1f0, scholarships 加 changes_seen_at，並把既有獎學金回填為 NOW()（4A、5A）
+  e7b2c4d9a1f0 (head)
+  ```
+- [x] TDD 切片 1：列表與詳情未讀判定（RED -> GREEN） -> verify: `cd backend && uv run pytest tests/test_bell_db.py -k "not mark_changes_seen"`
+  ```text
+  RED (commit 1811fbc): 3 failed in 7.74s (AssertionError: has_unseen_changes missing)
+  GREEN (commit 912ea43): 3 passed in 1.80s
+  ```
+- [x] TDD 切片 2：`POST /api/scholarships/{id}/seen` 標記已讀（RED -> GREEN） -> verify: `cd backend && uv run pytest tests/test_bell_db.py`
+  ```text
+  RED (commit c473137): 1 failed, 1 passed, 3 deselected in 1.05s (assert 404 == 200)
+  GREEN (commit 8ab748e): 5 passed in 2.22s
+  ```
+- [x] 前端 OpenAPI client 生成與列表/詳情更新鈴鐺 UI 建置 -> verify: `cd frontend && npm run gen:api && npm run build`
+  ```text
+  openapi.json -> src/api/schema.d.ts [85.3ms]
+  tsc --noEmit && vite build -> ✓ built in 348ms
+  ```
+- [x] 後端完整檢查（pytest / ruff / mypy） -> verify: `cd backend && uv run pytest && uv run ruff check . && uv run mypy app`
+  ```text
+  500 passed, 1 warning in 21.14s
+  All checks passed!
+  Success: no issues found in 128 source files
+  ```
 - [ ] PR UI 截圖（列表頁＋詳情頁含手機與桌面共 4 張）並還原 DB 測試資料 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR_NUM> ...`
 
 ## Agent 自行決定

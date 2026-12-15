@@ -60,9 +60,9 @@ _LOOSENING = re.compile(r"ignore|disable_error_code|strict\s*=\s*false", re.IGNO
 # 門檻 11（UI 改變）：改到這些就要在 PR 內文附「## 截圖」段落，寫清楚在哪裡看
 UI_PATHS = ("frontend/src/pages/", "frontend/src/components/")
 
-# PR 標題必須符合英文 Conventional Commits（例如 feat: add ...；說明可夾帶畫面中文詞彙）
+# PR 標題必須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增... 或 fix(ui): 修正...）
 _CONVENTIONAL_TITLE = re.compile(
-    r"^(?:feat|fix|docs|style|refactor|test|chore|ci|build|perf)(?:\([a-z0-9._-]+\))?:\s+[A-Za-z].*$"
+    r"^(?:feat|fix|docs|style|refactor|test|chore|ci|build|perf)(?:\([a-z0-9._-]+\))?:\s+.*[\u4e00-\u9fff].*$"
 )
 
 
@@ -94,7 +94,7 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     if ui_changed and not ("session" in shots.lower() or "/" in shots):
         failures.append("R5：改到 UI，但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看")
     if not _CONVENTIONAL_TITLE.match(pr.title.strip()):
-        failures.append("R6：PR 標題須符合英文 Conventional Commits（例如 feat: add ...）")
+        failures.append("R6：PR 標題須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增...）")
     return failures
 
 

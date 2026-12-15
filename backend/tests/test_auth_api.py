@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Self
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,6 +21,11 @@ from app.features.auth.session import (
     create_session_token,
     verify_session_token,
 )
+from app.features.matching.models import Match
+from app.features.profiles.models import Profile
+from app.features.scholarships import api as scholarships_api
+from app.features.scholarships.models import Change, Scholarship
+from app.features.sources.models import Source, SourceKind
 from app.main import app
 from app.shared.db import SessionLocal, get_session
 from app.shared.settings import settings
@@ -383,3 +389,146 @@ def test_session_rejects_tampered_or_expired_cookie_and_logout_clears_session(
     assert SESSION_COOKIE not in client.cookies
     assert client.get("/api/settings").status_code == 401
     assert client.get("/api/auth/me").json()["authenticated"] is False
+
+
+def _seed_personal_scholarship(db: Session, unique_tag: str) -> Scholarship:
+    source = Source(
+        name=f"Public Test Source {unique_tag}",
+        url=f"https://public-test-{unique_tag}.example/",
+        kind=SourceKind.UNIVERSITY,
+    )
+    db.add(source)
+    db.flush()
+
+    scholarship = Scholarship(
+        source_id=source.id,
+        name=f"UniqueGrant-{unique_tag}",
+        countries=["FR"],
+        degrees=["master"],
+        nationality_scope="all",
+        nationalities=[],
+        extracted={},
+    )
+    db.add(scholarship)
+    db.flush()
+
+    db.execute(delete(Profile).where(Profile.user_id == 1))
+    db.add(
+        Profile(
+            user_id=1,
+            nationality="TW",
+            target_degree="master",
+            current_major="Computer Science",
+            target_fields=["AI"],
+            target_countries=["FR"],
+            version=2,
+            updated_at=datetime.now(UTC),
+        )
+    )
+    db.add(
+        Match(
+            user_id=1,
+            scholarship_id=scholarship.id,
+            category_name="General",
+            total=88.0,
+            cap=None,
+            checks={"time": {"result": "pass", "reason": "開放申請中"}},
+            sub_scores={},
+            unclear=["degree"],
+            failed=[],
+            profile_version=1,
+            computed_at=datetime.now(UTC),
+        )
+    )
+    db.add(
+        Change(
+            scholarship_id=scholarship.id,
+            field="degrees",
+            old_value=["bachelor"],
+            new_value=["master"],
+            changed_at=datetime.now(UTC),
+        )
+    )
+    db.flush()
+    return scholarship
+
+
+def test_public_scholarships_list_strips_personal_data_and_skips_embedder(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _configure_oauth(monkeypatch)
+    unique_tag = uuid4().hex[:10]
+    row = _seed_personal_scholarship(db, unique_tag)
+
+    def _forbid_embedder(*_args: object, **_kwargs: object) -> Any:
+        pytest.fail("公開搜尋不得建立 GeminiEmbedder")
+
+    monkeypatch.setattr(scholarships_api, "GeminiEmbedder", _forbid_embedder)
+    client = _client()
+
+    listed = client.get("/api/scholarships")
+    assert listed.status_code == 200
+    body = listed.json()
+    assert body["scores_outdated"] is False
+    item = next(r for r in body["rows"] if r["id"] == row.id)
+    assert item["score"] is None
+    assert item["category"] is None
+    assert item["group"] is None
+    assert item["time_reason"] is None
+    assert item["unclear"] == []
+    assert item["failed"] == []
+    assert item["has_unseen_changes"] is False
+
+    searched = client.get("/api/scholarships", params={"q": unique_tag})
+    assert searched.status_code == 200
+    search_body = searched.json()
+    assert search_body["semantic"] is False
+    assert [r["id"] for r in search_body["rows"]] == [row.id]
+
+
+def test_public_scholarship_detail_strips_scores_and_unseen_flags(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _configure_oauth(monkeypatch)
+    row = _seed_personal_scholarship(db, uuid4().hex[:10])
+    client = _client()
+
+    detail = client.get(f"/api/scholarships/{row.id}")
+    assert detail.status_code == 200
+    body = detail.json()
+    assert body["scores"] == []
+    assert body["has_unseen_changes"] is False
+    assert len(body["changes"]) == 1
+    assert all(change["unseen"] is False for change in body["changes"])
+
+
+def test_admin_scholarships_keep_scores_and_unseen_bell(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    secret = _configure_oauth(monkeypatch)
+    owner = User(id=1, google_sub="sub-1", email="owner@example.com", role="admin", created_at=datetime.now(UTC))
+    db.add(owner)
+    row = _seed_personal_scholarship(db, uuid4().hex[:10])
+
+    client = _client()
+    client.cookies.set(SESSION_COOKIE, create_session_token(1, "admin", secret, 3600), domain="testserver.local")
+
+    listed = client.get("/api/scholarships")
+    assert listed.status_code == 200
+    body = listed.json()
+    assert body["scores_outdated"] is True
+    item = next(r for r in body["rows"] if r["id"] == row.id)
+    assert item["score"] == 88.0
+    assert item["category"] == "General"
+    assert item["group"] == "pass"
+    assert item["time_reason"] == "開放申請中"
+    assert item["unclear"] == ["degree"]
+    assert item["has_unseen_changes"] is True
+
+    detail = client.get(f"/api/scholarships/{row.id}")
+    assert detail.status_code == 200
+    detail_body = detail.json()
+    assert detail_body["has_unseen_changes"] is True
+    assert len(detail_body["scores"]) == 1
+    assert detail_body["scores"][0]["total"] == 88.0
+    assert [c["unseen"] for c in detail_body["changes"]] == [True]

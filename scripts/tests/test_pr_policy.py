@@ -129,3 +129,9 @@ def test_added_lines_come_from_plus_lines_of_the_patch() -> None:
 
     patch = "@@ -1,2 +1,3 @@\n import os\n-x = 1\n+x = 2  # noqa\n+y = 3"
     assert added_lines(patch) == ["x = 2  # noqa", "y = 3"]
+
+
+def test_r6_fails_when_pr_title_lacks_conventional_prefix() -> None:
+    for title in ("", "Fix bug", "文件：RAG 決策"):
+        pr = PullRequest(body="Closes #7", title=title)
+        assert any(f.startswith("R6") for f in check(pr, APPROVED))

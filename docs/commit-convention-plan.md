@@ -39,11 +39,16 @@
 
 ## 檢查清單
 
-- [ ] PR 標題缺少 Conventional Commits 前綴或為空時，R6 回報失敗 -> verify: `cd scripts && python3 -m pytest tests/test_pr_policy.py -k r6 -q`
-- [ ] PR 標題說明以中文開頭時，R6 回報失敗 -> verify: `cd scripts && python3 -m pytest tests/test_pr_policy.py -k r6 -q`
-- [ ] PR 標題為英文 Conventional Commits（含夾帶畫面中文詞彙）時，R6 通過 -> verify: `cd scripts && python3 -m pytest tests/test_pr_policy.py -k r6 -q`
-- [ ] `AGENTS.md` 補上英文 Conventional Commits 規範 -> verify: `rg -n "Conventional Commits" AGENTS.md`
-- [ ] 全部 `pr_policy` 測試通過 -> verify: `cd scripts && python3 -m pytest tests/test_pr_policy.py -q`
+- [x] PR 標題缺少 Conventional Commits 前綴或為空時，R6 回報失敗 -> verify: `cd scripts && python3 -m pytest tests/test_pr_policy.py -k r6 -q`
+  - `uv run --directory ../backend pytest ../scripts/tests/test_pr_policy.py -k r6 -q` -> `3 passed, 19 deselected`
+- [x] PR 標題說明以中文開頭時，R6 回報失敗 -> verify: `cd scripts && python3 -m pytest tests/test_pr_policy.py -k r6 -q`
+  - `uv run --directory ../backend pytest ../scripts/tests/test_pr_policy.py -k r6 -q` -> `3 passed, 19 deselected`
+- [x] PR 標題為英文 Conventional Commits（含夾帶畫面中文詞彙）時，R6 通過 -> verify: `cd scripts && python3 -m pytest tests/test_pr_policy.py -k r6 -q`
+  - `uv run --directory ../backend pytest ../scripts/tests/test_pr_policy.py -k r6 -q` -> `3 passed, 19 deselected`
+- [x] `AGENTS.md` 補上英文 Conventional Commits 規範 -> verify: `rg -n "Conventional Commits" AGENTS.md`
+  - `22:- **Commit 與 PR 標題**：一律使用英文 Conventional Commits...`
+- [x] 全部 `pr_policy` 測試通過 -> verify: `cd scripts && python3 -m pytest tests/test_pr_policy.py -q`
+  - `uv run --directory ../backend pytest ../scripts/tests/ -q` -> `42 passed in 4.06s`；`ruff check` -> `All checks passed!`
 
 ## Agent 自行決定
 

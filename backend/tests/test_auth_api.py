@@ -375,7 +375,7 @@ def test_session_rejects_tampered_or_expired_cookie_and_logout_clears_session(
 
     # 有效權杖登入後登出
     client = _client()
-    client.cookies.set(SESSION_COOKIE, valid)
+    client.cookies.set(SESSION_COOKIE, valid, domain="testserver.local")
     assert client.get("/api/settings").status_code == 200
     logout = client.post("/api/auth/logout")
     assert logout.status_code == 200

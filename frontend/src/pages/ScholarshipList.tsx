@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useAuth } from "@/lib/auth";
 import { CHECK_NAMES, DEGREE_LABELS, DEGREE_NAMES, nameOf } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
@@ -89,11 +90,13 @@ function paramsFrom(filters: Filters): URLSearchParams {
 }
 
 export default function ScholarshipList() {
+  const auth = useAuth();
+  const isAdmin = auth.isAdmin;
   const [params, setParams] = useSearchParams();
   const filters = filtersFrom(params);
   // 手機上國家、學位、日期、已封存收進「更多篩選」（ADR-106）；桌機一直顯示
   const [moreOpen, setMoreOpen] = useState(false);
-  // 搜尋框打字時先存在這裡，按 Enter 或「搜尋」才送出（每次搜尋要算一次向量）
+  // 搜尋框打字時先存在這裡，按 Enter 或「搜尋」才送出（管理員搜尋會算向量）
   const [draft, setDraft] = useState(filters.q);
   // 沒填的條件不送（undefined 不會出現在網址上）
   const query = {
@@ -106,15 +109,17 @@ export default function ScholarshipList() {
     archived: filters.archived || undefined, // 預設不列已封存的（ADR-106）
   };
   const list = useQuery({
-    queryKey: ["scholarships", query],
+    queryKey: ["scholarships", isAdmin, query],
     queryFn: async () => unwrap(await api.GET("/api/scholarships", { params: { query } })),
-    // 個人資料改過、評分還在背景更新時，每 5 秒重抓一次，直到更新完
-    refetchInterval: (current) => (current.state.data?.scores_outdated ? 5000 : false),
+    enabled: !auth.isLoading,
+    // 個人資料改過、評分還在背景更新時，每 5 秒重抓一次，直到更新完（僅管理員）
+    refetchInterval: (current) => (isAdmin && current.state.data?.scores_outdated ? 5000 : false),
   });
   // 國家選單用全部獎學金的國家，不受目前的篩選影響（和沒有篩選的列表共用快取）
   const everything = useQuery({
-    queryKey: ["scholarships", {}],
+    queryKey: ["scholarships", isAdmin, {}],
     queryFn: async () => unwrap(await api.GET("/api/scholarships")),
+    enabled: !auth.isLoading,
   });
   const countryItems = [{ value: ALL, label: "所有國家" }, ...countriesOf(everything.data?.rows ?? [])];
   // replace：改篩選不多留一筆瀏覽紀錄，上一頁直接回到上一個頁面
@@ -124,10 +129,11 @@ export default function ScholarshipList() {
     update({ q: draft.trim() });
   };
   const searching = filters.q !== "";
-  // 搜尋時照相關程度排，不分組；沒搜尋時照畫面上的分組排（sort 是穩定排序，同組裡維持後端的分數順序）
-  const rows = searching
-    ? (list.data?.rows ?? [])
-    : [...(list.data?.rows ?? [])].sort((a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)));
+  // 僅管理員且未搜尋時照分組排；公開檢視或搜尋時維持後端順序（sort 是穩定排序，同組裡維持後端的分數順序）
+  const showGroups = isAdmin && !searching;
+  const rows = showGroups
+    ? [...(list.data?.rows ?? [])].sort((a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)))
+    : (list.data?.rows ?? []);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
   const hiddenActive = [filters.country !== ALL, filters.degree !== ALL, filters.after, filters.before, filters.archived].filter(Boolean).length;
 
@@ -138,7 +144,7 @@ export default function ScholarshipList() {
         <Input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          placeholder="搜尋名稱、領域或想讀的方向"
+          placeholder={isAdmin ? "搜尋名稱、領域或想讀的方向" : "以關鍵字搜尋名稱、提供單位或領域"}
           aria-label="搜尋獎學金（中英文都可以，例如：數據科學、DEAI）"
         />
         <Button type="submit">搜尋</Button>
@@ -217,7 +223,7 @@ export default function ScholarshipList() {
         </Button>
       </div>
 
-      {list.data?.scores_outdated && (
+      {isAdmin && list.data?.scores_outdated && (
         <Alert>
           <AlertTitle>評分更新中</AlertTitle>
           <AlertDescription>個人資料改過了，評分正在背景重新計算，完成後這裡會自動更新。</AlertDescription>
@@ -229,7 +235,7 @@ export default function ScholarshipList() {
           <AlertDescription>{list.error.message}</AlertDescription>
         </Alert>
       )}
-      {list.isPending && (
+      {(auth.isLoading || list.isPending) && (
         <div className="space-y-3" aria-busy="true" aria-label="載入中">
           {[0, 1, 2].map((index) => (
             <Skeleton key={index} className="h-32 w-full rounded-xl" />
@@ -238,14 +244,22 @@ export default function ScholarshipList() {
       )}
       {searching && list.data && !list.data.semantic && (
         <Alert>
-          <AlertTitle>這次只用關鍵字搜尋</AlertTitle>
-          <AlertDescription>語意搜尋暫時不能用（沒有網路或 AI 暫停中），只列出名稱、領域裡有這些字的獎學金。</AlertDescription>
+          <AlertTitle>{isAdmin ? "這次只用關鍵字搜尋" : "公開瀏覽使用關鍵字搜尋"}</AlertTitle>
+          <AlertDescription>
+            {isAdmin
+              ? "語意搜尋暫時不能用（沒有網路或 AI 暫停中），只列出名稱、領域裡有這些字的獎學金。"
+              : "依名稱、提供單位與領域關鍵字搜尋；語意搜尋與個人化評分僅供管理員登入使用。"}
+          </AlertDescription>
         </Alert>
       )}
       {list.data && (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-muted-foreground">
-            共 {list.data.rows.length} 筆{searching && "，依和搜尋字的相關程度排序（語意搜尋最多取 30 筆）"}
+            共 {list.data.rows.length} 筆
+            {searching &&
+              (list.data.semantic
+                ? "，依和搜尋字的相關程度排序（語意搜尋最多取 30 筆）"
+                : "，依關鍵字相關程度排序")}
           </p>
           {/* 有任何篩選或搜尋時，一鍵回到全部（UI 計畫 C2） */}
           {params.size > 0 && (
@@ -265,8 +279,8 @@ export default function ScholarshipList() {
       {list.data?.rows.length === 0 && <p className="text-sm">沒有符合條件的獎學金，可以放寬篩選條件再試。</p>}
       {rows.map((row, index) => (
         <div key={row.id} className="space-y-2">
-          {/* 沒有搜尋時，分組換了就寫一個分組標題；搜尋時改在卡片上標 */}
-          {!searching && (index === 0 || shownGroup(rows[index - 1]) !== shownGroup(row)) && (
+          {/* 僅管理員且沒有搜尋時，分組換了就寫一個分組標題；搜尋時改在卡片上標 */}
+          {showGroups && (index === 0 || shownGroup(rows[index - 1]) !== shownGroup(row)) && (
             <h2 className="pt-4 text-base font-semibold">
               {SHOWN_GROUPS[shownGroup(row)]}
               {/* 每組幾筆（UI 計畫 C1） */}
@@ -275,14 +289,14 @@ export default function ScholarshipList() {
               </span>
             </h2>
           )}
-          <ScholarshipCard row={row} showGroup={searching} />
+          <ScholarshipCard row={row} showGroup={isAdmin && searching} isAdmin={isAdmin} />
         </div>
       ))}
     </div>
   );
 }
 
-function ScholarshipCard({ row, showGroup }: { row: Row; showGroup: boolean }) {
+function ScholarshipCard({ row, showGroup, isAdmin }: { row: Row; showGroup: boolean; isAdmin: boolean }) {
   const navigate = useNavigate();
   const flags = [
     ...row.unclear.map((check) => `${nameOf(CHECK_NAMES, check)}待確認`),
@@ -311,17 +325,19 @@ function ScholarshipCard({ row, showGroup }: { row: Row; showGroup: boolean }) {
           </Link>
         </CardTitle>
         <CardDescription>{[row.name_zh, row.provider].filter(Boolean).join("｜")}</CardDescription>
-        <CardAction className="flex items-center gap-1.5">
-          {row.has_unseen_changes && (
-            <Badge variant="destructive" aria-label="有未讀變更" className="gap-1">
-              <Bell className="size-3" aria-hidden="true" />
-              有更新
+        {isAdmin && (
+          <CardAction className="flex items-center gap-1.5">
+            {row.has_unseen_changes && (
+              <Badge variant="destructive" aria-label="有未讀變更" className="gap-1">
+                <Bell className="size-3" aria-hidden="true" />
+                有更新
+              </Badge>
+            )}
+            <Badge variant={row.score === null ? "outline" : "default"} className="tabular-nums">
+              {row.score === null ? "未評分" : `${Math.round(row.score)} 分`}
             </Badge>
-          )}
-          <Badge variant={row.score === null ? "outline" : "default"} className="tabular-nums">
-            {row.score === null ? "未評分" : `${Math.round(row.score)} 分`}
-          </Badge>
-        </CardAction>
+          </CardAction>
+        )}
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <div className="flex flex-wrap gap-2">

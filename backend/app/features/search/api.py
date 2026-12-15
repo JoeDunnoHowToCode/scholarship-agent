@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.llm.gemini import GeminiEmbedder, LLMError, MissingApiKeyError
+from app.features.auth.deps import require_admin
 from app.features.costs.llm import gemini
 from app.features.pipeline import breaker
 from app.features.scholarships.models import EMBEDDING_DIMENSIONS
@@ -20,7 +21,7 @@ from app.shared.settings import settings
 
 DbSession = Annotated[Session, Depends(get_session)]
 
-router = APIRouter(prefix="/api/ask", tags=["問答"])
+router = APIRouter(prefix="/api/ask", tags=["問答"], dependencies=[Depends(require_admin)])
 
 
 class AskIn(BaseModel):

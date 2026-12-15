@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.sql import Select
 
 from app.core.llm.gemini import GeminiEmbedder, LLMError, MissingApiKeyError
+from app.features.auth.deps import require_admin
 from app.features.matching.models import Match
 from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
@@ -610,7 +611,7 @@ def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDeta
     )
 
 
-@router.post("/{scholarship_id}/seen", response_model=SeenOut)
+@router.post("/{scholarship_id}/seen", response_model=SeenOut, dependencies=[Depends(require_admin)])
 def mark_changes_seen(scholarship_id: int, session: DbSession) -> SeenOut:
     """使用者點進詳情頁後標記變更已讀（階段 4），讓列表頁的更新鈴鐺熄滅。"""
     row = session.get(Scholarship, scholarship_id)

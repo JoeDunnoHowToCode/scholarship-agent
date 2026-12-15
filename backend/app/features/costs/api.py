@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.features.auth.deps import require_admin
 from app.features.costs.summary import summarize
 from app.features.costs.usage import NTD_PER_USD
 from app.features.discovery.models import AgentRun, AgentStep
@@ -17,7 +18,7 @@ from app.shared.db import get_session
 
 DbSession = Annotated[Session, Depends(get_session)]
 
-router = APIRouter(prefix="/api", tags=["紀錄"])
+router = APIRouter(prefix="/api", tags=["紀錄"], dependencies=[Depends(require_admin)])
 
 
 class FeatureCost(BaseModel):

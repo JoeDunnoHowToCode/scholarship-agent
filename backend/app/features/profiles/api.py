@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.features.auth.deps import require_admin
 from app.features.pipeline.jobs import score_soon
 from app.features.profiles.service import (
     CURRENT_USER_ID,
@@ -21,7 +22,7 @@ from app.shared.db import get_session
 # FastAPI 的依賴注入：每個請求自動拿到一個資料庫 Session（Annotated 是目前建議的寫法）
 DbSession = Annotated[Session, Depends(get_session)]
 
-router = APIRouter(prefix="/api/profile", tags=["個人資料"])
+router = APIRouter(prefix="/api/profile", tags=["個人資料"], dependencies=[Depends(require_admin)])
 
 
 @router.get("")

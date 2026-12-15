@@ -75,7 +75,7 @@
   - `frontend/package.json`：升級 `react-router` → `8.5.4`、`shadcn` → `4.24.1`（`shadcn` 保留於 `dependencies`，因 `src/index.css` 匯入 `shadcn/tailwind.css`），並修補 `cross-spawn`（critical）與 4 個 `minimatch`（moderate），目標 `npm audit` 0 漏洞。
   - 後端跑 `uvx pip-audit` 盤點現有依賴；若有可升級修補的漏洞一併處理或記錄。
 - **後端驗證模組**（`backend/app/features/auth/`，0 個新安裝認證套件，複用既有 `google-auth` + `httpx` + 標準庫 `hmac`）：
-  - `session.py`：HMAC-SHA256 簽章 Session Cookie（`uid`/`role`/`exp`，`HttpOnly; SameSite=Lax; Path=/`，非本機 HTTP 自動加 `Secure`）。
+  - `session.py`：HMAC-SHA256 簽章 Session Cookie（`uid`/`role`/`exp`，以 `hmac.compare_digest` 防計時攻擊、重新登入一律重簽新 Cookie 防 session fixation；`HttpOnly; SameSite=Lax; Path=/`，非本機 HTTP 自動加 `Secure`）。
   - `google.py`：Google OIDC 授權碼流程（產生加密隨機 `state` 存入短效 `HttpOnly` Cookie 防 CSRF；以 `httpx` 交換 token；用 `google.oauth2.id_token.verify_oauth2_token` 驗證簽章、`aud`、`iss` 與 `email_verified`）。
   - `deps.py`：`optional_user`（解析有效 Cookie 並查 `users`）與 `require_admin`（未登入 `401`、非 `admin` `403`）。預設 `auth_mode="google"` **fail-closed**（缺設定一律拒絕，絕不靜默放行）；僅本機開發且未處於 `VERCEL` 環境時允許明確設 `AUTH_MODE=local_owner`。
   - `api.py`：`GET /api/auth/me`、`GET /api/auth/login`、`GET /api/auth/callback`、`POST /api/auth/logout`，掛載於 `backend/app/main.py`。
@@ -120,17 +120,23 @@
 #### 階段 5：Vercel 部署網頁與 FastAPI（Staging 測試環境，約 2–3 小時）
 - 新增 `vercel.json` 與 FastAPI 入口設定，由 Vercel CDN 提供 `frontend/dist`（含 SPA fallback）、由 Python Function 承接 `/api/*` 與 `/health`（保留本機 `app.frontend()` 運作），並檢查未壓縮 bundle 體積 < 500 MB。
 - 設定 Vercel 環境變數（連向 Cloud SQL 測試庫與 GCS bucket）及 Google OAuth Redirect URI。
-- 於 Preview 網址完成端對端驗證：未登入公開瀏覽與關鍵字搜尋（確認 `401` 防護與零 AI 呼叫）、Google 白名單登入、改假個資觸發 Cloud Run `score` Job、問答、設定頁與更新鈴鐺。
+- 於 Preview 網址執行自動化煙霧驗證（公開路由回 `200`、全部受保護端點未登入回 `401`，並以 Playwright 驗證未登入公開頁面渲染與關鍵字搜尋），以及完成人工端對端檢核（Google 白名單登入、改假個資觸發 Cloud Run `score` Job、問答、設定頁與更新鈴鐺）。
 
 #### 階段 6：修改 ADR-001、匯入真實資料與正式切換（約 1–2 小時）
 - 開立獨立 PR 更新 `docs/adr.md`（`ADR-001` 限制條件改為「個人資料僅存於受登入保護的個人雲端實例，不對未登入者公開；送給第三方 AI／搜尋的內容仍依 ADR-012、055、087 限縮」）與 `AGENTS.md`（順手修正第 3、10 行誤寫的 `ADR-146、147` → `ADR-145、146`）。
 - 確認 AI Studio 每月費用上限 `429` 狀態（12-12 紀錄）是否已解除。
-- 停掉本機 `launchd`、`pg_dump --no-owner --no-privileges`／`pg_restore` 匯入 167 MB 真實資料庫至 Cloud SQL、補跑一次增量 GCS 快照同步，正式切至 Vercel Production 與啟用 Cloud Scheduler。
+- 安全匯入真實資料庫與切換正式環境（相容 Cloud SQL 非 superuser，不使用 `--disable-triggers`）：
+  1. 停掉本機 `launchd` 並先以 `pg_dump -Fc` 留存本機完整備份。
+  2. **先於本機執行 `uv run alembic upgrade head`**，確認本機與雲端 `alembic current` 版本完全一致（已含階段 1 `users` 與階段 4 `run_sources`）。
+  3. 於 Cloud SQL 建立**全新空白正式庫**（如 `scholar_prod`，保留階段 3–5 的測試庫不動作退路）並預先啟用 `vector` 擴充（`0.8.5`），再以 `pg_dump --format=custom --no-owner --no-privileges --exclude-table=run_sources` 匯出本機並以 `pg_restore --no-owner --no-privileges` 匯入正式庫；若改匯入已預先建好 schema 的資料庫，則改用 `--data-only` 且明確排除 `alembic_version` 與 `users`，避免版本表衝突與覆蓋權限紀錄。
+  4. 還原後驗證 `alembic current`、`pg_extension`（`vector`）、主要資料表筆數與 `IDENTITY` sequence 校準，並確認 `users` 擁有者白名單列（`id = 1, role = 'admin'`）存在（首次 Google 登入自動綁定 `google_sub`，不依賴測試庫資料）。
+  5. 補跑一次增量 GCS 快照同步，正式切至 Vercel Production 與啟用 Cloud Scheduler。
 - 連續觀測 3–7 天每日報告、雲端 IP 阻擋率與帳單警示；穩定後另開收尾 PR 移除不再使用的 `rq`/`redis`/`launchd.py`，執行 `scripts/gen-docs.sh` 更新架構圖（`ADR-144`）並更新 `docs/progress.md`。
 
 ### 3. 邊界情況與已知風險
 - **Auth Fail-Closed**：未設 `GOOGLE_OAUTH_CLIENT_ID`／`SESSION_SECRET` 時保護區一律 `401`、`/api/auth/login` 回 `503`；若偵測到 `VERCEL` 環境變數，強制禁止 `AUTH_MODE=local_owner`。
 - **`users` 主鍵序號**：預置擁有者 `id = 1` 後必須同步 `pg_get_serial_sequence('users', 'id')`，防止日後第 2 位使用者註冊撞主鍵。
+- **`pg_restore` 與 Cloud SQL 權限／版本對齊**：Cloud SQL 非 superuser，不可依賴 `--disable-triggers`，且測試庫不與正式資料混用；匯入前本機必須先升至同版 `alembic head`，建立全新空白正式庫還原（或 `--data-only` 排除 `alembic_version` 與 `users`）並於還原後驗證 sequence 與表筆數。
 - **既有測試相容**：既有的 7 支直接呼叫路由函式的測試透過 `APIRouter(dependencies=[Depends(require_admin)])` 與預設 `user: OptionalUser = None` 無痛保留；僅 3 支 `TestClient` 測試（`test_settings_api.py`、`test_costs_api.py`、`test_bell_db.py`）在現有 `db` fixture 補上 `dependency_overrides` 模擬已登入管理員。
 - **PDF 轉錄 sidecar 快取**：`documents/transcribe.py` 與 `search/index.py` 讀寫的 `<key>.transcribe-1.json` 必須納入 `SnapshotStore` 與 GCS 上傳，避免重複付費轉錄。
 - **`pr-policy` R4 合規**：在 `migrations/env.py` 註冊新 ORM 模型時以模組參考 tuple（如 `_REGISTERED_MODELS`）註冊，不使用 lint 略過註解（F401）。
@@ -147,7 +153,7 @@
 
 - **邊界 Mock 原則**：僅 mock 外部邊界（Google OIDC token 交換與簽章驗證、GCS 客戶端、Cloud Run Jobs HTTP API）；所有資料庫與 HTTP API 測試皆對真實 PostgreSQL 執行並以 `NoCommit` 交易回滾。
 - **新增測試檔案**：
-  - `backend/tests/test_auth_api.py`：未登入 `401`、非白名單 `403`、OAuth `state` CSRF 阻擋、有效白名單登入與 Cookie 續航、公開列表／詳情剝離個資且零呼叫 `GeminiEmbedder`、`VERCEL` 環境下阻擋 `local_owner`。
+  - `backend/tests/test_auth_api.py`：未登入 `401`、非白名單 `403`、OAuth `state` CSRF 阻擋、有效白名單登入與 Cookie 續航、HMAC 簽章篡改／過期 Cookie 一律回 `401`（以 `hmac.compare_digest` 驗簽）與重登簽發新 Cookie（防 session fixation）、公開列表／詳情剝離個資且零呼叫 `GeminiEmbedder`、`VERCEL` 環境下阻擋 `local_owner`。
   - `backend/tests/test_storage.py`：`LocalSnapshotStore`（含路徑穿越防護）、`GcsSnapshotStore`（mock GCS client 的讀／寫／缺失轉 `FileNotFoundError`）、PDF 轉錄 sidecar 快取透過 `SnapshotStore` 讀寫。
   - `backend/tests/test_db_engine.py`：`build_engine` 依 `DATABASE_URL` 與 `CLOUD_SQL_INSTANCE` + `serverless` 模式正確組裝參數（`RefreshStrategy.LAZY`、`NullPool`）。
   - `backend/tests/test_pipeline_cloud_db.py`：`run_sources` 冪等寫入、短退避重試、`unreachable` 與斷路器處理、`finish_cloud_run` 統計正確、Cloud Run `score_soon()` 觸發呼叫。
@@ -172,7 +178,7 @@
 - [ ] 修補 `frontend/` 6 個 npm audit 漏洞（升 `react-router@8.5.4`、`shadcn@4.24.1`、`cross-spawn`）並掃描 `backend/` 依賴 -> verify: `cd frontend && npm audit && npm run build && cd ../backend && uvx pip-audit`
 - [ ] 建立並套用 `users` 資料表遷移（保留擁有者 `id = 1` 並校準 sequence） -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
 - [ ] TDD 切片 1：保護區路由未登入回 `401`、非白名單回 `403`、fail-closed 與 `VERCEL` 防護 -> verify: `cd backend && uv run pytest tests/test_auth_api.py -k "protection or fail_closed"`
-- [ ] TDD 切片 2：Google OAuth `state` 驗證、白名單登入寫入 `users.google_sub`、簽章 Cookie `/api/auth/me` 與登出 -> verify: `cd backend && uv run pytest tests/test_auth_api.py -k "oauth or session"`
+- [ ] TDD 切片 2：Google OAuth `state` 驗證、白名單登入寫入 `users.google_sub`、簽章 Cookie `/api/auth/me`、HMAC 竄改／過期負面測試與登出 -> verify: `cd backend && uv run pytest tests/test_auth_api.py -k "oauth or session"`
 - [ ] TDD 切片 3：公開 `GET /api/scholarships` 與 `GET /api/scholarships/{id}` 剝離個資／鈴鐺且搜尋不呼叫 `GeminiEmbedder`；登入後恢復完整功能 -> verify: `cd backend && uv run pytest tests/test_auth_api.py tests/test_bell_db.py tests/test_settings_api.py tests/test_costs_api.py`
 - [ ] 前端公開唯讀與登入切換 UI、重產 OpenAPI 型別、建置與桌面／手機 Playwright 截圖 -> verify: `cd frontend && npm run gen:api && npm run build && node scripts/screenshot.mjs --pr <PR編號> http://127.0.0.1:8000`
 - [ ] 階段 1 全套件檢查全綠 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
@@ -194,12 +200,12 @@
 - [ ] 部署 Cloud Run Jobs + Cloud Scheduler（`Asia/Taipei`）並以少數測試來源端對端實跑，記錄雲端 IP 403/429 阻擋率 -> verify: `gcloud run jobs execute scholarship-daily --region asia-east1 --wait`
 
 ### 階段 5：Vercel Staging 部署與端對端驗證
-- [ ] 設定 `vercel.json` 與 API 入口、確認 Python Function 未壓縮體積 < 500 MB 並部署 Preview -> verify: `curl -sf https://<preview-url>/health && curl -s -o /dev/null -w "%{http_code}\n" https://<preview-url>/api/profile`（預期 `200` 與 `401`）
-- [ ] Preview 網址完成端對端檢核（訪客公開瀏覽＋關鍵字搜尋、Google 白名單登入、修改假個資觸發 Cloud Run `score` Job、問答、設定、更新鈴鐺） -> verify: 記錄每項操作實測結果於階段 5 PR 內文
+- [ ] 設定 `vercel.json` 與 API 入口、確認 Python Function 未壓縮體積 < 500 MB 並部署 Preview -> verify: `curl -sf https://<preview-url>/health && for p in /api/profile /api/matches /api/events /api/settings /api/costs; do curl -s -o /dev/null -w "$p:%{http_code}\n" "https://<preview-url>$p"; done`（預期 `200` 與全數 `401`）
+- [ ] Preview 網址完成公開頁面自動化 Playwright 煙霧測試與人工端對端檢核（訪客公開瀏覽＋關鍵字搜尋、Google 白名單登入、修改假個資觸發 Cloud Run `score` Job、問答、設定、更新鈴鐺） -> verify: 貼上自動化煙霧腳本輸出並於階段 5 PR 內文記錄各項人工驗證結果
 
 ### 階段 6：ADR-001 更新、真實資料匯入與正式切換
 - [ ] 開 PR 更新 `docs/adr.md`（`ADR-001` 限制條件）與 `AGENTS.md`（同步修 `ADR-146、147` → `ADR-145、146`）並確認 AI Studio 額度狀態 -> verify: `rg -n "ADR-145|ADR-001" AGENTS.md docs/adr.md`
-- [ ] 停止本機 `launchd`、匯入 167 MB 真實資料庫至 Cloud SQL、補跑增量 GCS 快照同步、切至 Vercel Production 與啟用 Cloud Scheduler -> verify: `curl -sf https://<prod-url>/health` 並確認首輪正式每日報告送達 Telegram
+- [ ] 停止本機 `launchd`、本機執行 `alembic upgrade head` 對齊版本後備份並以 `--no-owner --no-privileges --exclude-table=run_sources` 匯入全新空白 Cloud SQL 正式庫（或 `--data-only` 排除 `alembic_version` 與 `users`）、核對 `alembic current`／筆數／sequence 與 `users` 擁有者列、補跑增量 GCS 同步並正式切換 -> verify: `cd backend && uv run alembic current && curl -sf https://<prod-url>/health` 並確認首輪正式每日報告送達 Telegram
 - [ ] 連續觀測 3–7 天穩定後，另開收尾 PR 移除閒置 `rq`/`redis`/`launchd.py`、更新架構圖與 `docs/progress.md` -> verify: `bash scripts/gen-docs.sh && cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
 
 ---

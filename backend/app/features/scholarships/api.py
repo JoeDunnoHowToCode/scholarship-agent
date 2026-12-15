@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.sql import Select
 
 from app.core.llm.gemini import GeminiEmbedder, LLMError, MissingApiKeyError
-from app.features.auth.deps import require_admin
+from app.features.auth.deps import OptionalUser, require_admin
 from app.features.matching.models import Match
 from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
@@ -401,10 +401,12 @@ def list_scholarships(
     deadline_after: date | None = None,
     deadline_before: date | None = None,
     archived: bool = False,
+    user: OptionalUser = None,
 ) -> ScholarshipList:
     """archived：預設不列已封存的，True 才列（ADR-106）。
     篩選：留學國家、學位看獎學金本身；只看開放中的、截止日範圍看真的（不是預估的）申請期。
-    q：搜尋字，關鍵字與語意的結果用 RRF 合併（ADR-069）。"""
+    q：搜尋字，管理員登入時關鍵字與語意用 RRF 合併（ADR-069）；未登入只走關鍵字、零 AI 呼叫（ADR-154）。"""
+    is_admin = user is not None and user.role == "admin"
     query = (
         select(Scholarship)
         # 只看代表的那筆（ADR-048），而且是從來源抽出來的
@@ -420,19 +422,22 @@ def list_scholarships(
     if open_only or deadline_after or deadline_before:
         query = query.where(cycle_filter(open_only, deadline_after, deadline_before, datetime.now(UTC)).exists())
     found = {row.id: row for row in session.scalars(query)}
-    best = best_matches(session)
+    best = best_matches(session) if is_admin else {}
     today = datetime.now(TAIPEI).date()
     now = datetime.now(UTC)
-    profile = get_profile(session, CURRENT_USER_ID)
+    profile = get_profile(session, CURRENT_USER_ID) if is_admin else None
     nationality = profile.nationality if profile else None  # 只在本機用來挑申請期，不送出去
     semantic = False
     seen = last_seen_by_source(session, [r.source_id for r in found.values() if r.no_date_reason == "unreachable" and r.source_id])
-    unseen_ids = unseen_scholarship_ids(session, list(found), today)
+    unseen_ids = unseen_scholarship_ids(session, list(found), today) if is_admin else set()
     if q and q.strip():
         keyword = keyword_ranking(session, list(found), q.strip())
-        meaning, semantic = semantic_ranking(session, q.strip())
-        # 語意的結果也要符合篩選條件
-        ranked = rrf([keyword, [scholarship_id for scholarship_id in meaning if scholarship_id in found]])
+        if is_admin:
+            meaning, semantic = semantic_ranking(session, q.strip())
+            # 語意的結果也要符合篩選條件
+            ranked = rrf([keyword, [scholarship_id for scholarship_id in meaning if scholarship_id in found]])
+        else:
+            ranked = keyword
         rows = [
             to_row(found[scholarship_id], best.get(scholarship_id), today, nationality, now,
                    seen.get(found[scholarship_id].source_id or 0),
@@ -444,8 +449,12 @@ def list_scholarships(
             to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids)
             for row in found.values()
         ]
-        rows.sort(key=lambda r: list_order(r.group, r.score))
-    outdated = profile is not None and bool(
+        if is_admin:
+            rows.sort(key=lambda r: list_order(r.group, r.score))
+        else:
+            far_future = datetime.max.replace(tzinfo=UTC)
+            rows.sort(key=lambda r: (0 if r.next_deadline is not None else 1, r.next_deadline or far_future, r.id))
+    outdated = is_admin and profile is not None and bool(
         session.scalar(
             select(exists().where(Match.user_id == CURRENT_USER_ID, Match.profile_version < profile.version))
         )
@@ -454,7 +463,12 @@ def list_scholarships(
 
 
 @router.get("/{scholarship_id}")
-def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDetail:
+def read_scholarship(
+    scholarship_id: int,
+    session: DbSession,
+    user: OptionalUser = None,
+) -> ScholarshipDetail:
+    is_admin = user is not None and user.role == "admin"
     row = session.scalars(
         select(Scholarship).where(Scholarship.id == scholarship_id).options(selectinload(Scholarship.cycles))
     ).first()
@@ -516,23 +530,27 @@ def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDeta
         )
         for r in session.scalars(select(Requirement).where(Requirement.scholarship_id == row.id).order_by(Requirement.id))
     ]
-    scores = [
-        ScoreOut(
-            category=m.category_name,
-            total=m.total,
-            cap=m.cap,
-            checks=m.checks,
-            sub_scores=m.sub_scores,
-            unclear=list(m.unclear),
-            failed=list(m.failed),
-            computed_at=m.computed_at,
-        )
-        for m in session.scalars(
-            select(Match)
-            .where(Match.user_id == CURRENT_USER_ID, Match.scholarship_id == row.id)
-            .order_by(Match.total.desc())
-        )
-    ]
+    scores = (
+        [
+            ScoreOut(
+                category=m.category_name,
+                total=m.total,
+                cap=m.cap,
+                checks=m.checks,
+                sub_scores=m.sub_scores,
+                unclear=list(m.unclear),
+                failed=list(m.failed),
+                computed_at=m.computed_at,
+            )
+            for m in session.scalars(
+                select(Match)
+                .where(Match.user_id == CURRENT_USER_ID, Match.scholarship_id == row.id)
+                .order_by(Match.total.desc())
+            )
+        ]
+        if is_admin
+        else []
+    )
     seen_at = row.changes_seen_at
     today = datetime.now(TAIPEI).date()
     changes: list[ChangeOut] = []
@@ -548,10 +566,10 @@ def read_scholarship(scholarship_id: int, session: DbSession) -> ScholarshipDeta
                 ChangeOut(
                     changed_at=change.changed_at,
                     text=text,
-                    unseen=seen_at is None or change.changed_at > seen_at,
+                    unseen=is_admin and (seen_at is None or change.changed_at > seen_at),
                 )
             )
-    profile = get_profile(session, CURRENT_USER_ID)
+    profile = get_profile(session, CURRENT_USER_ID) if is_admin else None
     shown = card_cycle(list(row.cycles), profile.nationality if profile else None)  # 國籍只在本機用來挑申請期
     return ScholarshipDetail(
         deadline_line=describe_cycle(shown, datetime.now(UTC), label=False) if shown else None,

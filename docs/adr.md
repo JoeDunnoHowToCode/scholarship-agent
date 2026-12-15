@@ -744,13 +744,28 @@
 - 理由：11/23–12/08 實測 `focus` 本身花 NT$85.29（第 3 大花費）且連帶放大 `retry` 與 `summary` 倍數，而主抽取本就會抽出同頁其他獎學金清單與引用，列於詳細頁附原頁連結即可滿足人工查找需求、零額外 AI 花費。沒選的是 4A（僅原句不見時才跑 `focus`）、4B（單純關閉不顯示）與 4C-2（將既有 117 筆全標封存）
 - 後果：架構審查——修改 ADR-108「一頁多筆各自拆成獨立獎學金維護」，改為僅主獎學金自動追蹤維護、同頁其他獎學金以連結導回原頁；既有 117 筆獨立資料留存列表不刪除，但不再自動跟進官網更新
 
+### ADR-153 雲端背景工作與排程改用 Cloud Run Jobs + Cloud Scheduler，移除雲端 Redis／RQ（#44，使用者 2026-12-15 選 1B，修改 ADR-004、006，定案 ADR-118）
+- 決定：雲端背景抓取、抽取、評分、通知與壞掉來源找新網址（`new_url`）改跑在 `asia-east1` 的 GCP Cloud Run Jobs，由 Cloud Scheduler（`Asia/Taipei`）每日定時觸發；移除雲端 Redis 與 RQ，改用 PostgreSQL `run_sources` 表追蹤每輪各來源執行結果；網頁 `PUT /api/profile` 觸發的重評分由 Vercel API 呼叫 Cloud Run Jobs `:run` REST API 啟動單次評分 Job
+- 理由：本機實測 RQ 28 天約 630 萬次指令（月均約 680 萬次），遠超託管 Redis 免費額度（月費約 US$13–35 且無法抵用 GCP 額度）；搭配 ADR-148–152 瘦身後每日執行時長大幅降低，Cloud Run Jobs 台灣 Tier 1 免費額度（每月 240,000 vCPU-s、450,000 GiB-s）足以涵蓋多數用量，且免維運 Linux VM、與 Cloud SQL 同區零跨區延遲。沒選的是 A（GCP e2-micro VM 自架 Redis，免費區限美國且僅 1 GB 記憶體）與 C（Cloud Run 常駐＋外部託管 Redis，長期月費最高）
+- 後果：架構審查——修改 ADR-004／006 的 Redis＋RQ 佇列依賴；本機 `rq` 與 `launchd` 保留至階段 6 雲端觀測穩定後再另案清理；短期內須新增 `run_sources` 資料表與雲端批次進入點 `pipeline/cloud.py`
+
+### ADR-154 公開唯讀區＋Google OAuth（OIDC）白名單保護區＋極簡 `users` 表（#44，使用者 2026-12-15 選 2B＋範圍 1＋選項 A，取代 ADR-072）
+- 決定：網站切分為兩區——(1) 公開唯讀區（免登入、NT$0 AI 費用）：`GET /health`、`GET /api/scholarships`、`GET /api/scholarships/{id}`，供外部訪客瀏覽獎學金資料，未登入時剝離個人評分、個人化申請期篩選與未讀更新鈴鐺，且搜尋僅走關鍵字比對、不呼叫 `GeminiEmbedder`；(2) 保護區（Google OAuth 白名單 `role='admin'`）：`/api/profile*`、`/api/matches*`、`/api/ask*`、`/api/events*`、`/api/settings*`、`/api/discovery/sources*`、`/api/costs*`、`/api/agent-runs*` 與 `POST /api/scholarships/{id}/seen` 一律需登入且為白名單管理員（未登入回 `401`，非白名單回 `403`），登入後恢復語意搜尋、個人評分與更新鈴鐺。同時新增極簡 `users(id, google_sub, email, role, created_at)` 表，預置擁有者白名單為 `id = 1`
+- 理由：兼顧 Threads 公開宣傳瀏覽零 AI 成本與個人資料／AI 額度防護；複用專案已鎖定的 `google-auth` 與 `httpx` 驗證 Google OIDC ID Token，免新裝認證套件，並以 `google_sub` 預留未來 v2 多人版與其他個人專案（如 `presenceCV`）帳號對齊基礎。沒選的是 A（僅開 Vercel Deployment Protection，無法公開瀏覽）、C（單組密碼登入）與範圍 2（v1 即實作多人公開 AI 評分與問答，成本與範圍過大）
+- 後果：架構審查——取代 ADR-072 的本機無驗證策略；預設採 fail-closed（缺認證設定一律拒絕），`ADR-052`（多人問答模型與配額）與 `#29`（多人 Telegram Webhook）維持延後至 v2 多人版
+
+### ADR-155 原文快照改走 `core/storage/` 插座並存放於 GCS 台灣區（#44，使用者 2026-12-15 選 3 放台灣，補充 ADR-005）
+- 決定：在 `backend/app/core/storage/` 定義 `SnapshotStore` 插座（`LocalSnapshotStore` 與 `GcsSnapshotStore`），所有讀寫原文快照與 PDF 轉錄快取（`.transcribe-1.json`）的 7 支模組改走插座；雲端快照（現有 926 MB／5,694 檔）存放於 `asia-east1` 台灣區 Standard 私有 Google Cloud Storage bucket，資料庫 `snapshots.file_path` 維持原本相對路徑不變
+- 理由：與台灣區 Cloud Run Jobs 同區傳輸費用為 US$0（避免使用美國免費區時每次讀回亞洲產生約 US$0.08–0.12/GB 跨區流量費），1 GB 儲存費僅約 US$0.02／月且可抵用 GCP 額度、與 GCP 服務帳號 IAM 權限整合單純。沒選的是 GCS 美國免費區（跨區讀寫流量費與延遲）與 Cloudflare R2（另管帳號與金鑰且無法用 GCP 額度）
+- 後果：架構審查——補充 ADR-005 的插座清單（於 `llm`、`notify`、`fetch` 外新增 `storage`）；須新增 `google-cloud-storage` 套件，資料庫不需針對快照路徑做結構遷移
+
 ## 待決定
 
 | # | 題目 | 什麼時候決定 |
 | --- | --- | --- |
 | 29 | Telegram 接收方式：長輪詢或 Webhook | v1.1 前 |
 | 10 | 本地模型執行環境 | 加入本地模型時 |
-| 44 | 部署演進路線（含給使用者的問答用哪種模型，ADR-052）；每日檢查要搬到哪台機器（ADR-118）先決定。ADR-145 已選全部上雲、ADR-146 資料庫用 Cloud SQL，剩下：worker 放哪裡、登入方式 | 每日檢查的機器：現在（ADR-118）；其他：公開版前 |
+| 44 | 部署演進路線：v1 全部上雲已定案（ADR-145 Vercel、ADR-146 Cloud SQL、ADR-153 Cloud Run Jobs＋Scheduler、ADR-154 公開唯讀＋Google OAuth 白名單＋`users` 表、ADR-155 GCS 台灣快照）；剩下 v2 多人公開版的問答模型與配額（ADR-052） | v2 多人公開版前 |
 | 58 | RAG 剩下的題目（說明在 `docs/rag-decisions.md`，已決定的是 ADR-121–139）：C2 段落大小、R2 取幾段、R4 重排序、R6 問句改寫 | ADR-138 的評估數字出來後 |
 
 ## 待決定題目的筆記

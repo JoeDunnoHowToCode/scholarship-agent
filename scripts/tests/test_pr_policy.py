@@ -135,3 +135,9 @@ def test_r6_fails_when_pr_title_lacks_conventional_prefix() -> None:
     for title in ("", "Fix bug", "文件：RAG 決策"):
         pr = PullRequest(body="Closes #7", title=title)
         assert any(f.startswith("R6") for f in check(pr, APPROVED))
+
+
+def test_r6_fails_when_pr_title_description_starts_with_chinese() -> None:
+    for title in ("feat: 新增更新鈴鐺", "docs: 整理 ADR"):
+        pr = PullRequest(body="Closes #7", title=title)
+        assert any(f.startswith("R6") for f in check(pr, APPROVED))

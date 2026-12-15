@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class PullRequest:
     body: str
+    title: str = ""
     changed_files: list[str] = field(default_factory=list)
     added_lines: list[str] = field(default_factory=list)  # diff 裡新增的每一行（不含開頭的 +）
     pyproject_added_lines: list[str] = field(default_factory=list)  # 只有 pyproject.toml 新增的行（R4 用）
@@ -123,6 +124,7 @@ def main() -> int:
     assert isinstance(files, list)
     pr = PullRequest(
         body=pr_event.get("body") or "",
+        title=pr_event.get("title") or "",
         changed_files=[f["filename"] for f in files],
         added_lines=[line for f in files for line in added_lines(f.get("patch", ""))],
         pyproject_added_lines=[

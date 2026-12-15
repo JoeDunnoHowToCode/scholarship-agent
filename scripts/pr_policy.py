@@ -60,9 +60,9 @@ _LOOSENING = re.compile(r"ignore|disable_error_code|strict\s*=\s*false", re.IGNO
 # 門檻 11（UI 改變）：改到這些就要在 PR 內文附「## 截圖」段落，寫清楚在哪裡看
 UI_PATHS = ("frontend/src/pages/", "frontend/src/components/")
 
-# PR 標題必須符合 Conventional Commits（例如 feat: ... 或 feat(ui): ...）
+# PR 標題必須符合英文 Conventional Commits（例如 feat: add ...；說明可夾帶畫面中文詞彙）
 _CONVENTIONAL_TITLE = re.compile(
-    r"^(?:feat|fix|docs|style|refactor|test|chore|ci|build|perf)(?:\([a-z0-9._-]+\))?:\s+(.+)$"
+    r"^(?:feat|fix|docs|style|refactor|test|chore|ci|build|perf)(?:\([a-z0-9._-]+\))?:\s+[A-Za-z].*$"
 )
 
 

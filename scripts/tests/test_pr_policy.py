@@ -141,3 +141,12 @@ def test_r6_fails_when_pr_title_description_starts_with_chinese() -> None:
     for title in ("feat: 新增更新鈴鐺", "docs: 整理 ADR"):
         pr = PullRequest(body="Closes #7", title=title)
         assert any(f.startswith("R6") for f in check(pr, APPROVED))
+
+
+def test_r6_passes_for_english_conventional_title_with_optional_chinese_ui_term() -> None:
+    for title in (
+        "feat: add update bell",
+        "fix(ui): show 年份推估 label on list card",
+    ):
+        pr = PullRequest(body="Closes #7", title=title)
+        assert not any(f.startswith("R6") for f in check(pr, APPROVED))

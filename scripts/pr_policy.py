@@ -60,6 +60,11 @@ _LOOSENING = re.compile(r"ignore|disable_error_code|strict\s*=\s*false", re.IGNO
 # 門檻 11（UI 改變）：改到這些就要在 PR 內文附「## 截圖」段落，寫清楚在哪裡看
 UI_PATHS = ("frontend/src/pages/", "frontend/src/components/")
 
+# PR 標題必須符合 Conventional Commits（例如 feat: ... 或 feat(ui): ...）
+_CONVENTIONAL_TITLE = re.compile(
+    r"^(?:feat|fix|docs|style|refactor|test|chore|ci|build|perf)(?:\([a-z0-9._-]+\))?:\s+(.+)$"
+)
+
 
 def section(body: str, title: str) -> str:
     """取出 markdown 裡「## title」底下的文字，到下一個「## 」為止；沒有這段就回傳空字串。"""
@@ -88,6 +93,8 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     # 「寫了位置」＝提到 session 或寫了檔案路徑
     if ui_changed and not ("session" in shots.lower() or "/" in shots):
         failures.append("R5：改到 UI，但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看")
+    if not _CONVENTIONAL_TITLE.match(pr.title.strip()):
+        failures.append("R6：PR 標題須符合英文 Conventional Commits（例如 feat: add ...）")
     return failures
 
 
@@ -141,7 +148,7 @@ def main() -> int:
     for failure in failures:
         print(f"::error::{failure}")  # GitHub 會把 ::error:: 開頭的行標成紅色錯誤
     if not failures:
-        print("pr-policy：R1–R5 全部通過")
+        print("pr-policy：R1–R6 全部通過")
     return 1 if failures else 0
 
 

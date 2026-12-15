@@ -19,7 +19,7 @@
 
 - **Issue**（`.github/ISSUE_TEMPLATE/task.md`）：核准計畫產生的標 `from-plan`；agent 自發發現的標 `needs-approval`，等使用者手動加 `approved` 才動工（禁止自加 `approved`）。門檻項寫「需要核准的項目」，檢查異動寫「檢查變更」。
 - **PR**（`.github/pull_request_template.md`）：在獨立 worktree 開分支 → 開 draft PR（含 `Closes #N`）→ CI 全綠後 `gh pr ready` 觸發審查（準則見 `.github/REVIEW_RULES.md`）→ 失敗則 `gh pr ready --undo` 修正。
-- **Commit 與 PR 標題**：一律使用英文 Conventional Commits（`<type>: <english description>`，可選 `(<scope>)`），允許在英文說明中夾帶畫面／UI 的中文詞彙（例如 `feat: show 年份推估 label`）；由 `scripts/pr_policy.py` R6 把關。
+- **PR 標題與 Commit**：PR 標題一律使用「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`，例如 `feat: 新增更新鈴鐺`），由 `scripts/pr_policy.py` R6 把關；分支內的 commit 訊息維持英文 Conventional Commits（例如 `test: ... (red)`、`feat: ...`）。
 - **UI 變更**（`frontend/src/pages`、`components`、`.css`）：啟動網頁後跑 `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址>`，截圖存 `.screenshots/pr-<PR編號>/` 並填寫 PR 的「## 截圖」。
 
 ## 程式規範

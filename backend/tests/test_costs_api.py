@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.features.auth.deps import AuthUser, optional_user
 from app.features.costs.models import LLMCall
 from app.features.discovery.models import AgentRun, AgentStep
 from app.main import app
@@ -34,6 +35,7 @@ class NoCommit:
 def db() -> Iterator[Session]:
     session = SessionLocal()
     app.dependency_overrides[get_session] = lambda: NoCommit(session)
+    app.dependency_overrides[optional_user] = lambda: AuthUser(id=1, email="owner@example.com", role="admin")
     try:
         yield session
     finally:

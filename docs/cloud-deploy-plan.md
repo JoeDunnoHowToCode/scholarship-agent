@@ -175,13 +175,52 @@
   ```
 
 ### 階段 1：安全漏洞修補與公開／登入驗證
-- [ ] 修補 `frontend/` 6 個 npm audit 漏洞（升 `react-router@8.5.4`、`shadcn@4.24.1`、`cross-spawn`）並掃描 `backend/` 依賴 -> verify: `cd frontend && npm audit && npm run build && cd ../backend && uvx pip-audit`
-- [ ] 建立並套用 `users` 資料表遷移（建表並將 identity sequence 起始值設為 `2`，保留 `id = 1` 不寫入佔位 Email） -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
-- [ ] TDD 切片 1：保護區路由未登入回 `401`、非白名單回 `403`、fail-closed 與 `VERCEL` 防護 -> verify: `cd backend && uv run pytest tests/test_auth_api.py -k "protection or fail_closed"`
-- [ ] TDD 切片 2：Google OAuth `state` 驗證、首次命中 `ALLOWED_ADMIN_EMAILS` 自動建立 `users.id = 1` 並寫入 `google_sub`、簽章 Cookie `/api/auth/me`、HMAC 竄改／過期負面測試與登出 -> verify: `cd backend && uv run pytest tests/test_auth_api.py -k "oauth or session"`
-- [ ] TDD 切片 3：公開 `GET /api/scholarships` 與 `GET /api/scholarships/{id}` 剝離個資／鈴鐺且搜尋不呼叫 `GeminiEmbedder`；登入後恢復完整功能 -> verify: `cd backend && uv run pytest tests/test_auth_api.py tests/test_bell_db.py tests/test_settings_api.py tests/test_costs_api.py`
-- [ ] 前端公開唯讀與登入切換 UI、重產 OpenAPI 型別、建置與桌面／手機 Playwright 截圖 -> verify: `cd frontend && npm run gen:api && npm run build && node scripts/screenshot.mjs --pr <PR編號> http://127.0.0.1:8000`
-- [ ] 階段 1 全套件檢查全綠 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+- [x] 修補 `frontend/` 6 個 npm audit 漏洞（升 `react-router@8.5.4`、`shadcn@4.24.1`、`cross-spawn`）並掃描 `backend/` 依賴 -> verify: `cd frontend && npm audit && npm run build && cd ../backend && uvx pip-audit`
+  ```text
+  found 0 vulnerabilities
+  npm notice run tsc --noEmit && vite build
+  ✓ built in 2.27s
+  Found 4 known vulnerabilities in 1 package (orjson==3.13.0: PYSEC-2026-4403..4406，上游尚無修補版本；其餘可修補套件已升級)
+  ```
+- [x] 建立並套用 `users` 資料表遷移（建表並將 identity sequence 起始值設為 `2`，保留 `id = 1` 不寫入佔位 Email） -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
+  ```text
+  INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+  INFO  [alembic.runtime.migration] Will assume transactional DDL.
+  f3a8d2c1b9e4 (head)
+  ```
+- [x] TDD 切片 1：保護區路由未登入回 `401`、非白名單回 `403`、fail-closed 與 `VERCEL` 防護 -> verify: `cd backend && uv run pytest tests/test_auth_api.py -k "protection or fail_closed"`
+  ```text
+  collected 13 items / 9 deselected / 4 selected
+  tests/test_auth_api.py ....                                              [100%]
+  ================== 4 passed, 9 deselected, 1 warning in 2.28s ==================
+  ```
+- [x] TDD 切片 2：Google OAuth `state` 驗證、首次命中 `ALLOWED_ADMIN_EMAILS` 自動建立 `users.id = 1` 並寫入 `google_sub`、簽章 Cookie `/api/auth/me`、HMAC 竄改／過期負面測試與登出 -> verify: `cd backend && uv run pytest tests/test_auth_api.py -k "oauth or session"`
+  ```text
+  collected 13 items / 6 deselected / 7 selected
+  tests/test_auth_api.py .......                                           [100%]
+  ================== 7 passed, 6 deselected, 1 warning in 2.32s ==================
+  ```
+- [x] TDD 切片 3：公開 `GET /api/scholarships` 與 `GET /api/scholarships/{id}` 剝離個資／鈴鐺且搜尋不呼叫 `GeminiEmbedder`；登入後恢復完整功能 -> verify: `cd backend && uv run pytest tests/test_auth_api.py tests/test_bell_db.py tests/test_settings_api.py tests/test_costs_api.py`
+  ```text
+  tests/test_auth_api.py .............                                     [ 40%]
+  tests/test_bell_db.py .....                                              [ 56%]
+  tests/test_settings_api.py ............                                  [ 93%]
+  tests/test_costs_api.py ..                                               [100%]
+  ======================== 32 passed, 1 warning in 3.08s =========================
+  ```
+- [x] 前端公開唯讀與登入切換 UI、重產 OpenAPI 型別、建置與桌面／手機 Playwright 截圖 -> verify: `cd frontend && npm run gen:api && npm run build && node scripts/screenshot.mjs --pr <PR編號> http://127.0.0.1:8000`
+  ```text
+  openapi.json → src/api/schema.d.ts [310.4ms]
+  npm notice run tsc --noEmit && vite build -> ✓ built in 2.27s
+  PR #49 Playwright 截圖（公開模式 + local_owner 管理員模式共 8 張）已儲存至 .screenshots/pr-49/：
+  home-{desktop,mobile}.png, scholarships-1-{desktop,mobile}.png, settings-{desktop,mobile}.png, admin-home-{desktop,mobile}.png
+  ```
+- [x] 階段 1 全套件檢查全綠 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```text
+  513 passed, 2 warnings in 7.34s
+  All checks passed!
+  Success: no issues found in 135 source files
+  ```
 
 ### 階段 2：926 MB 快照插座與 GCS 上傳
 - [ ] 新增 `google-cloud-storage` 並以 TDD 實作 `SnapshotStore`（`LocalSnapshotStore`、`GcsSnapshotStore`） -> verify: `cd backend && uv run pytest tests/test_storage.py`

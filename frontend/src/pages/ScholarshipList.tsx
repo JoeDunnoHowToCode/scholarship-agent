@@ -1,20 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bell } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router";
 
 import { api, unwrap, type Schemas } from "@/api/client";
+import { BoardingPass } from "@/components/boarding-pass";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
-import { CHECK_NAMES, DEGREE_LABELS, DEGREE_NAMES, nameOf } from "@/lib/labels";
+import { DEGREE_NAMES } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 type Row = Schemas["ScholarshipRow"];
@@ -48,14 +46,11 @@ type Filters = {
   after: string;
   before: string;
   archived: boolean;
+  sort: string; // 管理員的排序：空字串是依適合度（預設），"deadline" 是依截止日
 };
 
-const DEGREE_ITEMS = [
-  { value: ALL, label: "所有學位" },
-  ...Object.entries(DEGREE_NAMES).map(([value, label]) => ({ value, label })),
-];
 
-// 篩選條件存在網址參數（UI 計畫 A1）：按上一頁、重新整理、分享網址都保得住，例如 /?open=1&degree=master
+// 篩選條件存在網址參數（UI 計畫 A1）：按上一頁、重新整理、分享網址都保得住，例如 /scholarships?open=1&degree=master
 const PARAM_NAMES: Record<keyof Filters, string> = {
   q: "q",
   country: "country",
@@ -64,6 +59,7 @@ const PARAM_NAMES: Record<keyof Filters, string> = {
   after: "after",
   before: "before",
   archived: "archived",
+  sort: "sort",
 };
 
 function filtersFrom(params: URLSearchParams): Filters {
@@ -75,6 +71,7 @@ function filtersFrom(params: URLSearchParams): Filters {
     after: params.get("after") ?? "",
     before: params.get("before") ?? "",
     archived: params.get("archived") === "1",
+    sort: params.get("sort") ?? "",
   };
 }
 
@@ -129,23 +126,29 @@ export default function ScholarshipList() {
     update({ q: draft.trim() });
   };
   const searching = filters.q !== "";
-  // 僅管理員且未搜尋時照分組排；公開檢視或搜尋時維持後端順序（sort 是穩定排序，同組裡維持後端的分數順序）
-  const showGroups = isAdmin && !searching;
+  const byDeadline = isAdmin && filters.sort === "deadline";
+  // 僅管理員、未搜尋、依適合度時照分組排；公開檢視或搜尋時維持後端順序（sort 是穩定排序，同組裡維持後端的分數順序）
+  const showGroups = isAdmin && !searching && !byDeadline;
   const rows = showGroups
     ? [...(list.data?.rows ?? [])].sort((a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)))
-    : (list.data?.rows ?? []);
+    : byDeadline
+      ? // 截止日近的在前；沒有還能申請的截止日的排最後
+        [...(list.data?.rows ?? [])].sort((a, b) => (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"))
+      : (list.data?.rows ?? []);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
-  const hiddenActive = [filters.country !== ALL, filters.degree !== ALL, filters.after, filters.before, filters.archived].filter(Boolean).length;
+  const hiddenActive = [filters.country !== ALL, filters.after, filters.before, filters.archived].filter(Boolean).length;
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold">獎學金</h1>
-      <form onSubmit={search} className="flex gap-2">
+    <div className="space-y-5">
+      <h1 className="font-heading text-3xl font-black">獎學金</h1>
+      <form onSubmit={search} className="flex items-center gap-2">
         <Input
+          type="search"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={isAdmin ? "搜尋名稱、領域或想讀的方向" : "以關鍵字搜尋名稱、提供單位或領域"}
           aria-label="搜尋獎學金（中英文都可以，例如：數據科學、DEAI）"
+          className="h-13 rounded-full bg-card px-5 text-base"
         />
         <Button type="submit">搜尋</Button>
         {searching && (
@@ -161,7 +164,28 @@ export default function ScholarshipList() {
           </Button>
         )}
       </form>
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        {/* 常用的篩選做成按鈕（MASTER.md 第 5 節）：按一下套用，再按一下取消 */}
+        <div className="flex flex-wrap gap-2" role="group" aria-label="篩選">
+          <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
+            只看開放中
+          </Chip>
+          {Object.entries(DEGREE_NAMES).map(([value, label]) => (
+            <Chip key={value} pressed={filters.degree === value} onClick={() => update({ degree: filters.degree === value ? ALL : value })}>
+              {label}
+            </Chip>
+          ))}
+        </div>
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="排序">
+            <Chip pressed={!byDeadline} onClick={() => update({ sort: "" })}>
+              依適合度
+            </Chip>
+            <Chip pressed={byDeadline} onClick={() => update({ sort: "deadline" })}>
+              依截止日
+            </Chip>
+          </div>
+        )}
         {/* contents：打開時這一組直接排進外層的 flex；手機上收起時整組隱藏 */}
         <div className={moreOpen ? "contents" : "hidden sm:contents"}>
           <div className="space-y-1">
@@ -172,21 +196,6 @@ export default function ScholarshipList() {
               </SelectTrigger>
               <SelectContent>
                 {countryItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label>學位</Label>
-            <Select items={DEGREE_ITEMS} value={filters.degree} onValueChange={(value) => update({ degree: value ?? ALL })}>
-              <SelectTrigger className="w-32">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DEGREE_ITEMS.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     {item.label}
                   </SelectItem>
@@ -207,10 +216,6 @@ export default function ScholarshipList() {
             顯示已封存
           </Label>
         </div>
-        <Label className="flex items-center gap-2 pb-2">
-          <Switch checked={filters.openOnly} onCheckedChange={(checked) => update({ openOnly: checked })} />
-          只看開放中的
-        </Label>
         <Button
           type="button"
           variant="outline"
@@ -232,13 +237,13 @@ export default function ScholarshipList() {
       {list.isError && (
         <Alert variant="destructive">
           <AlertTitle>讀不到獎學金</AlertTitle>
-          <AlertDescription>{list.error.message}</AlertDescription>
+          <AlertDescription>請重新整理頁面再試一次。（{list.error.message}）</AlertDescription>
         </Alert>
       )}
       {(auth.isLoading || list.isPending) && (
         <div className="space-y-3" aria-busy="true" aria-label="載入中">
           {[0, 1, 2].map((index) => (
-            <Skeleton key={index} className="h-32 w-full rounded-xl" />
+            <Skeleton key={index} className="h-40 w-full rounded-2xl" />
           ))}
         </div>
       )}
@@ -259,7 +264,7 @@ export default function ScholarshipList() {
                 : "，依關鍵字相關程度排序")}
           </p>
           {/* 有任何篩選或搜尋時，一鍵回到全部（UI 計畫 C2） */}
-          {params.size > 0 && (
+          {params.size > 0 && list.data.rows.length > 0 && (
             <Button
               variant="outline"
               size="sm"
@@ -273,94 +278,59 @@ export default function ScholarshipList() {
           )}
         </div>
       )}
-      {list.data?.rows.length === 0 && <p className="text-sm">沒有符合條件的獎學金，可以放寬篩選條件再試。</p>}
-      {rows.map((row, index) => (
-        <div key={row.id} className="space-y-2">
-          {/* 僅管理員且沒有搜尋時，分組換了就寫一個分組標題；搜尋時改在卡片上標 */}
-          {showGroups && (index === 0 || shownGroup(rows[index - 1]) !== shownGroup(row)) && (
-            <h2 className="pt-4 text-base font-semibold">
-              {SHOWN_GROUPS[shownGroup(row)]}
-              {/* 每組幾筆（UI 計畫 C1） */}
-              <span className="ml-1 font-normal text-muted-foreground tabular-nums">
-                （{rows.filter((r) => shownGroup(r) === shownGroup(row)).length}）
-              </span>
-            </h2>
+      {list.data?.rows.length === 0 && (
+        <div className="space-y-3 rounded-2xl bg-card p-8 text-center">
+          <h2 className="font-heading text-xl font-bold">沒有符合條件的獎學金</h2>
+          <p className="text-sm text-muted-foreground">放寬篩選條件，或換一個搜尋字再試一次。</p>
+          {params.size > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDraft("");
+                setParams({}, { replace: true });
+              }}
+            >
+              清除所有篩選
+            </Button>
           )}
-          <ScholarshipCard row={row} showGroup={isAdmin && searching} isAdmin={isAdmin} />
         </div>
-      ))}
+      )}
+      {/* 寬螢幕一排兩張；分組標題橫跨整排 */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-5">
+        {rows.map((row, index) => (
+          <div key={row.id} className="contents">
+            {/* 僅管理員、沒有搜尋、依適合度時，分組換了就寫一個分組標題；其他時候改在卡片上標 */}
+            {showGroups && (index === 0 || shownGroup(rows[index - 1]) !== shownGroup(row)) && (
+              <h2 className="col-span-full pt-3 font-heading text-lg font-bold">
+                {SHOWN_GROUPS[shownGroup(row)]}
+                {/* 每組幾筆（UI 計畫 C1） */}
+                <span className="ml-1 font-sans text-base font-normal text-muted-foreground tabular-nums">
+                  （{rows.filter((r) => shownGroup(r) === shownGroup(row)).length}）
+                </span>
+              </h2>
+            )}
+            <BoardingPass row={row} isAdmin={isAdmin} groupLabel={isAdmin && !showGroups ? SHOWN_GROUPS[shownGroup(row)] : undefined} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-function ScholarshipCard({ row, showGroup, isAdmin }: { row: Row; showGroup: boolean; isAdmin: boolean }) {
-  const navigate = useNavigate();
-  const flags = [
-    ...row.unclear.map((check) => `${nameOf(CHECK_NAMES, check)}待確認`),
-    ...row.failed.map((check) => `${nameOf(CHECK_NAMES, check)}不符合`),
-  ];
+// 篩選鈕：膠囊形、高 44px；選中時是品牌色底，並用 aria-pressed 告訴螢幕閱讀器
+function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    // 整張卡片可點（UI 計畫 A2）：點卡片任何地方都進詳細頁；鍵盤與螢幕閱讀器仍用標題連結，只停一次。
-    // 不用「連結的 ::after 蓋住整張卡片」：CardHeader 是 container，會把 ::after 限制在標題那一塊
-    <Card
-      size="sm"
-      onClick={() => {
-        if (window.getSelection()?.toString()) return; // 正在選取文字（例如複製名稱）時不換頁
-        navigate(`/scholarships/${row.id}`, { state: { fromList: true } });
-      }}
-      className="cursor-pointer transition-colors hover:bg-muted/50 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring"
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        "h-11 cursor-pointer rounded-full border px-4 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        pressed ? "border-primary bg-primary font-bold text-primary-foreground" : "border-border bg-card hover:border-brand-text",
+      )}
     >
-      <CardHeader>
-        <CardTitle>
-          <Link
-            to={`/scholarships/${row.id}`}
-            state={{ fromList: true }}
-            onClick={(event) => event.stopPropagation()}
-            className="outline-none"
-          >
-            {row.name}
-          </Link>
-        </CardTitle>
-        <CardDescription>{[row.name_zh, row.provider].filter(Boolean).join("｜")}</CardDescription>
-        {isAdmin && (
-          <CardAction className="flex items-center gap-1.5">
-            {row.has_unseen_changes && (
-              <Badge variant="destructive" aria-label="有未讀變更" className="gap-1">
-                <Bell className="size-3" aria-hidden="true" />
-                有更新
-              </Badge>
-            )}
-            <Badge variant={row.score === null ? "outline" : "default"} className="tabular-nums">
-              {row.score === null ? "未評分" : `${Math.round(row.score)} 分`}
-            </Badge>
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        <div className="flex flex-wrap gap-2">
-          {showGroup && <Badge variant="secondary">{SHOWN_GROUPS[shownGroup(row)]}</Badge>}
-          {row.stale && <Badge variant="destructive">最近一次截止日在兩年前，官網可能沒更新</Badge>}
-          {row.status === "archived" && <Badge variant="secondary">已封存</Badge>}
-          {flags.map((flag) => (
-            <Badge key={flag} variant="outline">
-              {flag}
-            </Badge>
-          ))}
-          <span className="text-muted-foreground">
-            {row.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、")}｜
-            {row.countries.map((country) => country.name).join("、") || "國家沒寫"}
-          </span>
-        </div>
-        {/* 一律寫「申請日期」，不分有沒有填個人資料；後端已先挑適合你的那一輪（ADR-077，11-04 修改） */}
-        {/* 沒有申請期時寫原因（ADR-119），例如「不用另外申請：符合條件就自動給」；
-            有申請期但沒有適合你的那一輪時，寫評分的時間原因（例如「適用你的申請期都已截止」） */}
-        <p className="tabular-nums">申請日期：{row.deadline_line ?? row.no_date_text ?? row.time_reason ?? "官網沒寫"}</p>
-        {row.amount_headline && <p>補助：{row.amount_headline}</p>}
-        {row.category && row.category !== row.name && (
-          <p className="text-muted-foreground">分數來自類別：{row.category}</p>
-        )}
-      </CardContent>
-    </Card>
+      {children}
+    </button>
   );
 }
 

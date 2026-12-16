@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Route, Routes, useLocation, useNavigationType } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-router";
 
 import { VisitorShell } from "@/components/layout/VisitorShell";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
@@ -28,7 +28,9 @@ export default function App() {
   const auth = useAuth();
   const routes = (
     <Routes>
-      <Route path="/" element={<ScholarshipList />} />
+      {/* 管理員的首頁暫時是列表；段 5 做好「今天」頁後改轉到 /today */}
+      <Route path="/" element={auth.isAdmin ? <Navigate to="/scholarships" replace /> : <ScholarshipList />} />
+      <Route path="/scholarships" element={<ScholarshipList />} />
       <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
       {/* 工作台的路由只在管理員登入後才存在（ADR-154）：沒登入的人開這些網址會落到最後的「找不到頁面」，
           頁面不會被畫出來，也就不會呼叫受保護的 API */}

@@ -21,7 +21,7 @@
 1. **路徑防護會讓 36 個既有測試失敗**（10 個檔案）：測試把暫存檔的絕對路徑寫進 `file_path`，被視為跑出快照資料夾。
    - 做法：新增 `backend/tests/conftest.py`，測試時自動把 `SNAPSHOT_DIR` 指到 `tmp_path`。實測 513 passed，既有測試不用改，防護也不用放寬。
    - 附帶好處：測試不會寫進真的快照資料夾。
-2. **`google-cloud-storage` 過不了 strict mypy**（沒有 `py.typed`）。加 `# type: ignore` 或在 `pyproject.toml` 放寬，都會觸發 `pr-policy` R4。
+2. **`google-cloud-storage` 過不了 strict mypy**（沒有 `py.typed`）。加註解略過型別檢查，或在 `pyproject.toml` 放寬，都會觸發 `pr-policy` R4。
    - 做法：`gcs.py` 用 `import_module` 載入，實測 mypy 通過，檢查不用放寬。
    - 附帶好處：只有設成 `gcs` 時才載入，本機 worker 在安裝新套件前也能照常執行。
 3. **新增 1 個套件，實際會多裝 8 個**：`google-cloud-storage`、`google-cloud-core`、`google-api-core`、`google-resumable-media`、`google-crc32c`、`googleapis-common-protos`、`proto-plus`、`protobuf`。

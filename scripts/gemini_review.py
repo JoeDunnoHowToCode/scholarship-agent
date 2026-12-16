@@ -69,6 +69,86 @@ def extract_referenced_paths(changed_files: list[str], diff: str, repo_root: Pat
     return found
 
 
+def _git_grep_files(term: str, repo_root: Path) -> list[str]:
+    """用 git grep -l 找出引用指定關鍵字的檔案（無命中時回傳空清單）。"""
+    proc = subprocess.run(
+        ["git", "grep", "-l", "-F", term],
+        cwd=repo_root,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def collect_context_bundle(
+    changed_files: list[str],
+    diff: str,
+    repo_root: Path,
+    *,
+    grep_runner: Callable[[str, Path], list[str]] = _git_grep_files,
+    max_chars: int = 30_000,
+    per_file_chars: int = 4_000,
+    max_grep_files: int = 5,
+) -> str:
+    """預抓 AGENTS.md、diff 註解提及檔與 git grep 引用檔，供單次 Gemini 審查做跨檔比對。"""
+    changed_set = set(changed_files)
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(rel: str) -> None:
+        if not rel or rel in changed_set or rel in seen or rel.endswith(_EXCLUDED_SUFFIXES):
+            return
+        seen.add(rel)
+        candidates.append(rel)
+
+    if (repo_root / "AGENTS.md").is_file():
+        _add("AGENTS.md")
+
+    for ref in extract_referenced_paths(changed_files, diff, repo_root):
+        _add(ref)
+
+    grep_added = 0
+    for f in changed_files:
+        stem = Path(f).stem
+        if len(stem) < 3 or stem in {"__init__", "index", "main", "utils", "types"}:
+            continue
+        for hit in grep_runner(stem, repo_root):
+            if hit in changed_set or hit in seen or hit.endswith(_EXCLUDED_SUFFIXES):
+                continue
+            _add(hit)
+            grep_added += 1
+            if grep_added >= max_grep_files:
+                break
+        if grep_added >= max_grep_files:
+            break
+
+    blocks: list[str] = []
+    used_chars = 0
+    for rel in candidates:
+        path = repo_root / rel
+        if not path.is_file():
+            continue
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if len(content) > per_file_chars:
+            content = content[:per_file_chars] + "\n... [truncated]\n"
+        block = f"### `{rel}`\n```\n{content}\n```\n"
+        if used_chars + len(block) > max_chars:
+            remaining = max_chars - used_chars
+            if remaining > 80:
+                blocks.append(block[:remaining] + "\n... [truncated]\n")
+            break
+        blocks.append(block)
+        used_chars += len(block)
+
+    return "\n".join(blocks)
+
+
 def extract_json(raw: str) -> dict[str, Any]:
     """從 Gemini 回傳文字擷取 JSON 物件；支援純 JSON 或 ```json``` 區塊。"""
     text = raw.strip()

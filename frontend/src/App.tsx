@@ -6,6 +6,7 @@ import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { NotFound } from "@/components/not-found";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { useAuth } from "@/lib/auth";
+import About from "@/pages/About";
 import Ask from "@/pages/Ask";
 import Home from "@/pages/Home";
 import Logs from "@/pages/Logs";
@@ -35,6 +36,7 @@ export default function App() {
       <Route path="/" element={auth.isAdmin ? <Navigate to={search ? { pathname: "/scholarships", search } : "/today"} replace /> : <Home />} />
       <Route path="/scholarships" element={<ScholarshipList />} />
       <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
+      <Route path="/about" element={<About />} />
       {/* 工作台的路由只在管理員登入後才存在（ADR-154）：沒登入的人開這些網址會落到最後的「找不到頁面」，
           頁面不會被畫出來，也就不會呼叫受保護的 API */}
       {auth.isAdmin && (

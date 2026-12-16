@@ -3,6 +3,11 @@ import { Link, NavLink, useLocation } from "react-router";
 
 import { cn } from "@/lib/utils";
 
+const LINKS = [
+  { to: "/scholarships", label: "獎學金" },
+  { to: "/about", label: "關於" },
+];
+
 // 訪客看到的外框（ADR-157）：品牌名、導覽、內容、頁尾。
 // 這裡不放任何登入入口：登入只給管理員，管理員自己開 /api/auth/login（docs/ui-redesign-plan.md 待決定 2）。
 export function VisitorShell({ children }: { children: ReactNode }) {
@@ -15,14 +20,19 @@ export function VisitorShell({ children }: { children: ReactNode }) {
           <Link to="/" className="font-heading text-lg font-black whitespace-nowrap">
             留學獎學金
           </Link>
-          <NavLink
-            to="/scholarships"
-            className={({ isActive }) =>
-              cn("flex h-11 items-center text-[15px] font-bold whitespace-nowrap", !overHero && !isActive && "font-normal text-muted-foreground hover:text-foreground")
-            }
-          >
-            獎學金
-          </NavLink>
+          <div className="flex gap-6">
+            {LINKS.map((link) => (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                className={({ isActive }) =>
+                  cn("flex h-11 items-center text-[15px] font-bold whitespace-nowrap", !overHero && !isActive && "font-normal text-muted-foreground hover:text-foreground")
+                }
+              >
+                {link.label}
+              </NavLink>
+            ))}
+          </div>
         </nav>
       </header>
       <main className={overHero ? undefined : "mx-auto max-w-[1040px] px-6 py-6"}>{children}</main>

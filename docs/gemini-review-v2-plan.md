@@ -71,8 +71,29 @@
 
 ## Checklist
 
-- [ ] `is_docs_only` 與 `evaluate(..., docs_only=True)`：純 `.md` PR 將非 security 問題降為 recorded（PASS），但 `security >= 6` 仍阻擋（FAIL） -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k docs_only`
-- [ ] `extract_referenced_paths` 擷取 diff 提及且存在於 repo 的外部檔，忽略不存在、已在 diff 內或越界路徑 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k referenced_paths`
-- [ ] `collect_context_bundle` 組合 `AGENTS.md`、參考檔與 `git grep` 引用檔，並遵守單檔與總字元上限 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k context_bundle`
-- [ ] `.github/REVIEW_RULES.md` 與 `_REVIEW_RESPONSE_SCHEMA` 同步支援 8 類（含 `missed-update`、`scope`、`new-convention`）與反例推演 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k schema_categories`
-- [ ] 專案完整測試與檢查通過（`pytest`、`ruff`、`mypy`） -> verify: `cd /Users/joe/Develop/scholarship-agent/backend && uv run pytest -q ../scripts/tests tests && uv run ruff check . && uv run mypy app`
+- [x] `is_docs_only` 與 `evaluate(..., docs_only=True)`：純 `.md` PR 將非 security 問題降為 recorded（PASS），但 `security >= 6` 仍阻擋（FAIL） -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k docs_only`
+  ```
+  scripts/tests/test_gemini_review.py .                                    [100%]
+  1 passed, 8 deselected in 0.01s
+  ```
+- [x] `extract_referenced_paths` 擷取 diff 提及且存在於 repo 的外部檔，忽略不存在、已在 diff 內或越界路徑 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k referenced_paths`
+  ```
+  scripts/tests/test_gemini_review.py .                                    [100%]
+  1 passed, 9 deselected in 0.01s
+  ```
+- [x] `collect_context_bundle` 組合 `AGENTS.md`、參考檔與 `git grep` 引用檔，並遵守單檔與總字元上限 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k context_bundle`
+  ```
+  scripts/tests/test_gemini_review.py .                                    [100%]
+  1 passed, 10 deselected in 0.01s
+  ```
+- [x] `.github/REVIEW_RULES.md` 與 `_REVIEW_RESPONSE_SCHEMA` 同步支援 8 類（含 `missed-update`、`scope`、`new-convention`）與反例推演 -> verify: `cd /Users/joe/Develop/scholarship-agent && backend/.venv/bin/pytest scripts/tests/test_gemini_review.py -k schema_categories`
+  ```
+  scripts/tests/test_gemini_review.py ............                         [100%]
+  12 passed in 0.02s
+  ```
+- [x] 專案完整測試與檢查通過（`pytest`、`ruff`、`mypy`） -> verify: `cd /Users/joe/Develop/scholarship-agent/backend && uv run pytest -q ../scripts/tests tests && uv run ruff check . && uv run mypy app`
+  ```
+  543 passed, 1 warning in 16.07s
+  All checks passed!
+  Success: no issues found in 128 source files
+  ```

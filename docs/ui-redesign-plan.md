@@ -227,30 +227,103 @@ issue #60。以下指令都在 `frontend/` 下執行；`test:scripts` 檢查的�
 
 ### 段 2：外框與導覽（`App.tsx`、`components/layout/*`）
 
-- [ ] 訪客的導覽列只有「獎學金」「關於」；整頁（含頁尾）沒有任何連到 `/api/auth/login` 的連結或「登入」字樣 -> verify: `npm test`（`components/layout/VisitorShell.test`）
-- [ ] 管理員的導覽有今天、獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`（`WorkspaceShell.test`）
-- [ ] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`（`WorkspaceShell.test`）
-- [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `npm run check:ui`（用真的視窗寬度檢查看得到的是哪一組導覽；jsdom 不會套用依寬度切換的樣式）
-- [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> verify: `npm test`（`App.test`）
-- [ ] 沒登入的人開 `/today` 看到「找不到這個頁面」（和打錯網址相同、沒有登入按鈕），且沒有呼叫受保護的 API -> verify: `npm test`（`App.test`）
-- [ ] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `npm test`（`App.test`）
-- [ ] 手機底部分頁不蓋住頁面最後一項 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/today`
+issue #62。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run build`。
+
+- [x] 訪客整頁（含頁尾）沒有任何連到 `/api/auth/login` 的連結或「登入」字樣 -> verify: `npm test`（`App.test.tsx`）
+  ```
+  紅燈：expected '留學獎學金獎學金管理員登入獎學金搜尋…' not to contain '登入'
+  綠燈：✓ 訪客的畫面上沒有任何登入連結或「登入」字樣
+  ```
+  訪客導覽的「關於」移到段 8（那一頁還不存在）。
+- [x] 管理員的導覽有獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`
+  ```
+  紅燈：Unable to find role="navigation" and name "主要導覽"
+  綠燈：✓ 管理員的導覽有獎學金、問答、通知，並標出目前在哪一頁
+  ```
+  「今天」移到段 5（那一頁還不存在）。
+- [x] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`
+  ```
+  紅燈：Unable to find role="button" and name "帳號選單"
+  綠燈：✓ 管理員的帳號選單有個人資料、設定、紀錄與登出
+  ```
+- [x] 寬度 < 640px 時顯示底部分頁、不顯示頂端連結；≥ 640px 相反 -> verify: `npm run build && npm run test:scripts`（`scripts/shell.test.mjs`，真的 Chrome 與真的視窗寬度）
+  ```
+  紅燈：not ok 7 - 手機寬度：導覽在底部分頁，頂端不顯示導覽連結（expected: true, actual: false）
+  綠燈：ok 7、ok 8 - 桌機寬度：導覽在頂端，沒有底部分頁
+  ```
+- [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> 移到段 5（`/today` 那一頁在段 5 才做）
+- [x] 沒登入的人開工作台網址看到「找不到這個頁面」（和打錯網址相同、沒有登入按鈕），且沒有呼叫受保護的 API -> verify: `npm test`
+  ```
+  紅燈：Unable to find role="heading" and name "找不到這個頁面"（兩個測試）
+  綠燈：✓ 沒登入的人開工作台網址，看到的是找不到頁面，也不會呼叫受保護的 API
+        ✓ 打錯的網址也顯示找不到頁面
+  ```
+- [x] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `npm test`
+  ```
+  紅燈：expected <nav …> to be null
+  綠燈：✓ 登入狀態還在載入時顯示載入畫面，不先顯示訪客的導覽
+  ```
+- [x] 手機底部分頁不蓋住頁面最後一項 -> verify: `npm run test:scripts`（原本寫看截圖；改成在 Chrome 量位置）
+  ```
+  第一次實作：頁尾底部在 736px，底部分頁從 735px 開始（分頁上邊的 1px 線沒算進去）
+  修正後：ok 9 - 手機寬度：捲到最底時，底部分頁沒有蓋住頁面最後的內容
+  ```
+
+- [x] 訪客搜尋時畫面上不提到登入或管理員 -> verify: `npm test`
+  ```
+  紅燈：expected '留學獎學金獎學金獎學金搜尋清除…' not to contain '登入'
+  綠燈：✓ 訪客搜尋時，畫面上也不會提到登入或管理員
+  建置結果：grep -o '登入' dist/assets/*.js 為 0 筆；grep -o 'auth/login' 為 0 筆
+  ```
+
+全部：`npm test` 9 個通過、`npm run test:scripts` 12 個通過。
 
 ### 段 3：登機證卡片、首頁、列表（`components/boarding-pass.tsx`、`route-map.tsx`、`pages/Home.tsx`、`pages/ScholarshipList.tsx`）
 
-- [ ] 卡片顯示「台灣 → 國名」；多個國家顯示「歐洲多國」 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 卡片顯示名稱、學位與機構、金額、截止日、剩幾天 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 沒有截止日時顯示說明文字，不顯示「剩 N 天」 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 訪客的卡片沒有適合度；管理員的卡片有適合度與一句理由 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 有未讀變更時，管理員的卡片有「有變更」文字標記 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 首頁大圖是 `aria-hidden` 的 SVG，標題是「夢想，從這裡啟航」的 `h1` -> verify: `npm test`（`pages/Home.test`）
-- [ ] 首頁搜尋送出後到 `/scholarships?q=…` -> verify: `npm test`（`pages/Home.test`）
-- [ ] 首頁只列開放申請中的獎學金，依截止日由近到遠 -> verify: `npm test`（`pages/Home.test`）
-- [ ] 列表的篩選鈕（只看開放中、國家、學位）改變送出的查詢參數，選中的有 `aria-pressed="true"` -> verify: `npm test`（`pages/ScholarshipList.test`）
-- [ ] 管理員可以依適合度排序；訪客沒有這個選項 -> verify: `npm test`（`pages/ScholarshipList.test`）
-- [ ] 列表沒有結果、載入失敗時各有說明畫面 -> verify: `npm test`（`pages/ScholarshipList.test`）
-- [ ] 手機寬度時卡片右側移到下方，四種寬度都沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/`
-- [ ] `prefers-reduced-motion` 時航線不播動畫 -> verify: `npm test`（`route-map.test`）
+issue #64。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run build`。
+
+- [x] 卡片顯示「台灣 → 國名」；多個國家顯示「歐洲多國」 -> verify: `npm test`（`components/boarding-pass.test.tsx`）
+- [x] 卡片顯示名稱、學位與機構、金額、截止日、剩幾天 -> verify: `npm test`
+- [x] 沒有截止日時顯示說明文字，不顯示「剩 N 天」 -> verify: `npm test`
+- [x] 訪客的卡片沒有適合度；管理員的卡片有適合度與待確認的項目 -> verify: `npm test`
+- [x] 有未讀變更時，管理員的卡片有「有變更」文字標記 -> verify: `npm test`
+  ```
+  紅燈（空殼元件）：× 卡片寫出去哪裡、名稱、學位與機構、金額、截止日與剩幾天　等 5 個失敗
+  綠燈：boarding-pass.test.tsx 6 個通過
+  ```
+- [x] 首頁大圖是 `aria-hidden` 的 SVG，標題是「夢想，從這裡啟航」的 `h1` -> verify: `npm test`（`pages/Home.test.tsx`）
+- [x] 首頁搜尋送出後到 `/scholarships?q=…` -> verify: `npm test`
+- [x] 首頁只列開放申請中的獎學金，依截止日由近到遠 -> verify: `npm test`
+  ```
+  紅燈：Home.test.tsx 4 個失敗（/ 還是列表頁）
+  綠燈：4 個通過（多一個：舊的 /?open=1 這類網址轉到 /scholarships）
+  ```
+- [x] 列表的篩選鈕（只看開放中、學位）改變送出的查詢參數，選中的有 `aria-pressed="true"` -> verify: `npm test`（`pages/ScholarshipList.test.tsx`）
+- [x] 管理員可以改成依截止日排序；訪客沒有這個選項 -> verify: `npm test`
+- [x] 列表沒有結果、載入失敗時各有說明畫面 -> verify: `npm test`
+  ```
+  紅燈：ScholarshipList.test.tsx 5 個失敗（/scholarships 還不存在）
+  綠燈：5 個通過
+  ```
+- [x] 手機寬度時卡片右側移到下方，四種寬度都沒有水平捲軸 -> verify: `npm run build && npm run test:scripts`（`scripts/home.test.mjs`，真的 Chrome）
+- [x] `prefers-reduced-motion` 時航線不播動畫 -> verify: `npm run test:scripts`
+  ```
+  寫在實作之後，第一次就通過；暫時拿掉 reduced-motion 的樣式確認會失敗：
+  not ok 10 - 航線載入時會畫出來；系統設定減少動態效果時不播（expected 'none'，actual 'draw-route'）
+  還原後 ok。
+  ```
+- [x] 首頁大圖在 375、768、1440 三種寬度都不裁切城市名（截圖時發現 STOCKHOLM 被切掉後加的） -> verify: `npm run test:scripts`
+
+- [x] 詳細頁與找不到頁面的「回列表」連到 `/scholarships`（自動審查指出的漏改） -> verify: `npm test`
+  ```
+  紅燈：AssertionError: expected '/' to be '/scholarships'
+  ```
+- [x] 管理員開舊的 `/?open=1` 這類網址，轉到列表頁時篩選條件還在（自動審查指出） -> verify: `npm test`
+  ```
+  紅燈：AssertionError: expected '/scholarships' to be '/scholarships?open=1&degree=master'
+  ```
+
+全部：`npm test` 26 個通過、`npm run test:scripts` 18 個通過。
 
 ### 段 4：詳細頁（`pages/ScholarshipDetail.tsx`、`components/section-card.tsx`、`quote.tsx`）
 
@@ -323,6 +396,19 @@ issue #60。以下指令都在 `frontend/` 下執行；`test:scripts` 檢查的�
 | 11 | （段 1）連結、按鈕與標籤的 link 樣式、紀錄頁的進度條，從 `text-primary`／`bg-primary` 改用 `--brand-text`；開關的選中底色維持 `--primary` | 品牌色在深色模式仍是深綠，當文字用會看不見。開關在深色下靠圓點位置分辨，段 7 做設定頁時再看 |
 | 12 | （段 1）所有按鈕改成膠囊形，預設尺寸從 32px 改成 44px；輸入框的高度這一段不動 | MASTER.md：可點的東西至少 44px。首頁的搜尋框（32px）暫時比按鈕矮，段 3 重做列表頁時一起處理 |
 | 13 | （段 1）`scripts/theme.test.mjs` 自己開一個只在本機的小伺服器，提供 `dist/` 與假的 `/api` 回應；`scripts/screenshot.mjs` 每個網址多拍深色版 | 對建置結果的檢查不需要真的後端與資料；設計系統要求淺色與深色都看過 |
+| 14 | （段 2）導覽的「今天」與「管理員開 `/` 轉到 `/today`」移到段 5；訪客導覽的「關於」移到段 8；`/` 在段 3 之前仍是獎學金列表 | 那兩頁還不存在，先放連結會連到找不到的頁面 |
+| 15 | （段 2）拿掉 `RequireAdmin`，改成工作台的路由只在管理員登入後才註冊 | 沒登入時自然落到「找不到這個頁面」，頁面不會被畫出來、不會呼叫受保護的 API；比保留一個守門元件少程式 |
+| 16 | （段 2）手機與桌機的導覽用 `lib/use-is-phone.ts`（看視窗寬度）決定畫哪一個，不是兩個都畫再用樣式藏起來 | 畫面上同一時間只有一組導覽連結，螢幕閱讀器與測試都不會看到重複的「問答」「通知」 |
+| 17 | （段 2）訪客搜尋後不再顯示「語意搜尋與個人化評分僅供管理員登入使用」那段說明 | 使用者 12-16：不要在前端留下讓人知道有管理員登入的痕跡。建置出來的檔案裡已沒有「登入」兩個字，也沒有 `/api/auth/login` |
+| 18 | （段 2 之後）工作台頁面的程式留在同一個 JS 檔，不拆出去 | 使用者 12-16 選 A：擋人的是後端的白名單與 `require_admin`，拆檔不值得花時間 |
+| 19 | （段 3）卡片的截止日取自 `deadline_line` 那一行字（拆出日期與狀態），不用 `next_deadline` | `deadline_line` 已照官網的時區算好日期；`next_deadline` 是 UTC 時刻，換成台灣日期可能和官網寫的差一天。缺點：前端依賴後端那一行字的格式，格式對不上時整行原樣顯示 |
+| 20 | （段 3）國家維持下拉選單；「只看開放中」與學位改成按鈕 | 國家數量多，排成按鈕會佔好幾行 |
+| 21 | （段 3）管理員的排序是「依適合度」（預設，照原本的分組）與「依截止日」，選擇存在網址的 `sort` | 原本就是依適合度分組排，新增的只有依截止日 |
+| 22 | （段 3）管理員開 `/` 暫時轉到 `/scholarships` | 「今天」頁在段 5，到時改轉到 `/today` |
+| 23 | （段 3）首頁最多列 6 筆開放中的獎學金，其餘用連結到列表頁 | 首頁的重點是大圖與搜尋；真實資料有多少筆開放中還沒查 |
+| 24 | （段 3）首頁說明文字寫「都附官方網頁的原文可以對照」，沒有照範例圖寫「每天整理」「都核對過」 | 那兩句我無法證實；全站文字在段 9 整理 |
+| 25 | （段 3）大圖用完整顯示（不裁切）加上超出圖外的經緯線 | 原本的裁切方式在某些寬度會切掉城市名 |
+| 26 | （段 3）版面與動畫的檢查放在 `npm run test:scripts`，不是計畫寫的 `npm test` 與看截圖 | 假的頁面不會排版，也不知道系統的動畫偏好 |
 
 ## 8. 還沒查證的事
 

@@ -27,10 +27,12 @@ function ScrollToTop() {
 
 export default function App() {
   const auth = useAuth();
+  // 網址「?」後面的篩選條件；管理員的 / 轉到列表頁時要帶著，舊書籤（例如 /?open=1）才不會失效
+  const { search } = useLocation();
   const routes = (
     <Routes>
       {/* 管理員的首頁暫時是列表；段 5 做好「今天」頁後改轉到 /today */}
-      <Route path="/" element={auth.isAdmin ? <Navigate to="/scholarships" replace /> : <Home />} />
+      <Route path="/" element={auth.isAdmin ? <Navigate to={{ pathname: "/scholarships", search }} replace /> : <Home />} />
       <Route path="/scholarships" element={<ScholarshipList />} />
       <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
       {/* 工作台的路由只在管理員登入後才存在（ADR-154）：沒登入的人開這些網址會落到最後的「找不到頁面」，

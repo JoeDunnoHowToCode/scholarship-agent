@@ -1,6 +1,6 @@
 # 全站 UI/UX 重新設計計畫（2026-12-16）
 
-狀態：**等使用者核准**。核准前不動 `frontend/src` 與 `backend/app`。
+狀態：**等使用者核准**（待決定 1 已選；待決定 2 等使用者釐清訪客登入的範圍）。核准前不動 `frontend/src` 與 `backend/app`。
 
 - 設計系統：`design-system/scholarship-agent/MASTER.md`（顏色、字體、元件規則、交付前檢查清單）
 - 範例圖（畫布，僅擁有者可看）：<https://claude.ai/artifact/KkbHcWShs8CBAfjBFN7aFy>
@@ -59,7 +59,13 @@
 
 問你自己：你比較在意測試跑得快、每次改都能跑（A），還是測到真實畫面（B）？A 與 B 也可以都要（行為用 A、版面用 B）。
 
-下面的清單先把驗證指令寫成 `<前端測試>`，選定後我會換成實際指令再開 issue。
+**使用者 2026-12-16 選定：A 與 B 都要。** 行為用 Vitest＋Testing Library（`npm test`），版面用 playwright-core 的檢查腳本（`npm run check:ui`）。新增的開發用套件：`vitest`、`@testing-library/react`、`@testing-library/user-event`、`jsdom`；不加 `msw`，假回應用「載入 `api/client.ts` 之前換掉全域 `fetch`」的方式放在網路層。
+
+分工：
+- `npm test`：看得到什麼文字與按鈕、點了之後發生什麼、訪客與管理員的差別、送出的查詢參數。
+- `npm run check:ui`：四種寬度有沒有水平捲軸、手機與桌機的版面切換、淺色與深色的對比、可點區域的大小。跑之前要先啟動資料庫、後端與已建置的前端，資料用種子資料庫，不連真實資料。
+
+下面清單裡的指令都在 `frontend/` 目錄下執行。
 
 ### 待決定 2：訪客看得到「登入」嗎？
 
@@ -161,7 +167,7 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 
 | 段 | 內容 | 依賴 | 估計 |
 | --- | --- | --- | --- |
-| 0 | 測試工具（待決定 1 的結果） | — | 1–2 小時 |
+| 0 | 測試工具：Vitest＋Testing Library 與 `check:ui` 腳本，接進 CI | — | 3 小時 |
 | 1 | 顏色變數、字體、`components/ui` 樣式 | 0 | 3 小時 |
 | 2 | 兩個外框、路由、導覽、`RequireAdmin` 畫面 | 1 | 4 小時 |
 | 3 | 登機證卡片＋訪客首頁（大圖）＋列表頁 | 2 | 6 小時 |
@@ -172,95 +178,96 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 | 8 | 關於頁 | 2 | 2 小時 |
 | 9 | 全站文字整理、清單總檢查、更新 `docs/progress.md` 與架構說明 | 3–8 | 2 小時 |
 
-合計約 33–34 小時的實作時間。段 3–8 互不依賴，可以依你想先看到的順序做。
+合計約 35 小時的實作時間。段 3–8 互不依賴，可以依你想先看到的順序做。
 
 ## 6. 行為清單
 
-每一行：行為 → 驗證指令。`<前端測試>` 等待決定 1 選定後換成實際指令；測試檔的位置寫在括號裡。打勾時要把指令輸出貼在下面。
+每一行：行為 → 驗證指令。行為用 `npm test`，版面用 `npm run check:ui`（待決定 1）；測試檔的位置寫在括號裡。打勾時要把指令輸出貼在下面。
 
 ### 段 0：測試工具
 
-- [ ] 有一個指令能跑前端行為測試，且有一個範例測試通過 -> verify: `cd frontend && <前端測試>`
-- [ ] CI 會跑這個指令 -> verify: `gh run view --log | grep -n "<前端測試>"`
+- [ ] `npm test` 能跑前端行為測試，且有一個範例測試通過 -> verify: `npm test`
+- [ ] `npm run check:ui` 能開 Chrome 檢查一個頁面在 375 與 1440 寬度沒有水平捲軸 -> verify: `npm run check:ui`
+- [ ] CI 會跑這兩個指令 -> verify: `gh run view --log | grep -n -E "npm test|check:ui"`
 
 ### 段 1：顏色、字體、基礎元件（`index.css`、`index.html`、`components/ui/*`）
 
-- [ ] 淺色與深色下，內文、次要文字、綠色文字、重點色文字、主要按鈕的字，對各自底色的對比都 ≥ 4.5 -> verify: `cd frontend && <前端測試>`（`src/theme.test`：在畫出來的頁面上讀實際算出的顏色再計算對比；選 A 時 jsdom 讀不到 CSS 變數算出的顏色，這一項改用 `node scripts/screenshot.mjs` 開真的瀏覽器量）
+- [ ] 淺色與深色下，內文、次要文字、綠色文字、重點色文字、主要按鈕的字，對各自底色的對比都 ≥ 4.5 -> verify: `npm test`（`src/theme.test`：在畫出來的頁面上讀實際算出的顏色再計算對比；選 A 時 jsdom 讀不到 CSS 變數算出的顏色，這一項改用 `node scripts/screenshot.mjs` 開真的瀏覽器量）
 - [ ] 新增的四個變數（`--brand-text`、`--highlight`、`--cta`、`--route`）在 Tailwind 裡可以用 -> verify: `cd frontend && npm run build`
 - [ ] `index.html` 載入三套 Google Fonts，且移除 Geist -> verify: `cd frontend && grep -c "fonts.googleapis.com" index.html && ! grep -r "geist" package.json src/index.css`
-- [ ] 主要按鈕是膠囊形、高度 ≥ 44px、`--cta` 底白字 -> verify: `cd frontend && <前端測試>`（`components/ui/button.test`）
+- [ ] 主要按鈕是膠囊形、高度 ≥ 44px、`--cta` 底白字 -> verify: `npm test`（`components/ui/button.test`）
 - [ ] 既有七頁仍能建置 -> verify: `cd frontend && npm run build`
 
 ### 段 2：外框與導覽（`App.tsx`、`components/layout/*`）
 
-- [ ] 訪客的導覽列只有「獎學金」「關於」（「登入」位置依待決定 2） -> verify: `<前端測試>`（`components/layout/VisitorShell.test`）
-- [ ] 管理員的導覽有今天、獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `<前端測試>`（`WorkspaceShell.test`）
-- [ ] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `<前端測試>`（`WorkspaceShell.test`）
-- [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `<前端測試>`（`WorkspaceShell.test`；選 B 時用真的視窗寬度）
-- [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> verify: `<前端測試>`（`App.test`）
-- [ ] 訪客開 `/today` 看到「需要管理員登入」，且沒有呼叫受保護的 API -> verify: `<前端測試>`（`App.test`）
-- [ ] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `<前端測試>`（`App.test`）
+- [ ] 訪客的導覽列只有「獎學金」「關於」（「登入」位置依待決定 2） -> verify: `npm test`（`components/layout/VisitorShell.test`）
+- [ ] 管理員的導覽有今天、獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`（`WorkspaceShell.test`）
+- [ ] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`（`WorkspaceShell.test`）
+- [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `npm test`（`WorkspaceShell.test`；選 B 時用真的視窗寬度）
+- [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> verify: `npm test`（`App.test`）
+- [ ] 訪客開 `/today` 看到「需要管理員登入」，且沒有呼叫受保護的 API -> verify: `npm test`（`App.test`）
+- [ ] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `npm test`（`App.test`）
 - [ ] 手機底部分頁不蓋住頁面最後一項 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/today`
 
 ### 段 3：登機證卡片、首頁、列表（`components/boarding-pass.tsx`、`route-map.tsx`、`pages/Home.tsx`、`pages/ScholarshipList.tsx`）
 
-- [ ] 卡片顯示「台灣 → 國名」；多個國家顯示「歐洲多國」 -> verify: `<前端測試>`（`boarding-pass.test`）
-- [ ] 卡片顯示名稱、學位與機構、金額、截止日、剩幾天 -> verify: `<前端測試>`（`boarding-pass.test`）
-- [ ] 沒有截止日時顯示說明文字，不顯示「剩 N 天」 -> verify: `<前端測試>`（`boarding-pass.test`）
-- [ ] 訪客的卡片沒有適合度；管理員的卡片有適合度與一句理由 -> verify: `<前端測試>`（`boarding-pass.test`）
-- [ ] 有未讀變更時，管理員的卡片有「有變更」文字標記 -> verify: `<前端測試>`（`boarding-pass.test`）
-- [ ] 首頁大圖是 `aria-hidden` 的 SVG，標題是「夢想，從這裡啟航」的 `h1` -> verify: `<前端測試>`（`pages/Home.test`）
-- [ ] 首頁搜尋送出後到 `/scholarships?q=…` -> verify: `<前端測試>`（`pages/Home.test`）
-- [ ] 首頁只列開放申請中的獎學金，依截止日由近到遠 -> verify: `<前端測試>`（`pages/Home.test`）
-- [ ] 列表的篩選鈕（只看開放中、國家、學位）改變送出的查詢參數，選中的有 `aria-pressed="true"` -> verify: `<前端測試>`（`pages/ScholarshipList.test`）
-- [ ] 管理員可以依適合度排序；訪客沒有這個選項 -> verify: `<前端測試>`（`pages/ScholarshipList.test`）
-- [ ] 列表沒有結果、載入失敗時各有說明畫面 -> verify: `<前端測試>`（`pages/ScholarshipList.test`）
+- [ ] 卡片顯示「台灣 → 國名」；多個國家顯示「歐洲多國」 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 卡片顯示名稱、學位與機構、金額、截止日、剩幾天 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 沒有截止日時顯示說明文字，不顯示「剩 N 天」 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 訪客的卡片沒有適合度；管理員的卡片有適合度與一句理由 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 有未讀變更時，管理員的卡片有「有變更」文字標記 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 首頁大圖是 `aria-hidden` 的 SVG，標題是「夢想，從這裡啟航」的 `h1` -> verify: `npm test`（`pages/Home.test`）
+- [ ] 首頁搜尋送出後到 `/scholarships?q=…` -> verify: `npm test`（`pages/Home.test`）
+- [ ] 首頁只列開放申請中的獎學金，依截止日由近到遠 -> verify: `npm test`（`pages/Home.test`）
+- [ ] 列表的篩選鈕（只看開放中、國家、學位）改變送出的查詢參數，選中的有 `aria-pressed="true"` -> verify: `npm test`（`pages/ScholarshipList.test`）
+- [ ] 管理員可以依適合度排序；訪客沒有這個選項 -> verify: `npm test`（`pages/ScholarshipList.test`）
+- [ ] 列表沒有結果、載入失敗時各有說明畫面 -> verify: `npm test`（`pages/ScholarshipList.test`）
 - [ ] 手機寬度時卡片右側移到下方，四種寬度都沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/`
-- [ ] `prefers-reduced-motion` 時航線不播動畫 -> verify: `<前端測試>`（`route-map.test`）
+- [ ] `prefers-reduced-motion` 時航線不播動畫 -> verify: `npm test`（`route-map.test`）
 
 ### 段 4：詳細頁（`pages/ScholarshipDetail.tsx`、`components/section-card.tsx`、`quote.tsx`）
 
-- [ ] 頁首有名稱、機構與學位、「台灣 → 國家」 -> verify: `<前端測試>`（`pages/ScholarshipDetail.test`）
-- [ ] 摘要卡有金額、申請截止與剩幾天、怎麼申請、「前往官方網站」按鈕、上次核對日期 -> verify: `<前端測試>`（同上）
-- [ ] 沒有頁籤；區塊依序是申請時間、補助內容、資格、要交的文件、原文出處 -> verify: `<前端測試>`（同上）
-- [ ] 跳轉鈕點了會捲到對應區塊（`href="#time"` 等） -> verify: `<前端測試>`（同上）
-- [ ] 管理員看得到「你的適合度」與變更紀錄；訪客看不到 -> verify: `<前端測試>`（同上）
-- [ ] 適合度的每一項用文字寫「符合」或「待確認」，不只靠顏色 -> verify: `<前端測試>`（同上）
-- [ ] 已截止的申請期收在「過去的申請期（N）」，點了才展開 -> verify: `<前端測試>`（同上）
-- [ ] 原文引用預設只顯示核對沒通過的與第一段，其餘收起（沿用 ADR-106 的 4 丙與 ADR-100） -> verify: `<前端測試>`（`quote.test`）
-- [ ] 沒有要交的文件時顯示「原文沒有列出要交的文件，請看官方網站」 -> verify: `<前端測試>`（`pages/ScholarshipDetail.test`）
-- [ ] 舊網址 `?tab=score` 會捲到 `#fit` -> verify: `<前端測試>`（同上）
-- [ ] 管理員打開有未讀變更的獎學金，仍會呼叫 `POST /api/scholarships/{id}/seen` 一次 -> verify: `<前端測試>`（同上）
+- [ ] 頁首有名稱、機構與學位、「台灣 → 國家」 -> verify: `npm test`（`pages/ScholarshipDetail.test`）
+- [ ] 摘要卡有金額、申請截止與剩幾天、怎麼申請、「前往官方網站」按鈕、上次核對日期 -> verify: `npm test`（同上）
+- [ ] 沒有頁籤；區塊依序是申請時間、補助內容、資格、要交的文件、原文出處 -> verify: `npm test`（同上）
+- [ ] 跳轉鈕點了會捲到對應區塊（`href="#time"` 等） -> verify: `npm test`（同上）
+- [ ] 管理員看得到「你的適合度」與變更紀錄；訪客看不到 -> verify: `npm test`（同上）
+- [ ] 適合度的每一項用文字寫「符合」或「待確認」，不只靠顏色 -> verify: `npm test`（同上）
+- [ ] 已截止的申請期收在「過去的申請期（N）」，點了才展開 -> verify: `npm test`（同上）
+- [ ] 原文引用預設只顯示核對沒通過的與第一段，其餘收起（沿用 ADR-106 的 4 丙與 ADR-100） -> verify: `npm test`（`quote.test`）
+- [ ] 沒有要交的文件時顯示「原文沒有列出要交的文件，請看官方網站」 -> verify: `npm test`（`pages/ScholarshipDetail.test`）
+- [ ] 舊網址 `?tab=score` 會捲到 `#fit` -> verify: `npm test`（同上）
+- [ ] 管理員打開有未讀變更的獎學金，仍會呼叫 `POST /api/scholarships/{id}/seen` 一次 -> verify: `npm test`（同上）
 - [ ] 手機上摘要卡與各區塊疊成一欄，沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/scholarships/<範例 id>`
 
 ### 段 5：今天頁（`pages/Today.tsx`）
 
-- [ ] 標題是「今天要處理的事」，上方顯示台灣時間的今天日期與星期 -> verify: `<前端測試>`（`pages/Today.test`，固定時間）
-- [ ] 「快截止」列出截止日最近的 3 筆開放中獎學金，含日期與剩幾天 -> verify: `<前端測試>`（同上）
-- [ ] 「最適合你」列出適合度最高的 3 筆，含適合度與一句理由 -> verify: `<前端測試>`（同上）
-- [ ] 「有變更」列出最近 5 則通知，點了到對應的詳細頁 -> verify: `<前端測試>`（同上）
-- [ ] 三塊各自沒有資料時顯示一句說明 -> verify: `<前端測試>`（同上）
-- [ ] 其中一支 API 失敗時，其他兩塊照常顯示 -> verify: `<前端測試>`（同上）
+- [ ] 標題是「今天要處理的事」，上方顯示台灣時間的今天日期與星期 -> verify: `npm test`（`pages/Today.test`，固定時間）
+- [ ] 「快截止」列出截止日最近的 3 筆開放中獎學金，含日期與剩幾天 -> verify: `npm test`（同上）
+- [ ] 「最適合你」列出適合度最高的 3 筆，含適合度與一句理由 -> verify: `npm test`（同上）
+- [ ] 「有變更」列出最近 5 則通知，點了到對應的詳細頁 -> verify: `npm test`（同上）
+- [ ] 三塊各自沒有資料時顯示一句說明 -> verify: `npm test`（同上）
+- [ ] 其中一支 API 失敗時，其他兩塊照常顯示 -> verify: `npm test`（同上）
 - [ ] 桌機兩欄、手機一欄 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/today`
 
 ### 段 6：問答、通知（`pages/Ask.tsx`、`pages/Notifications.tsx`）
 
-- [ ] 問答頁的輸入框、送出鈕、回答、引用來源套用新樣式，原有行為不變 -> verify: `<前端測試>`（`pages/Ask.test`：送出問題後顯示回答與來源連結）
-- [ ] 通知依日期分組，每則有標題、變更內容、時間，點了到詳細頁（ADR-092） -> verify: `<前端測試>`（`pages/Notifications.test`）
-- [ ] 沒有通知時顯示說明 -> verify: `<前端測試>`（同上）
+- [ ] 問答頁的輸入框、送出鈕、回答、引用來源套用新樣式，原有行為不變 -> verify: `npm test`（`pages/Ask.test`：送出問題後顯示回答與來源連結）
+- [ ] 通知依日期分組，每則有標題、變更內容、時間，點了到詳細頁（ADR-092） -> verify: `npm test`（`pages/Notifications.test`）
+- [ ] 沒有通知時顯示說明 -> verify: `npm test`（同上）
 - [ ] 兩頁手機與桌機、淺色與深色的截圖 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/ask http://localhost:8000/notifications`
 
 ### 段 7：個人資料、設定、紀錄（`pages/Profile.tsx`、`Settings.tsx`、`Logs.tsx`）
 
-- [ ] 個人資料的每個欄位有看得到的標籤，錯誤訊息顯示在欄位旁 -> verify: `<前端測試>`（`pages/Profile.test`）
-- [ ] 個人資料存檔成功、失敗各有回饋；測試不可打到真的 API（記憶：no-real-saves-in-verification） -> verify: `<前端測試>`（同上，API 用假的）
-- [ ] 設定頁的每個開關有文字說明目前狀態 -> verify: `<前端測試>`（`pages/Settings.test`）
+- [ ] 個人資料的每個欄位有看得到的標籤，錯誤訊息顯示在欄位旁 -> verify: `npm test`（`pages/Profile.test`）
+- [ ] 個人資料存檔成功、失敗各有回饋；測試不可打到真的 API（記憶：no-real-saves-in-verification） -> verify: `npm test`（同上，API 用假的）
+- [ ] 設定頁的每個開關有文字說明目前狀態 -> verify: `npm test`（`pages/Settings.test`）
 - [ ] 紀錄頁的表格在手機上可以橫向捲動，但頁面本身沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/logs`
 - [ ] 三頁的截圖不含個人資料的值 -> verify: 開 PR 前逐張看 `.screenshots/pr-<PR編號>/`
 
 ### 段 8：關於頁（`pages/About.tsx`）
 
-- [ ] `/about` 訪客可以開，有三段：這個網站是什麼、資料從哪裡來、怎麼核對 -> verify: `<前端測試>`（`pages/About.test`）
+- [ ] `/about` 訪客可以開，有三段：這個網站是什麼、資料從哪裡來、怎麼核對 -> verify: `npm test`（`pages/About.test`）
 - [ ] 文字由使用者審過（PR 內文貼全文） -> verify: PR 內文的「做了什麼」
 - [ ] 頁面沒有個人資料，也不寫「誰」做的以外的私人資訊 -> verify: 同上
 
@@ -268,7 +275,7 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 
 - [ ] 畫面上沒有開發用語（ADR 編號、功能代號） -> verify: `cd frontend && ! grep -rnE "ADR-[0-9]+" src/pages src/components --include=*.tsx | grep -v "^\S*:\s*//" | grep -v "{/\*"`
 - [ ] 元件裡沒有寫死的色碼 -> verify: `cd frontend && ! grep -rnE "#[0-9A-Fa-f]{6}\b" src/pages src/components --include=*.tsx | grep -v route-map`
-- [ ] 全部測試、型別、建置通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app && cd ../frontend && <前端測試> && npm run build`
+- [ ] 全部測試、型別、建置通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app && cd ../frontend && npm test && npm run build`
 - [ ] MASTER.md 第 10 節的清單逐頁過一次，結果寫進 PR -> verify: PR 內文
 - [ ] `docs/progress.md` 與 `docs/ui-review-2.md` 的狀態更新 -> verify: `git diff --stat origin/main -- docs/`
 

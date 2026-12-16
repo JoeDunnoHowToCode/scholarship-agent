@@ -1,11 +1,9 @@
 import { Menu } from "@base-ui/react/menu";
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigationType } from "react-router";
 
 import { ShellFooter, VisitorShell } from "@/components/layout/VisitorShell";
-import { PageSkeleton } from "@/components/page-skeleton";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { NotFound } from "@/components/not-found";
 import { useAuth } from "@/lib/auth";
 import Ask from "@/pages/Ask";
 import Logs from "@/pages/Logs";
@@ -83,97 +81,24 @@ function MoreMenu({
   );
 }
 
-// 受保護路由守門（ADR-154）：未登入或非白名單時不渲染管理頁也不觸發受保護 API
-function RequireAdmin({
-  auth,
-  children,
-}: {
-  auth: ReturnType<typeof useAuth>;
-  children: ReactNode;
-}) {
-  if (auth.isLoading) return <PageSkeleton cards={1} />;
-  if (auth.isAdmin) return <>{children}</>;
-
-  return (
-    <Card className="mx-auto max-w-md">
-      <CardHeader>
-        <CardTitle>需要管理員登入</CardTitle>
-        <CardDescription>
-          {auth.authenticated
-            ? "目前登入的 Google 帳號不在管理員白名單內。"
-            : "此頁面僅限管理員登入使用，公開訪客請瀏覽獎學金列表。"}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap gap-2">
-        {!auth.authenticated && (
-          <a href="/api/auth/login" className={buttonVariants()}>
-            使用 Google 登入
-          </a>
-        )}
-        {auth.authenticated && (
-          <button
-            type="button"
-            onClick={auth.logout}
-            disabled={auth.isLoggingOut}
-            className={buttonVariants({ variant: "destructive" })}
-          >
-            登出帳號
-          </button>
-        )}
-        <Link to="/" className={buttonVariants({ variant: "outline" })}>
-          回獎學金列表
-        </Link>
-      </CardContent>
-    </Card>
-  );
-}
-
 export default function App() {
   const auth = useAuth();
   const routes = (
     <Routes>
       <Route path="/" element={<ScholarshipList />} />
       <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
-      <Route
-        path="/ask"
-        element={
-          <RequireAdmin auth={auth}>
-            <Ask />
-          </RequireAdmin>
-        }
-      />
-      <Route
-        path="/profile"
-        element={
-          <RequireAdmin auth={auth}>
-            <Profile />
-          </RequireAdmin>
-        }
-      />
-      <Route
-        path="/notifications"
-        element={
-          <RequireAdmin auth={auth}>
-            <Notifications />
-          </RequireAdmin>
-        }
-      />
-      <Route
-        path="/logs"
-        element={
-          <RequireAdmin auth={auth}>
-            <Logs />
-          </RequireAdmin>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <RequireAdmin auth={auth}>
-            <SettingsPage />
-          </RequireAdmin>
-        }
-      />
+      {/* 工作台的路由只在管理員登入後才存在（ADR-154）：沒登入的人開這些網址會落到最後的「找不到頁面」，
+          頁面不會被畫出來，也就不會呼叫受保護的 API */}
+      {auth.isAdmin && (
+        <>
+          <Route path="/ask" element={<Ask />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/logs" element={<Logs />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </>
+      )}
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 

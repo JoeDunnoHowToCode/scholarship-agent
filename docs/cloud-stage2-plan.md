@@ -77,19 +77,67 @@ class SnapshotStore(Protocol):
 
 ## 五、執行清單
 
-- [ ] 新增 `google-cloud-storage` 與 `tests/conftest.py`，既有測試不變 -> verify: `cd backend && uv run pytest -q && uv run mypy app`
-- [ ] `LocalSnapshotStore`（含路徑防護） -> verify: `cd backend && uv run pytest tests/test_storage.py -k local`
-- [ ] `GcsSnapshotStore` -> verify: `cd backend && uv run pytest tests/test_storage.py -k gcs`
-- [ ] 三個設定與 `snapshot_store()` -> verify: `cd backend && uv run pytest tests/test_storage.py -k factory`
-- [ ] `fetch.py` 寫入、`catalogue.py` 讀取改走插座 -> verify: `cd backend && uv run pytest tests/test_snapshot_modules_db.py -k "fetch or catalogue"`
-- [ ] `transcribe.py` 的 PDF 與轉錄稿改走插座 -> verify: `cd backend && uv run pytest tests/test_snapshot_modules_db.py -k transcribe`
-- [ ] `extract.py`、`pdfs.py`、`index.py` 改走插座 -> verify: `cd backend && uv run pytest tests/test_snapshot_modules_db.py -k "extract or pdfs or index"`
-- [ ] `replay.py` 改走插座，保留 `--snapshot-dir` -> verify: `cd backend && uv run pytest tests/test_snapshot_modules_db.py -k replay`
-- [ ] `SNAPSHOT_DIR` 只剩 `fetch.py` 使用 -> verify: `cd backend && rg -n "SNAPSHOT_DIR" app/`
-- [ ] 真實快照唯讀回歸：改動前後輸出相同，不呼叫 AI -> verify: `cd backend && uv run python -m app.features.scholarships.replay --rule lines --days 30 --snapshot-dir /Users/joe/Develop/scholarship-agent/backend/data/snapshots`
-- [ ] `scripts/sync_snapshots.py`（增量上傳、`--verify`） -> verify: `cd backend && uv run pytest tests/test_sync_snapshots.py`
-- [ ] 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
-- [ ] 更新 `docs/progress.md` 與上層計畫的勾選 -> verify: `git diff --stat origin/main -- docs`
+- [x] 新增 `google-cloud-storage` 與 `tests/conftest.py`，既有測試不變 -> verify: `cd backend && uv run pytest -q && uv run mypy app`
+  ```text
+  536 passed, 2 warnings in 2.71s
+  Success: no issues found in 139 source files
+  ```
+- [x] `LocalSnapshotStore`（含路徑防護） -> verify: `cd backend && uv run pytest tests/test_storage.py -k local`
+  ```text
+  ======================= 6 passed, 5 deselected in 0.12s ========================
+  ```
+- [x] `GcsSnapshotStore` -> verify: `cd backend && uv run pytest tests/test_storage.py -k gcs`
+  ```text
+  ======================= 4 passed, 7 deselected in 0.11s ========================
+  ```
+- [x] 三個設定與 `snapshot_store()` -> verify: `cd backend && uv run pytest tests/test_storage.py -k factory`
+  ```text
+  ======================= 3 passed, 8 deselected in 0.11s ========================
+  ```
+- [x] `fetch.py` 寫入、`catalogue.py` 讀取改走插座 -> verify: `cd backend && uv run pytest tests/test_snapshot_modules_db.py -k "fetch or catalogue"`
+  ```text
+  ======================= 2 passed, 7 deselected in 0.25s ========================
+  ```
+- [x] `transcribe.py` 的 PDF 與轉錄稿改走插座 -> verify: `cd backend && uv run pytest tests/test_snapshot_modules_db.py -k transcribe`
+  ```text
+  ======================= 1 passed, 8 deselected in 0.24s ========================
+  ```
+- [x] `extract.py`、`pdfs.py`、`index.py` 改走插座 -> verify: `cd backend && uv run pytest tests/test_snapshot_modules_db.py -k "extract or pdfs or index"`
+  ```text
+  ======================= 5 passed, 4 deselected in 0.29s ========================
+  ```
+- [x] `replay.py` 改走插座，保留 `--snapshot-dir` -> verify: `cd backend && uv run pytest tests/test_snapshot_modules_db.py -k replay`
+  ```text
+  ======================= 1 passed, 8 deselected in 0.24s ========================
+  ```
+- [x] `SNAPSHOT_DIR` 只剩 `fetch.py` 使用 -> verify: `cd backend && rg -n "SNAPSHOT_DIR" app/`
+  ```text
+  app/features/sources/fetch.py:45:SNAPSHOT_DIR = Path(__file__).resolve().parents[3] / "data" / "snapshots"
+  app/features/sources/fetch.py:58:    """快照放在哪裡由設定決定（ADR-155）；讀寫快照一律從這裡拿，不直接碰 SNAPSHOT_DIR。"""
+  app/features/sources/fetch.py:60:        return LocalSnapshotStore(SNAPSHOT_DIR)
+  ```
+- [x] 真實快照唯讀回歸：改動前後輸出相同，不呼叫 AI -> verify: `cd backend && uv run python -m app.features.scholarships.replay --rule lines --days 30 --snapshot-dir /Users/joe/Develop/scholarship-agent/backend/data/snapshots`
+  ```text
+  最近 30 天的重抽：861 次
+    文字有變：照舊重抽：502
+    文字沒變：新規則會擋下：241
+    第一次抽（沒有舊版可比）：118
+  （改動前的程式輸出完全相同；另比對 415 個來源讀到的原文、段落、PDF 連結與目錄解析，雜湊相同）
+  ```
+- [x] `scripts/sync_snapshots.py`（增量上傳、`--verify`） -> verify: `cd backend && uv run pytest tests/test_sync_snapshots.py`
+  ```text
+  ============================== 3 passed in 0.06s ===============================
+  ```
+- [x] 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```text
+  536 passed, 2 warnings in 2.71s
+  All checks passed!
+  Success: no issues found in 139 source files
+  ```
+- [x] 更新 `docs/progress.md` 與上層計畫的勾選 -> verify: `git diff --stat origin/main -- docs`
+  ```text
+   docs/cloud-deploy-plan.md、docs/cloud-stage2-plan.md、docs/progress.md 已更新，AGENTS.md 的 core 目錄清單加上 storage
+  ```
 - [ ] 開 draft PR（`Closes #51`），CI 全綠 -> verify: `gh pr checks`
 - [ ] **（需使用者提供 GCP 資訊並再次確認）** 建立 `asia-east1` 私有 bucket 並上傳 -> verify: `cd backend && uv run python scripts/sync_snapshots.py --verify`
 - [ ] 上傳驗證通過後才把 PR 標成 ready -> verify: `gh pr view --json isDraft`
@@ -108,4 +156,5 @@ class SnapshotStore(Protocol):
 - **驗證全部檔案的 MD5，不只抽樣**：列出 bucket 時會一併取得雜湊，不用逐檔下載。
 - **驗收不寫死 5,694**：檔案每天增加，改為比對執行當下的本機檔案。
 - **`snapshot_store()` 放在 `fetch.py`**：其他模組本來就從這裡匯入 `SNAPSHOT_DIR`，不另開新檔。
+- **`extract` 的 green commit（`6c9450c`）當時還有 1 個測試沒過**：測試資料寫錯，使用者同意後在 `664e081` 單獨修正，之後全綠。
 - **整個階段用一個 PR**：上傳完成前維持 draft，避免 #51 在上傳前被關閉。

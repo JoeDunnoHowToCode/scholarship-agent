@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell } from "lucide-react";
+import { Bell, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -7,9 +7,8 @@ import { api, unwrap, type Schemas } from "@/api/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageSkeleton } from "@/components/page-skeleton";
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { SectionCard } from "@/components/section-card";
 import { useAuth } from "@/lib/auth";
 import {
   AMOUNT_KIND_NAMES,
@@ -39,20 +38,25 @@ type Score = Schemas["ScoreOut"];
 type Check = { result: string; reason: string };
 type SubScore = { score: number | null; reason: string };
 
-const TABS = [
-  { value: "apply", label: "申請" },
-  { value: "eligibility", label: "資格" },
-  { value: "score", label: "評分" },
-  { value: "history", label: "變更" }, // 原本叫「紀錄」，和導覽列的「紀錄」（AI 費用）撞名（docs/ui-review-2.md C5）
+// 一頁捲到底的各個區塊（ADR-158），順序就是畫面上的順序。admin：只有管理員看得到
+const SECTIONS = [
+  { id: "fit", jump: "適合度", admin: true },
+  { id: "time", jump: "申請時間" },
+  { id: "money", jump: "補助" },
+  { id: "eligibility", jump: "資格" },
+  { id: "docs", jump: "文件" },
+  { id: "changes", jump: "變更", admin: true },
+  { id: "source", jump: "原文" },
 ];
+// 以前是頁籤，網址是 ?tab=score；舊的通知與書籤還會用到，換成對應的區塊
+const OLD_TABS: Record<string, string> = { apply: "time", eligibility: "eligibility", score: "fit", history: "changes" };
 
 export default function ScholarshipDetail() {
   const auth = useAuth();
   const isAdmin = auth.isAdmin;
   const id = Number(useParams().id);
-  const [params, setParams] = useSearchParams();
-  const visibleTabs = isAdmin ? TABS : TABS.filter((t) => t.value !== "score");
-  const tab = visibleTabs.find((t) => t.value === params.get("tab"))?.value ?? "apply";
+  const location = useLocation();
+  const [params] = useSearchParams();
   const detail = useQuery({
     queryKey: ["scholarship", id, isAdmin],
     queryFn: async () =>
@@ -83,6 +87,16 @@ export default function ScholarshipDetail() {
     })();
   }, [detail.data, isAdmin, queryClient]);
 
+  // 網址有 #money（按了跳轉鈕）或舊的 ?tab=score 時，捲到那一區。
+  // location.key 每次按連結都會變，所以同一顆按第二次也會捲
+  const target = location.hash.slice(1) || OLD_TABS[params.get("tab") ?? ""];
+  const loaded = detail.isSuccess;
+  useEffect(() => {
+    const section = loaded && target ? document.getElementById(target) : null;
+    section?.scrollIntoView();
+    section?.focus({ preventScroll: true });
+  }, [loaded, target, location.key]);
+
   if (auth.isLoading || detail.isPending) return <PageSkeleton cards={2} />;
   if (detail.isError)
     return (
@@ -93,7 +107,7 @@ export default function ScholarshipDetail() {
     );
   const d = detail.data;
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <BackToList />
       <header className="space-y-3">
         <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>
@@ -118,244 +132,220 @@ export default function ScholarshipDetail() {
         {d.offered === "no" && d.offered_evidence && <p className="max-w-prose text-sm text-muted-foreground">「{d.offered_evidence}」</p>}
       </header>
       <Summary detail={d} />
+      {/* 跳轉鈕：replace 讓「上一頁」仍然是列表，不會變成上一個錨點 */}
+      <nav aria-label="本頁內容" className="flex flex-wrap gap-2">
+        {SECTIONS.filter((section) => isAdmin || !section.admin).map((section) => (
+          <Link
+            key={section.id}
+            to={{ hash: section.id }}
+            replace
+            state={location.state}
+            className="flex h-11 items-center rounded-full border bg-card px-4 text-sm outline-none hover:border-brand-text focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {section.jump}
+          </Link>
+        ))}
+      </nav>
       {/* 獎學金說明（docs/summary-plan.md）：每句中文附原文引用；只顯示通過核對的句子，一句都沒有就不顯示 */}
       {d.summary.length > 0 && (
-        <Card>
-          <CardHeader>
-            {/* E2 B（ADR-107）：原文寫明這次不提供時，說明與補助是過去的資訊 */}
-            <CardTitle>說明{d.offered === "no" && "（過去的資訊）"}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
+        // E2 B（ADR-107）：原文寫明這次不提供時，說明與補助是過去的資訊
+        <SectionCard id="about" title={d.offered === "no" ? "這是什麼獎學金（過去的資訊）" : "這是什麼獎學金"}>
+          <ul className="divide-y">
             {d.summary.map((s, index) => (
-              <div key={index} className="space-y-1">
-                <p>{s.text}</p>
-                <p className="max-w-prose text-xs text-muted-foreground">原文引用：「{s.evidence}」</p>
-              </div>
+              <li key={index} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                <p className="max-w-prose">{s.text}</p>
+                <p className="max-w-prose text-xs text-muted-foreground">原文：「{s.evidence}」</p>
+              </li>
             ))}
-          </CardContent>
-        </Card>
+          </ul>
+        </SectionCard>
       )}
-      {/* 其餘內容分頁籤（ADR-090），選到的頁籤記在網址 ?tab=，重新整理和上一頁都會回到同一個。
-          內容只在選到時才畫：Base UI 會等離場動畫跑完才移除舊面板，分頁在背景時動畫不會跑，新舊內容會同時出現 */}
-      <Tabs value={tab} onValueChange={(value) => setParams({ tab: String(value) }, { replace: true })}>
-        <TabsList>
-          {visibleTabs.map((t) => (
-            <TabsTab key={t.value} value={t.value}>
-              {t.label}
-              {t.value === "history" && d.has_unseen_changes && (
-                <span className="ml-1.5 inline-block size-2 rounded-full bg-destructive" aria-label="有未讀變更" />
-              )}
-            </TabsTab>
-          ))}
-        </TabsList>
-        <TabsPanel value="apply">
-          {tab === "apply" && (
-            <>
-              <Section title="申請期">
-                <CycleList cycles={d.cycles.filter((c) => c.status !== "closed")} />
-                {/* ADR-119：沒有申請期時照實寫原因（程式依抽取結果判斷），不用假的日期繞過 */}
-                {d.cycles.length === 0 && (
-                  <p className="text-sm text-muted-foreground">{d.no_date_text ?? "官網這幾頁都沒寫截止日，請看官網"}</p>
-                )}
-                {d.cycles.length > 0 && d.cycles.every((c) => c.status === "closed") && (
-                  <p className="text-sm text-muted-foreground">目前沒有開放中或即將開放的申請期</p>
-                )}
-                {/* B1 B（ADR-107）：下一屆還沒公布日期時，原文怎麼說 */}
-                {d.next_cycle_note && !d.cycles.some((c) => c.status === "open" || c.status === "upcoming") && (
-                  <div className="space-y-1 text-sm">
-                    <p>下一屆：{d.next_cycle_note}</p>
-                    <Quote text={d.next_cycle_evidence} open={false} />
-                  </div>
-                )}
-                {/* 已截止的收起來（docs/ui-review-2.md C1）：只在對照往年時間時有用，不該排在最前面 */}
-                {d.cycles.some((c) => c.status === "closed") && (
-                  <details className="group border-t pt-3 text-sm">
-                    <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-                      過去的申請期（{d.cycles.filter((c) => c.status === "closed").length}）
-                    </summary>
-                    <div className="pt-3">
-                      <CycleList cycles={d.cycles.filter((c) => c.status === "closed")} />
-                    </div>
-                  </details>
-                )}
-              </Section>
-              {/* ADR-105：補件、繳費、只有入學的日期不算申請期，另外列出來；分類錯了也看得到 */}
-              {d.other_dates.length > 0 && (
-                <Section title="學校的其他日期（入學申請、繳費等），不是獎學金的截止日">
-                  <ul className="divide-y">
-                    {d.other_dates.map((o, index) => (
-                      <li key={index} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
-                        <p className="font-medium">
-                          {[o.closes ?? "官網沒寫完整日期", nameOf(OTHER_DATE_NAMES, o.kind), o.label].filter(Boolean).join("｜")}
-                        </p>
-                        <Quote text={o.evidence} />
-                      </li>
-                    ))}
-                  </ul>
-                </Section>
-              )}
-              <Section title={d.offered === "no" ? "補助（過去的資訊）" : "補助"}>
-                <Fact label="補助內容">{d.coverage ?? "—"}</Fact>
-                {d.amounts.length > 0 ? (
-                  // 11-07：原本是表格，手機上要左右捲動；改成一筆一塊，和申請期一樣
-                  <ul className="divide-y">
-                    {d.amounts.map((a, index) => (
-                      <li key={index} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">
-                            {`${nameOf(AMOUNT_PERIOD_NAMES, a.period)} ${amountText(a)}`.trim()}
-                          </span>
-                          <span>{nameOf(AMOUNT_KIND_NAMES, a.kind)}</span>
-                        </div>
-                        {/* 段 9：核對通過的不標；沒通過的寫一句話，原文直接展開 */}
-                        {a.status && a.status !== "supported" && <Warning>{AMOUNT_MISMATCH}</Warning>}
-                        {a.applies_to && <p className="text-muted-foreground">適用：{a.applies_to}</p>}
-                        <Quote text={a.evidence} open={Boolean(a.status) && a.status !== "supported"} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  // 第 9 天改版前抽的資料還沒有金額清單，先顯示原本的文字
-                  <Fact label="金額">{d.amount ?? "—"}</Fact>
-                )}
-              </Section>
-              <Section title="要交的文件">
-                {/* 11-07：原本是表格，改成一筆一塊，和申請期、補助一樣 */}
-                {d.requirements.length === 0 && (
-                  <p className="text-sm text-muted-foreground">原文沒有列出要交的文件，請看官方網站。</p>
-                )}
+      {isAdmin && (
+        <SectionCard id="fit" title="你的適合度">
+          <Fit detail={d} />
+        </SectionCard>
+      )}
+      {/* 寬螢幕兩欄，放不下時自動疊成一欄（MASTER.md 第 6 節） */}
+      <div className="flex flex-wrap items-start gap-6">
+        <div className="min-w-0 flex-[999_1_520px] space-y-6">
+          <SectionCard id="time" title="申請時間">
+            <CycleList cycles={d.cycles.filter((c) => c.status !== "closed")} />
+            {/* ADR-119：沒有申請期時照實寫原因（程式依抽取結果判斷），不用假的日期繞過 */}
+            {d.cycles.length === 0 && (
+              <p className="text-sm text-muted-foreground">{d.no_date_text ?? "官網這幾頁都沒寫截止日，請看官網"}</p>
+            )}
+            {d.cycles.length > 0 && d.cycles.every((c) => c.status === "closed") && (
+              <p className="text-sm text-muted-foreground">目前沒有開放中或即將開放的申請期</p>
+            )}
+            {/* B1 B（ADR-107）：下一屆還沒公布日期時，原文怎麼說 */}
+            {d.next_cycle_note && !d.cycles.some((c) => c.status === "open" || c.status === "upcoming") && (
+              <div className="space-y-1 text-sm">
+                <p>下一屆：{d.next_cycle_note}</p>
+                <Quote text={d.next_cycle_evidence} open={false} />
+              </div>
+            )}
+            {/* 已截止的收起來（docs/ui-review-2.md C1）：只在對照往年時間時有用，不該排在最前面 */}
+            {d.cycles.some((c) => c.status === "closed") && (
+              <details className="group border-t pt-3 text-sm">
+                <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                  過去的申請期（{d.cycles.filter((c) => c.status === "closed").length}）
+                </summary>
+                <div className="pt-3">
+                  <CycleList cycles={d.cycles.filter((c) => c.status === "closed")} />
+                </div>
+              </details>
+            )}
+            {/* ADR-105：補件、繳費、只有入學的日期不算申請期，另外列出來；分類錯了也看得到 */}
+            {d.other_dates.length > 0 && (
+              <div className="space-y-3 border-t pt-4">
+                <h3 className="text-sm font-bold">學校的其他日期（入學申請、繳費等），不是獎學金的截止日</h3>
                 <ul className="divide-y">
-                  {d.requirements.map((r, index) => (
+                  {d.other_dates.map((o, index) => (
                     <li key={index} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
                       <p className="font-medium">
-                        {nameOf(DOC_NAMES, r.doc_type)}
-                        {r.count && ` ×${r.count}`}
-                        {r.required === false && <span className="font-normal text-muted-foreground">（選填）</span>}
+                        {[o.closes ?? "官網沒寫完整日期", nameOf(OTHER_DATE_NAMES, o.kind), o.label].filter(Boolean).join("｜")}
                       </p>
-                      {r.category && <p className="text-muted-foreground">只限：{r.category}</p>}
-                      {r.details && <p className="max-w-prose">{r.details}</p>}
-                      {/* 約三成的「要求」和原文引用一字不差，一樣時只顯示一次 */}
-                      {r.evidence?.trim() !== r.details?.trim() && <Quote text={r.evidence} />}
+                      <Quote text={o.evidence} />
                     </li>
                   ))}
                 </ul>
-              </Section>
-            </>
-          )}
-        </TabsPanel>
-        <TabsPanel value="eligibility">
-          {tab === "eligibility" && (
-            <>
-              <Section title="資格">
-                <Fact label="國籍" check={d.nationality_check} quote={d.nationality_evidence}>
-                  <Nationality detail={d} />
-                </Fact>
-                <Fact label="可讀學位" check={d.degrees_check} quote={d.degrees_evidence}>
-                  {d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、") || "原文沒寫"}
-                </Fact>
-                <Fact label="語言">{d.language_requirements ?? "—"}</Fact>
-                <Fact label="其他資格">{d.other_eligibility ?? "—"}</Fact>
-                <Fact label="申請方式" check={d.how_to_apply_check} quote={d.how_to_apply_evidence}>
-                  {howToApply(d, true)}
-                </Fact>
-                <Fact label="留學國家">{d.countries.map((c) => c.name).join("、") || "—"}</Fact>
-                <Fact label="領域">{d.fields.join("、") || "不限或沒寫"}</Fact>
-              </Section>
-              {d.categories.length > 1 && (
-                <Section title="名額類別">
-                  {/* 11-08：原本是表格，改成一筆一塊，和申請期、補助、文件一樣（UI 計畫 B6） */}
-                  <ul className="divide-y">
-                    {d.categories.map((c) => (
-                      <li key={c.name} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
-                        <p className="font-medium">{c.name}</p>
-                        <p className="text-muted-foreground">
-                          {[`名額 ${c.quota ?? "原文沒寫"}`, c.degrees.map((x) => nameOf(DEGREE_LABELS, x)).join("、")]
-                            .filter(Boolean)
-                            .join("｜")}
-                        </p>
-                        {(c.degree_conditions || c.eligibility) && (
-                          <p className="max-w-prose">{[c.degree_conditions, c.eligibility].filter(Boolean).join("；")}</p>
-                        )}
-                        {c.issues.length > 0 && <p className="text-destructive">待確認：{c.issues.map(issueName).join("、")}</p>}
-                      </li>
-                    ))}
-                  </ul>
-                </Section>
-              )}
-            </>
-          )}
-        </TabsPanel>
-        {isAdmin && (
-          <TabsPanel value="score">
-            {tab === "score" && (
-              <>
-                {d.scores.length > 0 ? (
-                  <Scores detail={d} />
-                ) : (
-                  <p className="text-sm text-muted-foreground">還沒評分：先到「個人資料」填國籍與想讀的學位。</p>
-                )}
-              </>
+              </div>
             )}
-          </TabsPanel>
-        )}
-        <TabsPanel value="history">
-          {tab === "history" && (
-            <>
-              <Section title="變更紀錄">
-                {d.changes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">沒有（只列截止日、國籍、學位的變更）</p>
-                ) : (
-                  <ul className="space-y-1 text-sm">
-                    {d.changes.map((c, index) => (
-                      <li key={index} className="flex flex-wrap items-center gap-2">
-                        <span>
-                          {taipeiTime(c.changed_at)}：{c.text}
-                        </span>
-                        {c.unseen && <Badge variant="destructive">新</Badge>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Section>
-            </>
-          )}
-        </TabsPanel>
-      </Tabs>
-      {/* 2026-12-14 使用者選 4C-1（修改 ADR-108）：同頁其他獎學金不再另外花 AI 抽取，直接列出名稱與原文供使用者自行前往原頁查看 */}
-      {d.other_scholarships.length > 0 && (
-        <Card>
-          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-1">
-              <CardTitle>此頁面提到的其他獎學金</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                以下獎學金出現在同一個官方網頁，本系統不另外抽取，需要時請到原頁面查看。
-              </p>
+          </SectionCard>
+          <SectionCard id="money" title={d.offered === "no" ? "補助內容（過去的資訊）" : "補助內容"}>
+            <Fact label="補助內容">{d.coverage ?? "—"}</Fact>
+            {d.amounts.length > 0 ? (
+              // 11-07：原本是表格，手機上要左右捲動；改成一筆一塊，和申請期一樣
+              <ul className="divide-y">
+                {d.amounts.map((a, index) => (
+                  <li key={index} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">
+                        {`${nameOf(AMOUNT_PERIOD_NAMES, a.period)} ${amountText(a)}`.trim()}
+                      </span>
+                      <span>{nameOf(AMOUNT_KIND_NAMES, a.kind)}</span>
+                    </div>
+                    {/* 段 9：核對通過的不標；沒通過的寫一句話，原文直接展開 */}
+                    {a.status && a.status !== "supported" && <Warning>{AMOUNT_MISMATCH}</Warning>}
+                    {a.applies_to && <p className="text-muted-foreground">適用：{a.applies_to}</p>}
+                    <Quote text={a.evidence} open={Boolean(a.status) && a.status !== "supported"} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              // 第 9 天改版前抽的資料還沒有金額清單，先顯示原本的文字
+              <Fact label="金額">{d.amount ?? "—"}</Fact>
+            )}
+          </SectionCard>
+          <SectionCard id="eligibility" title="資格">
+            <div className="divide-y">
+              <Fact label="國籍" check={d.nationality_check} quote={d.nationality_evidence}>
+                <Nationality detail={d} />
+              </Fact>
+              <Fact label="可讀學位" check={d.degrees_check} quote={d.degrees_evidence}>
+                {d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、") || "原文沒寫"}
+              </Fact>
+              <Fact label="語言">{d.language_requirements ?? "—"}</Fact>
+              <Fact label="其他資格">{d.other_eligibility ?? "—"}</Fact>
+              <Fact label="申請方式" check={d.how_to_apply_check} quote={d.how_to_apply_evidence}>
+                {howToApply(d, true)}
+              </Fact>
+              <Fact label="留學國家">{d.countries.map((c) => c.name).join("、") || "—"}</Fact>
+              <Fact label="領域">{d.fields.join("、") || "不限或沒寫"}</Fact>
             </div>
-            {d.official_url && (
-              <a
-                href={d.official_url}
-                target="_blank"
-                rel="noreferrer"
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full shrink-0 sm:w-auto")}
-              >
-                前往原頁面查看 ↗
-              </a>
+            {d.categories.length > 1 && (
+              <div className="space-y-3 border-t pt-4">
+                <h3 className="text-sm font-bold">名額類別</h3>
+                {/* 11-08：原本是表格，改成一筆一塊，和申請期、補助、文件一樣（UI 計畫 B6） */}
+                <ul className="divide-y">
+                  {d.categories.map((c) => (
+                    <li key={c.name} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
+                      <p className="font-medium">{c.name}</p>
+                      <p className="text-muted-foreground">
+                        {[`名額 ${c.quota ?? "原文沒寫"}`, c.degrees.map((x) => nameOf(DEGREE_LABELS, x)).join("、")]
+                          .filter(Boolean)
+                          .join("｜")}
+                      </p>
+                      {(c.degree_conditions || c.eligibility) && (
+                        <p className="max-w-prose">{[c.degree_conditions, c.eligibility].filter(Boolean).join("；")}</p>
+                      )}
+                      {c.issues.length > 0 && <p className="text-destructive">待確認：{c.issues.map(issueName).join("、")}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
-          </CardHeader>
-          <CardContent>
+          </SectionCard>
+        </div>
+        <div className="min-w-0 flex-[1_1_300px] space-y-6">
+          <SectionCard id="docs" title="要交的文件">
+            {/* 11-07：原本是表格，改成一筆一塊，和申請期、補助一樣 */}
+            {d.requirements.length === 0 && (
+              <p className="text-sm text-muted-foreground">原文沒有列出要交的文件，請看官方網站。</p>
+            )}
+            <ul className="divide-y">
+              {d.requirements.map((r, index) => (
+                <li key={index} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
+                  <p className="font-medium">
+                    {nameOf(DOC_NAMES, r.doc_type)}
+                    {r.count && ` ×${r.count}`}
+                    {r.required === false && <span className="font-normal text-muted-foreground">（選填）</span>}
+                  </p>
+                  {r.category && <p className="text-muted-foreground">只限：{r.category}</p>}
+                  {r.details && <p className="max-w-prose">{r.details}</p>}
+                  {/* 約三成的「要求」和原文引用一字不差，一樣時只顯示一次 */}
+                  {r.evidence?.trim() !== r.details?.trim() && <Quote text={r.evidence} />}
+                </li>
+              ))}
+            </ul>
+          </SectionCard>
+          {isAdmin && (
+            <SectionCard id="changes" title="變更紀錄">
+              {d.changes.length === 0 ? (
+                <p className="text-sm text-muted-foreground">沒有（只列截止日、國籍、學位的變更）</p>
+              ) : (
+                <ul className="divide-y text-sm">
+                  {d.changes.map((c, index) => (
+                    <li key={index} className="flex flex-wrap items-center gap-2 py-3 first:pt-0 last:pb-0">
+                      <span>
+                        {taipeiTime(c.changed_at)}：{c.text}
+                      </span>
+                      {c.unseen && <Badge variant="destructive">新</Badge>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </SectionCard>
+          )}
+        </div>
+      </div>
+      <SectionCard id="source" title="原文出處">
+        {d.official_url ? (
+          <p className="text-sm">
+            以上內容整理自{" "}
+            <a href={d.official_url} target="_blank" rel="noreferrer" className="wrap-anywhere text-brand-text underline underline-offset-4">
+              {shortUrl(d.official_url)}
+            </a>
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">沒有記下官方網址。</p>
+        )}
+        {/* 2026-12-14 使用者選 4C-1（修改 ADR-108）：同頁其他獎學金不另外抽取，只列出名稱與原文 */}
+        {d.other_scholarships.length > 0 && (
+          <div className="space-y-3 border-t pt-4">
+            <h3 className="text-sm font-bold">同一個網頁還提到這些獎學金</h3>
+            <p className="text-sm text-muted-foreground">這裡沒有整理它們的內容，需要時請到官方網頁查看。</p>
             <ul className="divide-y">
               {d.other_scholarships.map((o, index) => (
                 <li key={`${o.name}-${index}`} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
                   <p className="font-medium">{o.name}</p>
-                  {o.evidence && (
-                    <p className="max-w-prose text-xs text-muted-foreground">原文引用：「{o.evidence}」</p>
-                  )}
+                  {o.evidence && <p className="max-w-prose text-xs text-muted-foreground">原文：「{o.evidence}」</p>}
                 </li>
               ))}
             </ul>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        )}
+      </SectionCard>
     </div>
   );
 }
@@ -430,42 +420,37 @@ function Highlight({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-// 評分結果的徽章（UI 計畫 B4）：符合灰底、待確認外框、不符合紅色，和列表卡片的徽章一致
-const RESULT_VARIANTS = { pass: "secondary", unclear: "outline", fail: "destructive" } as const;
+// 評分結果用文字寫，顏色只是輔助（MASTER.md 第 2 節）
+const RESULT_COLORS: Record<string, string> = { pass: "text-brand-text", unclear: "text-highlight", fail: "text-destructive" };
 
 // 只完整顯示分數最高的類別（API 已依分數由高到低排），其他類別各一行
-function Scores({ detail }: { detail: Detail }) {
-  if (detail.scores.length === 0) return null;
+function Fit({ detail }: { detail: Detail }) {
+  if (detail.scores.length === 0) return <p className="text-sm text-muted-foreground">還沒評分：先到「個人資料」填國籍與想讀的學位。</p>;
   const [best, ...others] = detail.scores;
   return (
-    <Section title="你的評分">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <Badge>{Math.round(best.total)} 分</Badge>
-          {best.category !== detail.name && <span className="text-sm">{best.category}</span>}
-          {best.cap !== null && <span className="text-xs text-muted-foreground">{capText(best)}</span>}
-        </div>
-        <ul className="max-w-prose space-y-1 text-sm">
-          {Object.entries(best.checks as Record<string, Check>).map(([name, check]) => (
-            <li key={name}>
-              {nameOf(CHECK_NAMES, name)}：
-              <Badge variant={RESULT_VARIANTS[check.result as keyof typeof RESULT_VARIANTS] ?? "outline"} className="mx-1">
-                {nameOf(RESULT_NAMES, check.result)}
-              </Badge>
-              {check.reason}
-            </li>
-          ))}
-          {Object.entries(best.sub_scores as Record<string, SubScore>).map(([name, sub]) => (
-            <li key={name}>
-              {nameOf(SUB_SCORE_NAMES, name)}：{sub.score ?? "—"} / 10｜{sub.reason}
-            </li>
-          ))}
-        </ul>
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-mono text-[44px] leading-none font-semibold text-brand-text tabular-nums">{Math.round(best.total)}</span>
+        <span className="text-sm text-muted-foreground">滿分 100</span>
+        {best.category !== detail.name && <span className="text-sm">{best.category}</span>}
+        {best.cap !== null && <span className="text-sm text-muted-foreground">{capText(best)}</span>}
       </div>
+      <ul className="divide-y border-t text-[15px]">
+        {Object.entries(best.checks as Record<string, Check>).map(([name, check]) => (
+          <FitItem key={name} result={nameOf(RESULT_NAMES, check.result)} color={RESULT_COLORS[check.result]}>
+            {nameOf(CHECK_NAMES, name)}：{check.reason}
+          </FitItem>
+        ))}
+        {Object.entries(best.sub_scores as Record<string, SubScore>).map(([name, sub]) => (
+          <FitItem key={name} result={`${sub.score ?? "—"} / 10`}>
+            {nameOf(SUB_SCORE_NAMES, name)}：{sub.reason}
+          </FitItem>
+        ))}
+      </ul>
       {others.length > 0 && (
-        <div className="space-y-1 border-t pt-3 text-sm">
-          <p className="font-medium">其他類別</p>
-          <ul>
+        <div className="space-y-2 border-t pt-4 text-sm">
+          <h3 className="font-bold">其他類別</h3>
+          <ul className="space-y-1">
             {others.map((other) => (
               <li key={other.category}>
                 {Math.round(other.total)} 分｜{other.category}
@@ -475,7 +460,16 @@ function Scores({ detail }: { detail: Detail }) {
           </ul>
         </div>
       )}
-    </Section>
+    </>
+  );
+}
+
+function FitItem({ result, color, children }: { result: string; color?: string; children: ReactNode }) {
+  return (
+    <li className="flex items-baseline gap-3 py-3">
+      <span className={cn("w-14 shrink-0 text-[13px] font-bold tabular-nums", color)}>{result}</span>
+      <span className="min-w-0 max-w-prose">{children}</span>
+    </li>
   );
 }
 
@@ -494,17 +488,6 @@ function flagsOf(score: Score): string[] {
   ];
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-2">{children}</CardContent>
-    </Card>
-  );
-}
-
 function Fact({
   label,
   check,
@@ -517,12 +500,12 @@ function Fact({
   children: ReactNode;
 }) {
   return (
-    <div className="max-w-prose text-sm">
-      <span className="font-medium">{label}：</span>
-      {children}
+    <div className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="max-w-prose text-[15px]">{children}</div>
       {/* 段 9：核對通過的不標；依目錄的寫小字；沒通過的寫一句話，原文直接展開 */}
       {check === "catalogue" ? (
-        <span className="ml-2 text-xs text-muted-foreground">（{verificationNote(check)}）</span>
+        <p className="text-xs text-muted-foreground">{verificationNote(check)}</p>
       ) : (
         verificationNote(check) && <Warning>{verificationNote(check)}</Warning>
       )}
@@ -586,9 +569,9 @@ function Quote({ text, open = false }: { text: string | null | undefined; open?:
 }
 
 // 申請方式：AI 有答、但和原文對不上（被改成 unclear）時，不是「官網沒寫」，要你看原文
-function howToApply(detail: Detail, onEligibilityTab = false): string {
+function howToApply(detail: Detail, inEligibility = false): string {
   if (detail.how_to_apply === "unclear" && verificationNote(detail.how_to_apply_check))
-    return onEligibilityTab ? "AI 讀不出確定的申請方式" : "AI 讀不出確定的申請方式，請看「資格」頁的原文";
+    return inEligibility ? "AI 讀不出確定的申請方式" : "AI 讀不出確定的申請方式，請看下面「資格」的原文";
   return nameOf(HOW_TO_APPLY_NAMES, detail.how_to_apply);
 }
 
@@ -597,7 +580,12 @@ const STALE = "最近一次截止日在兩年前，官網可能沒更新";
 
 // 核對沒通過、要你看原文的一句話
 function Warning({ children }: { children: ReactNode }) {
-  return <p className="text-xs text-amber-700 dark:text-amber-400">⚠ {children}</p>;
+  return (
+    <p className="flex items-start gap-1 text-xs font-bold text-highlight">
+      <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+      {children}
+    </p>
+  );
 }
 
 // 申請期適用的國籍：不用自己數「列出的國家以外（27 國）」是哪些國家

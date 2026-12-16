@@ -193,8 +193,8 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 
 ### 段 1：顏色、字體、基礎元件（`index.css`、`index.html`、`components/ui/*`）
 
-- [ ] 淺色與深色下，內文、次要文字、綠色文字、重點色文字、主要按鈕的字，對各自底色的對比都 ≥ 4.5 -> verify: `npm test`（`src/theme.test`：在畫出來的頁面上讀實際算出的顏色再計算對比；選 A 時 jsdom 讀不到 CSS 變數算出的顏色，這一項改用 `node scripts/screenshot.mjs` 開真的瀏覽器量）
-- [ ] 新增的四個變數（`--brand-text`、`--highlight`、`--cta`、`--route`）在 Tailwind 裡可以用 -> verify: `cd frontend && npm run build`
+- [ ] 淺色與深色下，內文、次要文字、綠色文字、重點色文字、主要按鈕的字，對各自底色的對比都 ≥ 4.5 -> verify: `npm run check:ui`（段 1 擴充 `scripts/check-ui.mjs`：在真的 Chrome 讀實際算出的顏色再計算對比；jsdom 讀不到 CSS 變數算出的顏色，所以這一項不用 `npm test`）
+- [ ] 新增的四個變數（`--brand-text`、`--highlight`、`--cta`、`--route`）在 Tailwind 裡可以用 -> verify: `npm run check:ui`（在真的 Chrome 確認 `text-brand-text`、`bg-highlight`、`bg-cta`、`text-route` 算出來的顏色不是預設值；只跑建置測不出來，因為漏了 `@theme inline` 的對應時建置照樣會過）
 - [ ] `index.html` 載入三套 Google Fonts，且移除 Geist -> verify: `cd frontend && grep -c "fonts.googleapis.com" index.html && ! grep -r "geist" package.json src/index.css`
 - [ ] 主要按鈕是膠囊形、高度 ≥ 44px、`--cta` 底白字 -> verify: `npm test`（`components/ui/button.test`）
 - [ ] 既有七頁仍能建置 -> verify: `cd frontend && npm run build`
@@ -204,7 +204,7 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 - [ ] 訪客的導覽列只有「獎學金」「關於」；整頁（含頁尾）沒有任何連到 `/api/auth/login` 的連結或「登入」字樣 -> verify: `npm test`（`components/layout/VisitorShell.test`）
 - [ ] 管理員的導覽有今天、獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`（`WorkspaceShell.test`）
 - [ ] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`（`WorkspaceShell.test`）
-- [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `npm test`（`WorkspaceShell.test`；選 B 時用真的視窗寬度）
+- [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `npm run check:ui`（用真的視窗寬度檢查看得到的是哪一組導覽；jsdom 不會套用依寬度切換的樣式）
 - [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> verify: `npm test`（`App.test`）
 - [ ] 沒登入的人開 `/today` 看到「找不到這個頁面」（和打錯網址相同、沒有登入按鈕），且沒有呼叫受保護的 API -> verify: `npm test`（`App.test`）
 - [ ] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `npm test`（`App.test`）

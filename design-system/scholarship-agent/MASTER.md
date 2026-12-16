@@ -16,7 +16,7 @@
 
 ## 2. 顏色
 
-元件裡不可寫死色碼，一律用語意變數（`bg-background`、`text-muted-foreground` 等）。實作時換算成 OKLCH 寫進 `frontend/src/index.css` 的 `:root` 與 `.dark`。
+元件裡不可寫死色碼，一律用語意變數（`bg-background`、`text-muted-foreground` 等）。實作時換算成 OKLCH 寫進 `frontend/src/index.css` 的 `:root` 與 `.dark`。新增的四個變數還要在同一個檔案的 `@theme inline` 加上對應（`--color-brand-text`、`--color-highlight`、`--color-cta`、`--color-route`），Tailwind 才會產生 `text-brand-text` 這類樣式；漏了這一步建置不會報錯，只是樣式不存在。
 
 | 角色 | shadcn 變數 | 淺色 | 深色 | 用途 |
 | --- | --- | --- | --- | --- |

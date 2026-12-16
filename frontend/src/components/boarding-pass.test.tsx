@@ -1,0 +1,101 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import type { Schemas } from "@/api/client";
+import { BoardingPass } from "@/components/boarding-pass";
+
+type Row = Schemas["ScholarshipRow"];
+
+const eiffel: Row = {
+  id: 7,
+  name: "Eiffel Excellence Scholarship",
+  name_zh: "Eiffel 卓越獎學金",
+  provider: "Campus France",
+  countries: [{ code: "FR", name: "法國" }],
+  degrees: ["master", "phd"],
+  status: "active",
+  stale: false,
+  next_deadline: "2027-01-08T09:59:00Z",
+  deadline_line: "2026-10-01 → 2027-01-08（開放中）",
+  no_date_text: null,
+  score: 86,
+  category: null,
+  group: "pass",
+  time_reason: null,
+  unclear: ["time"],
+  failed: [],
+  amount_headline: "每月 €1,200 起",
+  official_url: null,
+  has_unseen_changes: true,
+};
+
+const show = (row: Row, isAdmin = false) =>
+  render(
+    <MemoryRouter>
+      <BoardingPass row={row} isAdmin={isAdmin} />
+    </MemoryRouter>,
+  );
+const text = () => document.body.textContent ?? "";
+
+beforeEach(() => {
+  // 把「今天」固定在台灣時間 2026-12-16，「剩幾天」才算得出固定的數字；只換掉時鐘，計時器照常
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-16T04:00:00Z"));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+test("卡片寫出去哪裡、名稱、學位與機構、金額、截止日與剩幾天", () => {
+  show(eiffel);
+
+  expect(text()).toContain("台灣 → 法國");
+  expect(screen.getByRole("link", { name: "Eiffel Excellence Scholarship" }).getAttribute("href")).toBe("/scholarships/7");
+  expect(text()).toContain("碩士、博士 · Campus France");
+  expect(text()).toContain("每月 €1,200 起");
+  expect(text()).toContain("申請截止");
+  expect(text()).toContain("2027-01-08");
+  expect(text()).toContain("剩 23 天");
+});
+
+test("不只一個國家時寫「歐洲多國」", () => {
+  show({ ...eiffel, countries: [{ code: "FR", name: "法國" }, { code: "DE", name: "德國" }] });
+
+  expect(text()).toContain("台灣 → 歐洲多國");
+});
+
+test("今天就是截止日時寫「今天截止」，已截止的不倒數", () => {
+  show({ ...eiffel, deadline_line: "2026-10-01 → 2026-12-16（開放中）" });
+  expect(text()).toContain("今天截止");
+  cleanup();
+
+  show({ ...eiffel, deadline_line: "2026-09-01 → 2026-11-30（已截止）" });
+  expect(text()).toContain("已截止");
+  expect(text()).not.toContain("剩");
+});
+
+test("沒有申請日期時寫出原因，不寫剩幾天", () => {
+  show({ ...eiffel, next_deadline: null, deadline_line: null, no_date_text: "不用另外申請：符合條件就自動給" });
+
+  expect(text()).toContain("不用另外申請：符合條件就自動給");
+  expect(text()).not.toContain("剩");
+});
+
+test("訪客的卡片沒有適合度、待確認項目與變更標記", () => {
+  show(eiffel, false);
+
+  expect(text()).not.toContain("適合度");
+  expect(text()).not.toContain("待確認");
+  expect(text()).not.toContain("有變更");
+});
+
+test("管理員的卡片有適合度、待確認的項目與「有變更」", () => {
+  show(eiffel, true);
+
+  expect(text()).toContain("適合度");
+  expect(screen.getByText("86 分")).toBeTruthy();
+  expect(text()).toContain("時間待確認");
+  expect(text()).toContain("有變更");
+});

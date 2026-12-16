@@ -375,13 +375,13 @@ export default function ScholarshipDetail() {
   );
 }
 
-// 從列表點進來的用「上一頁」，篩選和捲動位置都保留；直接打開網址的才連到首頁（UI 計畫 A4）
+// 從列表點進來的用「上一頁」，篩選和捲動位置都保留；直接打開網址的才連到列表頁（UI 計畫 A4）
 function BackToList() {
   const fromList = (useLocation().state as { fromList?: boolean } | null)?.fromList;
   const navigate = useNavigate();
   return (
     <Link
-      to="/"
+      to="/scholarships"
       onClick={(event) => {
         if (!fromList) return;
         event.preventDefault();

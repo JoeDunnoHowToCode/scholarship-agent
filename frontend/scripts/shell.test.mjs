@@ -30,7 +30,8 @@ after(async () => {
 
 const open = async (width) => {
   const page = await browser.newPage({ viewport: { width, height: 800 } })
-  await page.goto(app.url, { waitUntil: 'networkidle' })
+  // 直接開列表頁：管理員開 / 會先轉址，轉址後網頁會把捲動位置拉回頁首，量位置的時機就不固定
+  await page.goto(`${app.url}scholarships`, { waitUntil: 'networkidle' })
   return page
 }
 
@@ -53,9 +54,14 @@ test('桌機寬度：導覽在頂端，沒有底部分頁', async () => {
 
 test('手機寬度：捲到最底時，底部分頁沒有蓋住頁面最後的內容', async () => {
   const page = await open(375)
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  const footerBottom = (await page.locator('footer').boundingBox()).y + (await page.locator('footer').boundingBox()).height
-  const tabsTop = (await page.getByRole('navigation', { name: '底部分頁' }).boundingBox()).y
+  // 捲到底和量位置放在同一步，中間不會被別的事情插進來
+  const { footerBottom, tabsTop } = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight)
+    return {
+      footerBottom: document.querySelector('footer').getBoundingClientRect().bottom,
+      tabsTop: document.querySelector('nav[aria-label="底部分頁"]').getBoundingClientRect().top,
+    }
+  })
   assert.ok(footerBottom <= tabsTop, `頁尾底部在 ${footerBottom}px，底部分頁從 ${tabsTop}px 開始`)
   await page.close()
 })

@@ -280,19 +280,50 @@ issue #62。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 
 ### 段 3：登機證卡片、首頁、列表（`components/boarding-pass.tsx`、`route-map.tsx`、`pages/Home.tsx`、`pages/ScholarshipList.tsx`）
 
-- [ ] 卡片顯示「台灣 → 國名」；多個國家顯示「歐洲多國」 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 卡片顯示名稱、學位與機構、金額、截止日、剩幾天 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 沒有截止日時顯示說明文字，不顯示「剩 N 天」 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 訪客的卡片沒有適合度；管理員的卡片有適合度與一句理由 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 有未讀變更時，管理員的卡片有「有變更」文字標記 -> verify: `npm test`（`boarding-pass.test`）
-- [ ] 首頁大圖是 `aria-hidden` 的 SVG，標題是「夢想，從這裡啟航」的 `h1` -> verify: `npm test`（`pages/Home.test`）
-- [ ] 首頁搜尋送出後到 `/scholarships?q=…` -> verify: `npm test`（`pages/Home.test`）
-- [ ] 首頁只列開放申請中的獎學金，依截止日由近到遠 -> verify: `npm test`（`pages/Home.test`）
-- [ ] 列表的篩選鈕（只看開放中、國家、學位）改變送出的查詢參數，選中的有 `aria-pressed="true"` -> verify: `npm test`（`pages/ScholarshipList.test`）
-- [ ] 管理員可以依適合度排序；訪客沒有這個選項 -> verify: `npm test`（`pages/ScholarshipList.test`）
-- [ ] 列表沒有結果、載入失敗時各有說明畫面 -> verify: `npm test`（`pages/ScholarshipList.test`）
-- [ ] 手機寬度時卡片右側移到下方，四種寬度都沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/`
-- [ ] `prefers-reduced-motion` 時航線不播動畫 -> verify: `npm test`（`route-map.test`）
+issue #64。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run build`。
+
+- [x] 卡片顯示「台灣 → 國名」；多個國家顯示「歐洲多國」 -> verify: `npm test`（`components/boarding-pass.test.tsx`）
+- [x] 卡片顯示名稱、學位與機構、金額、截止日、剩幾天 -> verify: `npm test`
+- [x] 沒有截止日時顯示說明文字，不顯示「剩 N 天」 -> verify: `npm test`
+- [x] 訪客的卡片沒有適合度；管理員的卡片有適合度與待確認的項目 -> verify: `npm test`
+- [x] 有未讀變更時，管理員的卡片有「有變更」文字標記 -> verify: `npm test`
+  ```
+  紅燈（空殼元件）：× 卡片寫出去哪裡、名稱、學位與機構、金額、截止日與剩幾天　等 5 個失敗
+  綠燈：boarding-pass.test.tsx 6 個通過
+  ```
+- [x] 首頁大圖是 `aria-hidden` 的 SVG，標題是「夢想，從這裡啟航」的 `h1` -> verify: `npm test`（`pages/Home.test.tsx`）
+- [x] 首頁搜尋送出後到 `/scholarships?q=…` -> verify: `npm test`
+- [x] 首頁只列開放申請中的獎學金，依截止日由近到遠 -> verify: `npm test`
+  ```
+  紅燈：Home.test.tsx 4 個失敗（/ 還是列表頁）
+  綠燈：4 個通過（多一個：舊的 /?open=1 這類網址轉到 /scholarships）
+  ```
+- [x] 列表的篩選鈕（只看開放中、學位）改變送出的查詢參數，選中的有 `aria-pressed="true"` -> verify: `npm test`（`pages/ScholarshipList.test.tsx`）
+- [x] 管理員可以改成依截止日排序；訪客沒有這個選項 -> verify: `npm test`
+- [x] 列表沒有結果、載入失敗時各有說明畫面 -> verify: `npm test`
+  ```
+  紅燈：ScholarshipList.test.tsx 5 個失敗（/scholarships 還不存在）
+  綠燈：5 個通過
+  ```
+- [x] 手機寬度時卡片右側移到下方，四種寬度都沒有水平捲軸 -> verify: `npm run build && npm run test:scripts`（`scripts/home.test.mjs`，真的 Chrome）
+- [x] `prefers-reduced-motion` 時航線不播動畫 -> verify: `npm run test:scripts`
+  ```
+  寫在實作之後，第一次就通過；暫時拿掉 reduced-motion 的樣式確認會失敗：
+  not ok 10 - 航線載入時會畫出來；系統設定減少動態效果時不播（expected 'none'，actual 'draw-route'）
+  還原後 ok。
+  ```
+- [x] 首頁大圖在 375、768、1440 三種寬度都不裁切城市名（截圖時發現 STOCKHOLM 被切掉後加的） -> verify: `npm run test:scripts`
+
+- [x] 詳細頁與找不到頁面的「回列表」連到 `/scholarships`（自動審查指出的漏改） -> verify: `npm test`
+  ```
+  紅燈：AssertionError: expected '/' to be '/scholarships'
+  ```
+- [x] 管理員開舊的 `/?open=1` 這類網址，轉到列表頁時篩選條件還在（自動審查指出） -> verify: `npm test`
+  ```
+  紅燈：AssertionError: expected '/scholarships' to be '/scholarships?open=1&degree=master'
+  ```
+
+全部：`npm test` 26 個通過、`npm run test:scripts` 18 個通過。
 
 ### 段 4：詳細頁（`pages/ScholarshipDetail.tsx`、`components/section-card.tsx`、`quote.tsx`）
 
@@ -369,6 +400,15 @@ issue #62。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 | 15 | （段 2）拿掉 `RequireAdmin`，改成工作台的路由只在管理員登入後才註冊 | 沒登入時自然落到「找不到這個頁面」，頁面不會被畫出來、不會呼叫受保護的 API；比保留一個守門元件少程式 |
 | 16 | （段 2）手機與桌機的導覽用 `lib/use-is-phone.ts`（看視窗寬度）決定畫哪一個，不是兩個都畫再用樣式藏起來 | 畫面上同一時間只有一組導覽連結，螢幕閱讀器與測試都不會看到重複的「問答」「通知」 |
 | 17 | （段 2）訪客搜尋後不再顯示「語意搜尋與個人化評分僅供管理員登入使用」那段說明 | 使用者 12-16：不要在前端留下讓人知道有管理員登入的痕跡。建置出來的檔案裡已沒有「登入」兩個字，也沒有 `/api/auth/login` |
+| 18 | （段 2 之後）工作台頁面的程式留在同一個 JS 檔，不拆出去 | 使用者 12-16 選 A：擋人的是後端的白名單與 `require_admin`，拆檔不值得花時間 |
+| 19 | （段 3）卡片的截止日取自 `deadline_line` 那一行字（拆出日期與狀態），不用 `next_deadline` | `deadline_line` 已照官網的時區算好日期；`next_deadline` 是 UTC 時刻，換成台灣日期可能和官網寫的差一天。缺點：前端依賴後端那一行字的格式，格式對不上時整行原樣顯示 |
+| 20 | （段 3）國家維持下拉選單；「只看開放中」與學位改成按鈕 | 國家數量多，排成按鈕會佔好幾行 |
+| 21 | （段 3）管理員的排序是「依適合度」（預設，照原本的分組）與「依截止日」，選擇存在網址的 `sort` | 原本就是依適合度分組排，新增的只有依截止日 |
+| 22 | （段 3）管理員開 `/` 暫時轉到 `/scholarships` | 「今天」頁在段 5，到時改轉到 `/today` |
+| 23 | （段 3）首頁最多列 6 筆開放中的獎學金，其餘用連結到列表頁 | 首頁的重點是大圖與搜尋；真實資料有多少筆開放中還沒查 |
+| 24 | （段 3）首頁說明文字寫「都附官方網頁的原文可以對照」，沒有照範例圖寫「每天整理」「都核對過」 | 那兩句我無法證實；全站文字在段 9 整理 |
+| 25 | （段 3）大圖用完整顯示（不裁切）加上超出圖外的經緯線 | 原本的裁切方式在某些寬度會切掉城市名 |
+| 26 | （段 3）版面與動畫的檢查放在 `npm run test:scripts`，不是計畫寫的 `npm test` 與看截圖 | 假的頁面不會排版，也不知道系統的動畫偏好 |
 
 ## 8. 還沒查證的事
 

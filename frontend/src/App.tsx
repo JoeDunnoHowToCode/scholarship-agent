@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Route, Routes, useLocation, useNavigationType } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-router";
 
 import { VisitorShell } from "@/components/layout/VisitorShell";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
@@ -7,6 +7,7 @@ import { NotFound } from "@/components/not-found";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { useAuth } from "@/lib/auth";
 import Ask from "@/pages/Ask";
+import Home from "@/pages/Home";
 import Logs from "@/pages/Logs";
 import Notifications from "@/pages/Notifications";
 import Profile from "@/pages/Profile";
@@ -26,9 +27,13 @@ function ScrollToTop() {
 
 export default function App() {
   const auth = useAuth();
+  // 網址「?」後面的篩選條件；管理員的 / 轉到列表頁時要帶著，舊書籤（例如 /?open=1）才不會失效
+  const { search } = useLocation();
   const routes = (
     <Routes>
-      <Route path="/" element={<ScholarshipList />} />
+      {/* 管理員的首頁暫時是列表；段 5 做好「今天」頁後改轉到 /today */}
+      <Route path="/" element={auth.isAdmin ? <Navigate to={{ pathname: "/scholarships", search }} replace /> : <Home />} />
+      <Route path="/scholarships" element={<ScholarshipList />} />
       <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
       {/* 工作台的路由只在管理員登入後才存在（ADR-154）：沒登入的人開這些網址會落到最後的「找不到頁面」，
           頁面不會被畫出來，也就不會呼叫受保護的 API */}

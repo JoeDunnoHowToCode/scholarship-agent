@@ -8,7 +8,7 @@ import { useIsPhone } from "@/lib/use-is-phone";
 
 // 工作台的主要頁面（ADR-157）。isCurrent 判斷「現在是不是在這一頁」：獎學金包含列表與每一筆的詳細頁
 const MAIN_LINKS: { to: string; label: string; icon: LucideIcon; isCurrent: (pathname: string) => boolean }[] = [
-  { to: "/", label: "獎學金", icon: GraduationCap, isCurrent: (pathname) => pathname === "/" || pathname.startsWith("/scholarships") },
+  { to: "/scholarships", label: "獎學金", icon: GraduationCap, isCurrent: (pathname) => pathname.startsWith("/scholarships") },
   { to: "/ask", label: "問答", icon: MessageCircleQuestion, isCurrent: (pathname) => pathname.startsWith("/ask") },
   { to: "/notifications", label: "通知", icon: Bell, isCurrent: (pathname) => pathname.startsWith("/notifications") },
 ];

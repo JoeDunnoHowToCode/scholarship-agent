@@ -38,8 +38,8 @@ test('內文字體是 Noto Sans TC，載不到時退回系統的中文字體', a
 
 test('主要按鈕是膠囊形、至少 44px 高、赭紅底白字', async () => {
   const page = await browser.newPage()
-  await page.goto(home, { waitUntil: 'networkidle' })
-  // 首頁的「搜尋」是這一頁的主要按鈕
+  await page.goto(`${home}scholarships`, { waitUntil: 'networkidle' })
+  // 列表頁的「搜尋」是這一頁的主要按鈕（段 3 起列表從首頁搬到 /scholarships）
   const button = await page.getByRole('button', { name: '搜尋' }).evaluate((element) => {
     const style = getComputedStyle(element)
     const probe = document.body.appendChild(document.createElement('span'))

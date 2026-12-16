@@ -1,0 +1,80 @@
+// 首頁與列表頁的版面（對建置好的網頁，用真的 Chrome 與真的視窗寬度）。先跑 npm run build。
+// 假的頁面（jsdom）不會排版，也不知道系統的動畫偏好，所以這幾項放在這裡而不是 npm test。
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { chromium } from 'playwright-core'
+
+import { serveBuiltApp } from './built-app.mjs'
+import { checkLayout } from './check-ui.mjs'
+
+const row = (id, name) => ({
+  id, name, name_zh: null, provider: 'Sample Organisation With A Fairly Long Name', countries: [{ code: 'FR', name: '法國' }],
+  degrees: ['master', 'phd'], status: 'active', stale: false, next_deadline: '2027-01-08T09:59:00Z',
+  deadline_line: '2026-10-01 → 2027-01-08（開放中，截止日要再看官網確認）', no_date_text: null, score: null, category: null, group: null,
+  time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,200 起，另補助機票與保險', official_url: null, has_unseen_changes: false,
+})
+// 訪客；名稱故意有一筆很長，確認不會把版面撐寬
+const FAKE_API = {
+  '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
+  '/api/scholarships': {
+    rows: [row(1, 'Sample Excellence Scholarship'), row(2, 'Sample International Postgraduate Research Excellence Scholarship Programme For Outstanding Students')],
+    scores_outdated: false, semantic: false,
+  },
+}
+
+let browser, app
+before(async () => {
+  app = await serveBuiltApp(FAKE_API)
+  browser = await chromium.launch({ channel: 'chrome' })
+})
+after(async () => {
+  await browser?.close()
+  app?.close()
+})
+
+test('首頁與列表頁在四種寬度都沒有水平捲軸', async () => {
+  assert.deepEqual(await checkLayout(browser, app.url), [])
+  assert.deepEqual(await checkLayout(browser, `${app.url}scholarships`), [])
+})
+
+// 卡片左邊（內容）與右邊（票根）的位置
+const cardParts = async (width) => {
+  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  await page.goto(`${app.url}scholarships`, { waitUntil: 'networkidle' })
+  const [main, stub] = await page.locator('article').first().locator(':scope > div').evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().toJSON()))
+  await page.close()
+  return { main, stub }
+}
+
+test('桌機寬度：票根在卡片右側', async () => {
+  const { main, stub } = await cardParts(1024)
+  assert.ok(stub.left >= main.right, `票根左邊在 ${stub.left}px，內容右邊在 ${main.right}px`)
+})
+
+test('手機寬度：票根移到卡片下方', async () => {
+  const { main, stub } = await cardParts(375)
+  assert.ok(stub.top >= main.bottom, `票根上邊在 ${stub.top}px，內容下邊在 ${main.bottom}px`)
+})
+
+// 主航線現在有沒有在播動畫（只看畫面上顯示的那一張圖）
+const routeAnimation = async (reducedMotion) => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 900 }, reducedMotion })
+  await page.goto(app.url, { waitUntil: 'networkidle' })
+  const name = await page.locator('svg:visible .route-line').evaluate((line) => getComputedStyle(line).animationName)
+  await page.close()
+  return name
+}
+
+test('航線載入時會畫出來；系統設定減少動態效果時不播', async () => {
+  assert.equal(await routeAnimation('no-preference'), 'draw-route')
+  assert.equal(await routeAnimation('reduce'), 'none')
+})
+
+test('首頁的大圖：寬螢幕顯示橫式那一張，手機顯示直式那一張', async () => {
+  for (const [width, viewBox] of [[1024, '0 0 1200 640'], [375, '0 0 390 656']]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } })
+    await page.goto(app.url, { waitUntil: 'networkidle' })
+    assert.deepEqual(await page.locator('section svg:visible').evaluateAll((all) => all.map((svg) => svg.getAttribute('viewBox'))), [viewBox])
+    await page.close()
+  }
+})

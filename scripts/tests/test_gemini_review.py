@@ -221,3 +221,44 @@ def test_call_with_fallback_switches_on_timeout_error() -> None:
     assert used_model == "gemini-3.6-flash"
     assert payload == {"summary": "ok", "findings": []}
     assert tried == ["gemini-3.8-flash", "gemini-3.6-flash"]
+
+
+def test_docs_only_downgrades_non_security_but_blocks_security() -> None:
+    assert gemini_review.is_docs_only(["docs/plan.md", "AGENTS.md"]) is True
+    assert gemini_review.is_docs_only(["docs/plan.md", "backend/app/main.py"]) is False
+    assert gemini_review.is_docs_only([]) is False
+
+    arch_payload = {
+        "summary": "計畫有風險建議",
+        "findings": [
+            {
+                "category": "correctness",
+                "file": "docs/plan.md",
+                "line": 10,
+                "impact": 3,
+                "likelihood": 2,
+                "detail": "部署體積門檻應為 250MB",
+            }
+        ],
+    }
+    res_doc = gemini_review.evaluate(arch_payload, model="gemini-4-hydrogen", docs_only=True)
+    assert res_doc.verdict == "PASS"
+    assert res_doc.blocking == []
+    assert len(res_doc.recorded) == 1
+
+    sec_payload = {
+        "summary": "文件內含真實密鑰",
+        "findings": [
+            {
+                "category": "security",
+                "file": "docs/plan.md",
+                "line": 20,
+                "impact": 3,
+                "likelihood": 3,
+                "detail": "直接貼上真實 API key",
+            }
+        ],
+    }
+    res_sec = gemini_review.evaluate(sec_payload, model="gemini-4-hydrogen", docs_only=True)
+    assert res_sec.verdict == "FAIL"
+    assert len(res_sec.blocking) == 1

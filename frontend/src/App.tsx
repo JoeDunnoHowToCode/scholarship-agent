@@ -4,6 +4,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigationType } from "re
 
 import { ShellFooter, VisitorShell } from "@/components/layout/VisitorShell";
 import { NotFound } from "@/components/not-found";
+import { PageSkeleton } from "@/components/page-skeleton";
 import { useAuth } from "@/lib/auth";
 import Ask from "@/pages/Ask";
 import Logs from "@/pages/Logs";
@@ -102,8 +103,19 @@ export default function App() {
     </Routes>
   );
 
+  // 還不知道是訪客還是管理員時，只顯示載入畫面：先畫訪客的導覽再換成工作台，畫面會閃一下
+  if (auth.isLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <div className="mx-auto max-w-[1040px] px-6 py-6">
+          <PageSkeleton />
+        </div>
+      </div>
+    );
+  }
+
   // 訪客用訪客的外框（ADR-157）；管理員暫時沿用下面原本的導覽列
-  if (!auth.isAdmin && !auth.isLoading) {
+  if (!auth.isAdmin) {
     return (
       <VisitorShell>
         <ScrollToTop />

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -136,4 +137,32 @@ test("登入狀態還在載入時顯示載入畫面，不先顯示訪客的導�
 
   expect(await screen.findByLabelText("載入中")).toBeTruthy();
   expect(screen.queryByRole("navigation")).toBeNull();
+});
+
+const owner: Schemas["AuthMeOut"] = {
+  authenticated: true,
+  user: { id: 1, email: "owner@example.com", role: "admin" },
+  auth_mode: "google",
+};
+
+test("管理員的導覽有獎學金、問答、通知，並標出目前在哪一頁", async () => {
+  fakeBackend({ "/api/auth/me": owner });
+
+  await openApp("/ask");
+
+  const nav = within(await screen.findByRole("navigation", { name: "主要導覽" }));
+  expect(nav.getByRole("link", { name: "獎學金" }).getAttribute("aria-current")).toBeNull();
+  expect(nav.getByRole("link", { name: "問答" }).getAttribute("aria-current")).toBe("page");
+  expect(nav.getByRole("link", { name: "通知" })).toBeTruthy();
+});
+
+test("管理員的帳號選單有個人資料、設定、紀錄與登出", async () => {
+  fakeBackend({ "/api/auth/me": owner, "/api/scholarships": list });
+
+  await openApp("/");
+  await userEvent.click(await screen.findByRole("button", { name: "帳號選單" }));
+
+  for (const name of ["個人資料", "設定", "紀錄", "登出"]) {
+    expect(await screen.findByRole("menuitem", { name })).toBeTruthy();
+  }
 });

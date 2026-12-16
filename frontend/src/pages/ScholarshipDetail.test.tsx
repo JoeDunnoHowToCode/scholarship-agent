@@ -152,3 +152,38 @@ test("管理員打開有未讀變更的獎學金，會標成已讀一次；訪�
   const visitorCalls = await openDetail({ has_unseen_changes: true });
   expect(visitorCalls.filter((url) => url.endsWith("/seen"))).toHaveLength(0);
 });
+
+test("原文引用：核對沒通過的直接放在那一項旁邊，其餘集中在「原文出處」，只先顯示第一段", async () => {
+  await openDetail({
+    cycles: [cycle({ evidence: "Applications close on 8 January 2027." })],
+    nationality_check: "not_supported",
+    nationality_evidence: "Open to some nationalities.",
+    degrees_check: "supported",
+    degrees_evidence: "Master and PhD students may apply.",
+    how_to_apply: "separate",
+    how_to_apply_check: "supported",
+    how_to_apply_evidence: "Master and PhD students may apply.", // 和學位是同一句：合併成一段
+  });
+  const eligibility = within(screen.getByRole("region", { name: "資格" }));
+  expect(eligibility.getByText(/AI 讀的結果和官網原文對不上/)).toBeTruthy();
+  expect(eligibility.getByText(/Open to some nationalities/)).toBeTruthy();
+  expect(eligibility.queryByText(/Master and PhD students/)).toBeNull();
+
+  const source = within(screen.getByRole("region", { name: "原文出處" }));
+  expect(source.getByText(/Applications close on 8 January 2027/).closest("details")).toBeNull();
+  expect(source.getByText("已核對 · 申請時間")).toBeTruthy();
+  const rest = source.getByText("其他 1 段原文").closest("details");
+  expect(rest?.open).toBe(false);
+  expect(rest?.textContent).toContain("Master and PhD students may apply.");
+  expect(rest?.textContent).toContain("已核對 · 可讀學位、申請方式");
+  expect(source.queryByText(/Open to some nationalities/)).toBeNull();
+});
+
+test("原文引用：沒有核對結果的不寫「已核對」", async () => {
+  await openDetail({
+    requirements: [{ doc_type: "cv", details: null, required: true, count: null, category: null, evidence: "Please attach a CV." }],
+  });
+  const source = within(screen.getByRole("region", { name: "原文出處" }));
+  expect(source.getByText("文件：履歷")).toBeTruthy();
+  expect(source.queryByText(/已核對/)).toBeNull();
+});

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, TriangleAlert } from "lucide-react";
+import { Bell, ExternalLink, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -316,7 +316,7 @@ export default function ScholarshipDetail() {
         {d.official_url ? (
           <p className="text-sm">
             以上內容整理自{" "}
-            <a href={d.official_url} target="_blank" rel="noreferrer" className="wrap-anywhere text-brand-text underline underline-offset-4">
+            <a href={d.official_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center wrap-anywhere text-brand-text underline underline-offset-4">
               {shortUrl(d.official_url)}
             </a>
           </p>
@@ -392,7 +392,8 @@ function Summary({ detail }: { detail: Detail }) {
           {detail.official_url && (
             <>
               <a href={detail.official_url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto")}>
-                前往官方網站 ↗
+                前往官方網站
+                <ExternalLink aria-hidden="true" />
               </a>
               {/* ADR-113：連到的是哪一頁（學程首頁或申請頁），點之前就看得出來 */}
               <p className="wrap-anywhere text-xs text-muted-foreground">{shortUrl(detail.official_url)}</p>

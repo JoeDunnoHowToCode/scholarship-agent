@@ -63,7 +63,12 @@ from app.features.scholarships.summary import (
     reusable_summary,
 )
 from app.features.sources.catalogue import CATALOGUE_URL
-from app.features.sources.fetch import SNAPSHOT_DIR, in_shard, latest_snapshot, snapshot_store
+from app.features.sources.fetch import (
+    SNAPSHOT_DIR,
+    in_shard,
+    latest_snapshot,
+    snapshot_store,
+)
 from app.features.sources.models import Discovery, FetchMethod, Snapshot, Source
 from app.shared.db import SessionLocal
 from app.shared.settings import settings

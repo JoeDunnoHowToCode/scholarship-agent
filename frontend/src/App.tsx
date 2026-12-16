@@ -6,6 +6,7 @@ import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { NotFound } from "@/components/not-found";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { useAuth } from "@/lib/auth";
+import About from "@/pages/About";
 import Ask from "@/pages/Ask";
 import Home from "@/pages/Home";
 import Logs from "@/pages/Logs";
@@ -33,6 +34,7 @@ export default function App() {
     <Routes>
       {/* 管理員的首頁暫時是列表；段 5 做好「今天」頁後改轉到 /today */}
       <Route path="/" element={auth.isAdmin ? <Navigate to={{ pathname: "/scholarships", search }} replace /> : <Home />} />
+      <Route path="/about" element={<About />} />
       <Route path="/scholarships" element={<ScholarshipList />} />
       <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
       {/* 工作台的路由只在管理員登入後才存在（ADR-154）：沒登入的人開這些網址會落到最後的「找不到頁面」，

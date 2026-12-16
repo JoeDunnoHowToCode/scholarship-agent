@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 
 from app.core.storage import gcs, local
+from app.features.sources import fetch
+from app.shared.settings import Settings, settings
 from tests.fake_gcs import FakeBucket
 
 KEY = "89/20261107T031500Z_ab12cd34ef56.html"
@@ -56,3 +58,28 @@ def test_gcs_store_without_a_prefix_uses_the_key_as_is() -> None:
 def test_gcs_store_raises_file_not_found_for_a_missing_key() -> None:
     with pytest.raises(FileNotFoundError):  # 和本機一樣，呼叫的人不用認得 Google 的例外
         gcs.GcsSnapshotStore(FakeBucket()).read_bytes(KEY)
+
+
+def test_factory_uses_the_local_folder_by_default(tmp_path: Path) -> None:
+    assert Settings.model_fields["snapshot_backend"].default == "local"
+    fetch.snapshot_store().write_bytes(KEY, b"x")
+    assert (tmp_path / KEY).read_bytes() == b"x"
+
+
+def test_factory_uses_the_configured_bucket_and_prefix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    buckets = {"my-bucket": FakeBucket()}
+    monkeypatch.setattr(gcs, "open_bucket", buckets.__getitem__)
+    monkeypatch.setattr(settings, "snapshot_backend", "gcs")
+    monkeypatch.setattr(settings, "gcs_snapshot_bucket", "my-bucket")
+    monkeypatch.setattr(settings, "gcs_snapshot_prefix", "snapshots")
+    fetch.snapshot_store().write_bytes(KEY, b"x")
+    assert list(buckets["my-bucket"].objects) == [f"snapshots/{KEY}"]
+    assert not (tmp_path / KEY).exists()
+
+
+def test_factory_refuses_gcs_without_a_bucket(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 不能默默退回本機：雲端的硬碟每次重開就清空，快照會不見
+    monkeypatch.setattr(settings, "snapshot_backend", "gcs")
+    monkeypatch.setattr(settings, "gcs_snapshot_bucket", None)
+    with pytest.raises(RuntimeError, match="GCS_SNAPSHOT_BUCKET"):
+        fetch.snapshot_store()

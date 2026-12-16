@@ -1,0 +1,89 @@
+import { Menu } from "@base-ui/react/menu";
+import { Bell, CircleUserRound, GraduationCap, MessageCircleQuestion, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link, useLocation } from "react-router";
+
+import { ShellFooter } from "@/components/layout/VisitorShell";
+
+// 工作台的主要頁面（ADR-157）。isCurrent 判斷「現在是不是在這一頁」：獎學金包含列表與每一筆的詳細頁
+const MAIN_LINKS: { to: string; label: string; icon: LucideIcon; isCurrent: (pathname: string) => boolean }[] = [
+  { to: "/", label: "獎學金", icon: GraduationCap, isCurrent: (pathname) => pathname === "/" || pathname.startsWith("/scholarships") },
+  { to: "/ask", label: "問答", icon: MessageCircleQuestion, isCurrent: (pathname) => pathname.startsWith("/ask") },
+  { to: "/notifications", label: "通知", icon: Bell, isCurrent: (pathname) => pathname.startsWith("/notifications") },
+];
+// 不常用的頁面收在右上角的帳號選單
+const ACCOUNT_LINKS = [
+  { to: "/profile", label: "個人資料" },
+  { to: "/settings", label: "設定" },
+  { to: "/logs", label: "紀錄" },
+];
+
+const menuItemClass = "block rounded-md px-3 py-2.5 outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground";
+
+function AccountMenu({ showLogout, onLogout }: { showLogout: boolean; onLogout: () => void }) {
+  return (
+    <Menu.Root>
+      {/* 只有圖示的按鈕要有 aria-label，螢幕閱讀器才唸得出來 */}
+      <Menu.Trigger
+        aria-label="帳號選單"
+        className="flex size-11 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-route"
+      >
+        <CircleUserRound className="size-6" aria-hidden="true" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner sideOffset={8} align="end" className="z-50 outline-none">
+          <Menu.Popup className="min-w-40 rounded-xl bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none">
+            {ACCOUNT_LINKS.map((link) => (
+              <Menu.LinkItem key={link.to} closeOnClick render={<Link to={link.to} />} className={menuItemClass}>
+                {link.label}
+              </Menu.LinkItem>
+            ))}
+            {/* 本機單人模式（local_owner）沒有登入這件事，所以也沒有登出 */}
+            {showLogout && (
+              <Menu.Item closeOnClick onClick={onLogout} className={`${menuItemClass} mt-1 w-full cursor-pointer border-t border-border text-left text-destructive`}>
+                登出
+              </Menu.Item>
+            )}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+// 管理員登入後的外框（ADR-157）：深綠的頂端導覽列、帳號選單、內容、頁尾
+export function WorkspaceShell({ showLogout, onLogout, children }: { showLogout: boolean; onLogout: () => void; children: ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="bg-primary text-primary-foreground">
+        <div className="mx-auto flex h-16 max-w-[1040px] items-center gap-6 px-6">
+          <Link to="/" className="font-heading text-lg font-black whitespace-nowrap">
+            留學獎學金
+          </Link>
+          <nav aria-label="主要導覽" className="flex h-full items-stretch gap-6">
+            {MAIN_LINKS.map((link) => {
+              const current = link.isCurrent(pathname);
+              return (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  aria-current={current ? "page" : undefined}
+                  // 目前頁：粗體加亮橘底線（MASTER.md 第 5 節）；其他頁的底線是透明的，字才不會上下跳
+                  className={`flex items-center border-b-2 text-sm whitespace-nowrap ${current ? "border-route font-bold" : "border-transparent text-primary-foreground/80 hover:text-primary-foreground"}`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+          <div className="ml-auto">
+            <AccountMenu showLogout={showLogout} onLogout={onLogout} />
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-[1040px] px-6 py-6">{children}</main>
+      <ShellFooter />
+    </div>
+  );
+}

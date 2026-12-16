@@ -1,6 +1,6 @@
 # 全站 UI/UX 重新設計計畫（2026-12-16）
 
-狀態：**等使用者核准**（待決定 1 已選；待決定 2 等使用者釐清訪客登入的範圍）。核准前不動 `frontend/src` 與 `backend/app`。
+狀態：**等使用者核准**（待決定 1、2 都已選定）。核准前不動 `frontend/src` 與 `backend/app`。
 
 - 設計系統：`design-system/scholarship-agent/MASTER.md`（顏色、字體、元件規則、交付前檢查清單）
 - 範例圖（畫布，僅擁有者可看）：<https://claude.ai/artifact/KkbHcWShs8CBAfjBFN7aFy>
@@ -67,14 +67,15 @@
 
 下面清單裡的指令都在 `frontend/` 目錄下執行。
 
-### 待決定 2：訪客看得到「登入」嗎？
+### 待決定 2：訪客登入與「登入」的位置
 
-**背景**：登入只給白名單管理員（ADR-154），訪客登入不了。範例圖把「登入」放在訪客導覽列右上角。
+**使用者 2026-12-16 選定：這次不做訪客登入；「登入」放頁尾，寫「管理員登入」。**
 
-| 選項 | 做什麼 | 取捨 |
-| --- | --- | --- |
-| A 放在頁尾，寫「管理員登入」 | 導覽列只有獎學金、關於 | 訪客不會誤以為可以註冊；你自己登入要捲到頁尾或直接開 `/today` |
-| B 留在導覽列右上角 | 照範例圖 | 你登入最方便；訪客點了會看到「不在白名單」 |
+查到的現況（`origin/main`）：只有一種登入。`auth_callback` 只放行 `ALLOWED_ADMIN_EMAILS` 白名單裡的 Google 帳號，其他人回 403 且不建立帳號；`users.role` 註解寫「admin 或 user」，但程式只會建立 `admin`。一般使用者帳號屬於 ADR-154 延後的 v2 多人版。
+
+比過的選項：A 這次不做（選定）；B 只做收藏（要新資料表、開放一般人建立帳號）；C 完整多人版（每人評分與問答的 AI 費用、Telegram 綁定、隱私）。
+
+後果：訪客導覽列只有「獎學金」「關於」；頁尾有「管理員登入」連到 `/api/auth/login`。之後若做訪客登入，訪客會用同一套工作台外框，只是能看到的頁面較少，視覺不用重來。
 
 ## 4. 設計草圖
 
@@ -138,7 +139,7 @@
 
 ### 4.6 這次不做
 
-- 多人註冊、訪客帳號、訪客的個人化（ADR-052 仍延後）。
+- 訪客登入、多人註冊、訪客的個人化或收藏（使用者 12-16 選「這次不做」；ADR-052、ADR-154 的 v2 多人版仍延後）。
 - 改評分、抽取、通知內容的邏輯；Telegram 訊息的格式。
 - 動畫套件（GSAP 等）、頁面轉場動畫。
 - 多語系（只有繁體中文）。
@@ -200,7 +201,7 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 
 ### 段 2：外框與導覽（`App.tsx`、`components/layout/*`）
 
-- [ ] 訪客的導覽列只有「獎學金」「關於」（「登入」位置依待決定 2） -> verify: `npm test`（`components/layout/VisitorShell.test`）
+- [ ] 訪客的導覽列只有「獎學金」「關於」；頁尾有「管理員登入」連到 `/api/auth/login` -> verify: `npm test`（`components/layout/VisitorShell.test`）
 - [ ] 管理員的導覽有今天、獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`（`WorkspaceShell.test`）
 - [ ] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`（`WorkspaceShell.test`）
 - [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `npm test`（`WorkspaceShell.test`；選 B 時用真的視窗寬度）

@@ -53,3 +53,24 @@ test('內文字體是 Noto Sans TC，載不到時退回系統的中文字體', a
   await page.close()
   assert.match(fonts, /^"?Noto Sans TC"?, .*PingFang TC.*sans-serif$/)
 })
+
+test('主要按鈕是膠囊形、至少 44px 高、赭紅底白字', async () => {
+  const page = await browser.newPage()
+  await page.goto(home, { waitUntil: 'networkidle' })
+  // 首頁的「搜尋」是這一頁的主要按鈕
+  const button = await page.getByRole('button', { name: '搜尋' }).evaluate((element) => {
+    const style = getComputedStyle(element)
+    const probe = document.body.appendChild(document.createElement('span'))
+    probe.style.backgroundColor = 'var(--cta)'
+    const cta = getComputedStyle(probe).backgroundColor
+    probe.style.backgroundColor = '#ffffff'
+    const white = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return { height: element.getBoundingClientRect().height, radius: parseFloat(style.borderTopLeftRadius), isCta: style.backgroundColor === cta, isWhiteText: style.color === white }
+  })
+  await page.close()
+  assert.ok(button.height >= 44, `高度只有 ${button.height}px`)
+  assert.ok(button.radius >= button.height / 2, `圓角 ${button.radius}px 不到高度的一半`)
+  assert.ok(button.isCta, '底色不是 --cta')
+  assert.ok(button.isWhiteText, '字不是白色')
+})

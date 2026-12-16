@@ -5,7 +5,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { api, unwrap } from "@/api/client";
 import { BoardingPass } from "@/components/boarding-pass";
 import { RouteMap } from "@/components/route-map";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // 首頁最多列幾筆；完整的在列表頁
@@ -75,8 +75,9 @@ export default function Home() {
           ))}
         </div>
         {open.data && (
-          <Link to="/scholarships" className={buttonVariants({ variant: "outline" })}>
-            {rows.length > SHOWN ? `看全部 ${rows.length} 筆開放中的獎學金` : "看所有獎學金"}
+          // 文字連結，不是第二顆主要按鈕（一個畫面只有一顆）；高度仍有 44px 好點
+          <Link to="/scholarships" className="inline-flex h-11 items-center font-bold text-highlight underline-offset-4 hover:underline">
+            {rows.length > SHOWN ? `看全部 ${rows.length} 筆開放中的獎學金` : "看所有獎學金"} →
           </Link>
         )}
       </section>

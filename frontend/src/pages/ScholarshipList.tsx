@@ -164,34 +164,41 @@ export default function ScholarshipList() {
           </Button>
         )}
       </form>
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-        {/* 常用的篩選做成按鈕（MASTER.md 第 5 節）：按一下套用，再按一下取消 */}
-        <div className="flex flex-wrap gap-2" role="group" aria-label="篩選">
-          <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
-            只看開放中
-          </Chip>
-          {Object.entries(DEGREE_NAMES).map(([value, label]) => (
-            <Chip key={value} pressed={filters.degree === value} onClick={() => update({ degree: filters.degree === value ? ALL : value })}>
-              {label}
+      <div className="space-y-3">
+        {/* 第一排：常用的篩選做成按鈕（MASTER.md 第 5 節），按一下套用，再按一下取消 */}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="篩選">
+            <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
+              只看開放中
             </Chip>
-          ))}
-        </div>
-        {isAdmin && (
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="排序">
-            <Chip pressed={!byDeadline} onClick={() => update({ sort: "" })}>
-              依適合度
-            </Chip>
-            <Chip pressed={byDeadline} onClick={() => update({ sort: "deadline" })}>
-              依截止日
+            {Object.entries(DEGREE_NAMES).map(([value, label]) => (
+              <Chip key={value} pressed={filters.degree === value} onClick={() => update({ degree: filters.degree === value ? ALL : value })}>
+                {label}
+              </Chip>
+            ))}
+            {/* 手機上國家、日期、已封存收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
+            <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">
+              {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
             </Chip>
           </div>
-        )}
-        {/* contents：打開時這一組直接排進外層的 flex；手機上收起時整組隱藏 */}
-        <div className={moreOpen ? "contents" : "hidden sm:contents"}>
+          {isAdmin && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="排序">
+              <span className="text-sm text-muted-foreground">排序</span>
+              <Chip pressed={!byDeadline} onClick={() => update({ sort: "" })}>
+                依適合度
+              </Chip>
+              <Chip pressed={byDeadline} onClick={() => update({ sort: "deadline" })}>
+                依截止日
+              </Chip>
+            </div>
+          )}
+        </div>
+        {/* 第二排：國家、截止日範圍、已封存 */}
+        <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
           <div className="space-y-1">
             <Label>留學國家</Label>
             <Select items={countryItems} value={filters.country} onValueChange={(value) => update({ country: value ?? ALL })}>
-              <SelectTrigger className="w-44">
+              <SelectTrigger className="h-11! w-44 rounded-full bg-card px-4">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -205,27 +212,17 @@ export default function ScholarshipList() {
           </div>
           <div className="space-y-1">
             <Label htmlFor="after">截止日期從</Label>
-            <Input id="after" type="date" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
+            <Input id="after" type="date" className="h-11 rounded-full bg-card px-4" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
           </div>
           <div className="space-y-1">
             <Label htmlFor="before">截止日期到</Label>
-            <Input id="before" type="date" value={filters.before} onChange={(event) => update({ before: event.target.value })} />
+            <Input id="before" type="date" className="h-11 rounded-full bg-card px-4" value={filters.before} onChange={(event) => update({ before: event.target.value })} />
           </div>
-          <Label className="flex items-center gap-2 pb-2">
+          <Label className="flex h-11 items-center gap-2">
             <Switch checked={filters.archived} onCheckedChange={(checked) => update({ archived: checked })} />
             顯示已封存
           </Label>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={cn("mb-1 sm:hidden", moreOpen && "bg-muted")}
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen(!moreOpen)}
-        >
-          {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
-        </Button>
       </div>
 
       {isAdmin && list.data?.scores_outdated && (
@@ -317,16 +314,22 @@ export default function ScholarshipList() {
   );
 }
 
-// 篩選鈕：膠囊形、高 44px；選中時是品牌色底，並用 aria-pressed 告訴螢幕閱讀器
-function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
+// 篩選鈕：膠囊形、高 44px；選中時是品牌色底，並用 aria-pressed 告訴螢幕閱讀器。
+// expanded：這顆鈕是用來展開、收起一塊內容時才給（aria-expanded）
+function Chip({ pressed, expanded, onClick, className, children }: { pressed: boolean; expanded?: boolean; onClick: () => void; className?: string; children: ReactNode }) {
   return (
     <button
       type="button"
-      aria-pressed={pressed}
+      aria-pressed={expanded === undefined ? pressed : undefined}
+      aria-expanded={expanded}
       onClick={onClick}
       className={cn(
         "h-11 cursor-pointer rounded-full border px-4 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        pressed ? "border-primary bg-primary font-bold text-primary-foreground" : "border-border bg-card hover:border-brand-text",
+        // 深色模式的頁面底本身就是深綠，品牌色底看不出選中，所以改用淺綠底配深色字
+        pressed
+          ? "border-primary bg-primary font-bold text-primary-foreground dark:border-brand-text dark:bg-brand-text dark:text-background"
+          : "border-border bg-card hover:border-brand-text",
+        className,
       )}
     >
       {children}

@@ -1,5 +1,7 @@
 // 訪客首頁的航線大圖（MASTER.md 第 8 節）：從台北飛向歐洲幾個城市的航線。
 // 純裝飾，所以 aria-hidden（螢幕閱讀器會略過）。寬螢幕與手機各一張構圖，用 640px 斷點切換顯示哪一張。
+// 圖一律完整顯示（meet），不裁切：任何寬度五個城市都看得到；經緯線故意畫得比圖大，並讓它超出圖的範圍
+// （overflow-visible），所以大圖區再寬再高，背景的線都鋪得滿。
 // 顏色用樣式變數：--primary-foreground 是米白、--route 是亮橘；大圖在淺色與深色模式下相同。
 
 const LINES = { fill: "none", stroke: "var(--primary-foreground)" } as const;
@@ -9,13 +11,13 @@ export function RouteMap() {
   return (
     <>
       {/* 寬螢幕：橫式 */}
-      <svg aria-hidden="true" viewBox="0 0 1200 640" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 hidden size-full sm:block">
+      <svg aria-hidden="true" viewBox="0 -24 1200 664" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 hidden size-full overflow-visible sm:block">
         {/* 淡色的經緯線 */}
         <g {...LINES} strokeOpacity="0.1" strokeWidth="1">
           <ellipse cx="600" cy="760" rx="980" ry="620" />
           <ellipse cx="600" cy="760" rx="820" ry="500" />
           <ellipse cx="600" cy="760" rx="660" ry="380" />
-          <path d="M600 0V640M300 0L420 640M900 0L780 640M40 0L250 640M1160 0L950 640" />
+          <path d="M600 -640V1280M180 -640L540 1280M1020 -640L660 1280M-170 -640L460 1280M1370 -640L740 1280" />
         </g>
         {/* 三條虛線航線：阿姆斯特丹、柏林、斯德哥爾摩 */}
         <g {...LINES} strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" strokeDasharray="1 9">
@@ -42,12 +44,12 @@ export function RouteMap() {
         </g>
       </svg>
       {/* 手機：直式，五個城市都在畫面上半部，下半部留給標題 */}
-      <svg aria-hidden="true" viewBox="0 0 390 656" preserveAspectRatio="xMidYMin slice" className="absolute inset-0 size-full sm:hidden">
+      <svg aria-hidden="true" viewBox="0 0 390 656" preserveAspectRatio="xMidYMin meet" className="absolute inset-0 size-full overflow-visible sm:hidden">
         <g {...LINES} strokeOpacity="0.1" strokeWidth="1">
           <ellipse cx="195" cy="700" rx="520" ry="640" />
           <ellipse cx="195" cy="700" rx="400" ry="520" />
           <ellipse cx="195" cy="700" rx="280" ry="400" />
-          <path d="M195 0V656M70 0L120 656M320 0L270 656" />
+          <path d="M195 -656V1312M20 -656L170 1312M370 -656L220 1312" />
         </g>
         <g {...LINES} strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" strokeDasharray="1 8">
           <path d="M338 286Q250 70 120 150" />

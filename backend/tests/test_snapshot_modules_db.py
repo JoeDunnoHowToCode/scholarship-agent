@@ -18,8 +18,10 @@ from sqlalchemy.orm import Session
 from app.core.fetch.base import FetchResult
 from app.core.storage import gcs
 from app.features.scholarships import extract, pdfs
-from app.features.scholarships.models import main_of
+from app.features.scholarships.models import EMBEDDING_DIMENSIONS, main_of
 from app.features.scholarships.schemas import Outline
+from app.features.search import index
+from app.features.search.models import Chunk
 from app.features.sources import catalogue, fetch
 from app.features.sources.models import Snapshot, Source, SourceKind
 from app.shared.db import SessionLocal
@@ -167,3 +169,29 @@ def test_pdfs_finds_links_on_pages_in_the_store(session: Session, bucket: FakeBu
     with without_local_files():
         links = pdfs.pdf_links(session, source)
     assert [link.url for link in links] == [f"{URL}guide.pdf"]
+
+
+class FakeEmbedder:
+    model_id = "fake-embedder"
+
+    def embed_documents(self, items: list[tuple[str, str]]) -> list[list[float]]:
+        return [[0.1] * EMBEDDING_DIMENSIONS for _ in items]
+
+
+@pytest.mark.parametrize(
+    ("objects", "expected"),
+    [
+        ({"doc/a.html": b"<html><body><p>Web text.</p></body></html>"}, ["Web text."]),
+        ({"doc/a.pdf": b"%PDF", "doc/a.pdf.transcribe-1.json": b'["Transcript text."]'}, ["Transcript text."]),
+        ({"doc/a.pdf": b"%PDF"}, []),  # 還沒有轉錄稿：跳過，不出錯
+    ],
+)
+def test_index_reads_pages_and_transcripts_from_the_store(
+    session: Session, bucket: FakeBucket, objects: dict[str, bytes], expected: list[str]
+) -> None:
+    source = new_source(session)
+    add_snapshot(session, source, next(iter(objects)))
+    bucket.objects |= objects
+    with without_local_files():
+        index.index_source(session, PdfLLM(), FakeEmbedder(), source)
+    assert session.scalars(select(Chunk.text).where(Chunk.source_id == source.id)).all() == expected

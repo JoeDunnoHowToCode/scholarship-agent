@@ -5,7 +5,6 @@ import { api, unwrap, type Schemas } from "@/api/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CountryMultiSelect, CountrySelect, type CountryOption } from "@/components/country-picker";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { TagInput } from "@/components/tag-input";
 import { Label } from "@/components/ui/label";
@@ -62,9 +61,8 @@ export default function ProfilePage() {
     );
   // 用版本號當 key：存檔後版本號變了，表單就用新的資料重新開始
   return (
-    <div className="space-y-4">
-      {/* 每頁一個頁面標題，和其他頁一致（docs/ui-review-2.md D4） */}
-      <h1 className="text-xl font-semibold">個人資料</h1>
+    <div className="space-y-6">
+      <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black">個人資料</h1>
       <ProfileForm key={profile.data?.version ?? 0} initial={profile.data} save={save} countries={countries.data} />
     </div>
   );
@@ -81,6 +79,9 @@ function ProfileForm({ initial, save, countries }: { initial: Profile | null; sa
   const [major, setMajor] = useState(initial?.current_major ?? "");
   const [fields, setFields] = useState<string[]>(initial?.target_fields ?? []);
   const [targets, setTargets] = useState<string[]>(initial?.target_countries ?? []);
+  // 按過存檔才檢查必填，一打開頁面不會先看到錯誤
+  const [tried, setTried] = useState(false);
+  const missing = tried && !nationality;
   // 有沒有改了還沒存（docs/ui-review-2.md D3）
   const dirty =
     nationality !== (initial?.nationality ?? "") ||
@@ -98,6 +99,11 @@ function ProfileForm({ initial, save, countries }: { initial: Profile | null; sa
   }, [dirty]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    setTried(true);
+    if (!nationality) {
+      document.getElementById("nationality")?.focus(); // 把游標帶到要修正的欄位
+      return;
+    }
     save.mutate({
       nationality,
       target_degree: degree,
@@ -107,75 +113,71 @@ function ProfileForm({ initial, save, countries }: { initial: Profile | null; sa
     });
   };
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="sr-only">個人資料</CardTitle>
-        {/* 送給 AI 的欄位見 ADR-055；畫面上只寫白話，不寫 ADR 編號（docs/ui-review-2.md A3） */}
-        <CardDescription>
-          只存在這台電腦的資料庫；送給 AI 的只有目前科系與想讀的領域。存檔後，評分會在背景重新計算。
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-1">
-            <Label htmlFor="nationality">國籍（必填）</Label>
-            <CountrySelect
-              id="nationality"
-              options={countries}
-              value={nationality ? optionsOf([nationality])[0] : null}
-              onChange={(option) => setNationality(option?.code ?? "")}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label>想讀的學位（必填）</Label>
-            <Select items={DEGREE_ITEMS} value={degree} onValueChange={(value) => value && setDegree(value as Degree)}>
-              <SelectTrigger className="w-32">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DEGREE_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="major">目前科系（選填）</Label>
-            <Input id="major" value={major} onChange={(event) => setMajor(event.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="fields">想讀的領域（選填，可加多個）</Label>
-            <TagInput id="fields" value={fields} onChange={setFields} placeholder="打完按 Enter 加一個，例如 Data Science" />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="countries">想去的國家（選填，可選多個）</Label>
-            <CountryMultiSelect
-              id="countries"
-              options={countries}
-              value={optionsOf(targets)}
-              onChange={(options) => setTargets(options.map((option) => option.code))}
-            />
-          </div>
-          {save.isError && (
-            <Alert variant="destructive">
-              <AlertTitle>沒有存檔</AlertTitle>
-              <AlertDescription>{save.error.message}</AlertDescription>
-            </Alert>
-          )}
-          <div className="flex items-center gap-3">
-            <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? "存檔中…" : "存檔"}
-            </Button>
-            {dirty ? (
-              <span className="text-sm text-muted-foreground">有修改還沒存檔</span>
-            ) : (
-              save.isSuccess && <span className="text-sm text-muted-foreground">已存檔</span>
-            )}
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+    <form onSubmit={submit} noValidate className="space-y-6 rounded-2xl bg-card p-6">
+      {/* 送給 AI 的欄位見 ADR-055；畫面上只寫白話，不寫 ADR 編號（docs/ui-review-2.md A3） */}
+      <p className="text-sm text-muted-foreground">只存在這個網站的資料庫；送給 AI 的只有目前科系與想讀的領域。存檔後，適合度會在背景重新計算。</p>
+      <div className="space-y-2">
+        <Label htmlFor="nationality">國籍（必填）</Label>
+        <CountrySelect
+          id="nationality"
+          options={countries}
+          value={nationality ? optionsOf([nationality])[0] : null}
+          onChange={(option) => setNationality(option?.code ?? "")}
+          errorId={missing ? "nationality-error" : undefined}
+        />
+        {missing && (
+          <p id="nationality-error" className="text-sm text-destructive">
+            請選一個國籍，才能判斷你能不能申請。
+          </p>
+        )}
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="degree">想讀的學位（必填）</Label>
+        <Select items={DEGREE_ITEMS} value={degree} onValueChange={(value) => value && setDegree(value as Degree)}>
+          <SelectTrigger id="degree" className="w-40 rounded-xl px-4 text-base data-[size=default]:h-12">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DEGREE_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="major">目前科系（選填）</Label>
+        <Input id="major" className="h-12 rounded-xl px-4 md:text-base" value={major} onChange={(event) => setMajor(event.target.value)} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="fields">想讀的領域（選填，可加多個）</Label>
+        <TagInput id="fields" value={fields} onChange={setFields} placeholder="打完按 Enter 加一個，例如 Data Science" />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="countries">想去的國家（選填，可選多個）</Label>
+        <CountryMultiSelect
+          id="countries"
+          options={countries}
+          value={optionsOf(targets)}
+          onChange={(options) => setTargets(options.map((option) => option.code))}
+        />
+      </div>
+      {save.isError && (
+        <Alert variant="destructive">
+          <AlertTitle>沒有存檔</AlertTitle>
+          <AlertDescription>{save.error.message}</AlertDescription>
+        </Alert>
+      )}
+      <div className="flex items-center gap-3">
+        <Button type="submit" disabled={save.isPending}>
+          {save.isPending ? "存檔中…" : "存檔"}
+        </Button>
+        {/* role="status"：內容改變時，螢幕閱讀器會唸出來 */}
+        <p role="status" className="text-sm text-muted-foreground">
+          {dirty ? "有修改還沒存檔" : save.isSuccess ? "已存檔。適合度會在背景重新計算。" : ""}
+        </p>
+      </div>
+    </form>
   );
 }

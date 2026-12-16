@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, unwrap } from "@/api/client";
+import { PageSkeleton } from "@/components/page-skeleton";
+import { SectionCard } from "@/components/section-card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageSkeleton } from "@/components/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AGENT_RESULT_NAMES, AGENT_TASK_NAMES, FEATURE_NAMES, nameOf, taipeiTime } from "@/lib/labels";
 
@@ -33,53 +33,56 @@ export default function Logs() {
   const used = costs.data.cap_ntd > 0 ? Math.min(100, (costs.data.month_ntd / costs.data.cap_ntd) * 100) : 0;
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold">紀錄</h1>
-      <Card>
-        <CardHeader>
-          <CardTitle>本月 AI 費用</CardTitle>
-          <CardDescription>以台灣時間的月份計算；每次 AI 呼叫都記一筆。</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm">
-          <p className="text-lg font-semibold">
-            {ntd(costs.data.month_ntd)} <span className="text-sm font-normal text-muted-foreground">／ 上限 {ntd(costs.data.cap_ntd)}</span>
-          </p>
-          <div className="h-2 w-full rounded bg-muted" role="progressbar" aria-valuenow={Math.round(used)} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-2 rounded bg-brand-text" style={{ width: `${used}%` }} />
+      <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black">紀錄</h1>
+      <SectionCard id="costs" title="本月 AI 費用">
+        <p className="font-mono text-3xl font-semibold tabular-nums">
+          {ntd(costs.data.month_ntd)} <span className="font-sans text-sm font-normal text-muted-foreground">／ 上限 {ntd(costs.data.cap_ntd)}</span>
+        </p>
+        <div
+          className="h-2 w-full overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="本月已用的費用比例"
+          aria-valuenow={Math.round(used)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div className="h-2 rounded-full bg-brand-text" style={{ width: `${used}%` }} />
+        </div>
+        <p className="text-sm text-muted-foreground">以台灣時間的月份計算；每次 AI 呼叫都記一筆。</p>
+        <div className="flex flex-wrap gap-x-12 gap-y-6">
+          <CostList title="本月，依功能分" rows={costs.data.by_feature.map((f) => ({ label: `${nameOf(FEATURE_NAMES, f.feature)}（${f.calls} 次）`, ntd: f.ntd }))} />
+          <CostList title="最近 7 天" rows={costs.data.by_day.map((d) => ({ label: d.day.slice(5), ntd: d.ntd }))} />
+        </div>
+      </SectionCard>
+      <SectionCard id="runs" title="自動找網站的紀錄">
+        <p className="text-sm text-muted-foreground">最近 30 次；點「看每一步」看它搜了什麼、打開了哪些網頁。全文只留 30 天，之後只剩摘要。</p>
+        {runs.isPending && <Skeleton className="h-24 w-full" />}
+        {runs.isError && <p className="text-sm text-destructive">{runs.error.message}</p>}
+        {runs.data?.length === 0 && <p className="text-sm text-muted-foreground">還沒有紀錄。</p>}
+        <ul className="divide-y">
+          {runs.data?.map((run) => (
+            <RunRow key={run.id} run={run} />
+          ))}
+        </ul>
+      </SectionCard>
+    </div>
+  );
+}
+
+// 費用清單：左邊是項目，右邊是金額
+function CostList({ title, rows }: { title: string; rows: { label: string; ntd: number }[] }) {
+  return (
+    <div className="min-w-0 flex-[1_1_260px]">
+      <h3 className="pb-1 text-sm font-bold">{title}</h3>
+      {rows.length === 0 && <p className="text-sm text-muted-foreground">還沒有</p>}
+      <dl className="divide-y">
+        {rows.map((row) => (
+          <div key={row.label} className="flex justify-between gap-4 py-2 text-sm">
+            <dt>{row.label}</dt>
+            <dd className="font-mono tabular-nums">{ntd(row.ntd)}</dd>
           </div>
-          <div className="grid gap-6 sm:grid-cols-2">
-            <div>
-              <p className="mb-1 font-medium">依功能（本月）</p>
-              {costs.data.by_feature.map((f) => (
-                <p key={f.feature} className="flex justify-between">
-                  <span>{nameOf(FEATURE_NAMES, f.feature)}（{f.calls} 次）</span>
-                  <span className="tabular-nums">{ntd(f.ntd)}</span>
-                </p>
-              ))}
-            </div>
-            <div>
-              <p className="mb-1 font-medium">最近 7 天</p>
-              {costs.data.by_day.map((d) => (
-                <p key={d.day} className="flex justify-between">
-                  <span>{d.day.slice(5)}</span>
-                  <span className="tabular-nums">{ntd(d.ntd)}</span>
-                </p>
-              ))}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>自動找網站的紀錄</CardTitle>
-          <CardDescription>最近 30 次；點「看每一步」看它搜了什麼、打開了哪些網頁。全文只留 30 天，之後只剩摘要。</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {runs.isPending && <Skeleton className="h-24 w-full" />}
-          {runs.isError && <p className="text-sm text-destructive">{runs.error.message}</p>}
-          {runs.data?.length === 0 && <p className="text-sm text-muted-foreground">還沒有</p>}
-          {runs.data?.map((run) => <RunRow key={run.id} run={run} />)}
-        </CardContent>
-      </Card>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -92,36 +95,37 @@ function RunRow({ run }: { run: { id: number; task: string; target: string | nul
     enabled: open, // 點開才抓
   });
   return (
-    <div className="space-y-2 border-b pb-3 text-sm last:border-b-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{nameOf(AGENT_TASK_NAMES, run.task)}</span>
+    <li className="space-y-2 py-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-bold">{nameOf(AGENT_TASK_NAMES, run.task)}</span>
         <Badge variant={run.result === "done" ? "secondary" : run.result === "error" ? "destructive" : "outline"}>
           {run.result ? nameOf(AGENT_RESULT_NAMES, run.result) : "進行中"}
         </Badge>
-        <span className="text-muted-foreground">
-          {taipeiTime(run.started_at)}｜{run.steps} 步｜{ntd(run.ntd)}
-          {run.target && `｜${run.target}`}
-        </span>
-        <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>
+        <Button variant="outline" className="ml-auto" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "收起" : "看每一步"}
         </Button>
       </div>
-      {run.final_text && <p className="text-muted-foreground">{run.final_text}</p>}
+      <p className="text-sm text-muted-foreground wrap-anywhere">
+        <span className="font-mono">{taipeiTime(run.started_at)}</span>｜{run.steps} 步｜{ntd(run.ntd)}
+        {run.target && `｜${run.target}`}
+      </p>
+      {run.final_text && <p className="text-sm wrap-anywhere">{run.final_text}</p>}
       {open && (
-        <div className="space-y-2 rounded bg-muted/50 p-3">
+        <ol className="space-y-4 rounded-xl bg-muted p-4">
           {steps.isPending && <Skeleton className="h-16 w-full" />}
+          {steps.isError && <p className="text-sm text-destructive">{steps.error.message}</p>}
           {steps.data?.map((step, index) => (
-            <div key={index}>
-              <p className="text-xs font-medium">
+            <li key={index} className="space-y-1">
+              <p className="text-sm font-bold wrap-anywhere">
                 第 {step.number} 步・{step.kind === "tool" ? nameOf(TOOL_NAMES, step.tool) : "AI 回覆"}
                 {/* 工具的參數只列值（例如搜尋字、網址），不顯示 JSON */}
-                {step.args && <span className="font-normal text-muted-foreground">　{Object.values(step.args).map(String).join("、")}</span>}
+                {step.args && <span className="font-normal">　{Object.values(step.args).map(String).join("、")}</span>}
               </p>
-              <p className="wrap-anywhere whitespace-pre-wrap text-xs text-muted-foreground">{step.full_text ?? step.summary}</p>
-            </div>
+              <p className="text-sm wrap-anywhere whitespace-pre-wrap">{step.full_text ?? step.summary}</p>
+            </li>
           ))}
-        </div>
+        </ol>
       )}
-    </div>
+    </li>
   );
 }

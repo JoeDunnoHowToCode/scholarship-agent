@@ -18,7 +18,7 @@ const keepEnterInside = (event: React.KeyboardEvent) => {
 };
 
 const fieldClass =
-  "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-sm focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50";
+  "flex min-h-12 w-full flex-wrap items-center gap-2 rounded-xl border border-input bg-transparent px-2 py-0.5 text-base focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive";
 
 function Popup() {
   return (
@@ -31,7 +31,7 @@ function Popup() {
               <Combobox.Item
                 key={item.code}
                 value={item}
-                className="flex cursor-default items-center justify-between gap-2 rounded-md px-2 py-1.5 outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
+                className="flex min-h-11 cursor-default items-center justify-between gap-2 rounded-md px-3 py-1.5 outline-none select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground"
               >
                 <span>{item.name}</span>
                 <span className="text-xs text-muted-foreground">{item.code}</span>
@@ -50,11 +50,13 @@ export function CountrySelect({
   options,
   value,
   onChange,
+  errorId,
 }: {
   id?: string;
   options: CountryOption[];
   value: CountryOption | null;
   onChange: (value: CountryOption | null) => void;
+  errorId?: string; // 有錯誤時，錯誤訊息那個元素的 id；螢幕閱讀器會一起唸出來
 }) {
   return (
     <Combobox.Root
@@ -66,8 +68,14 @@ export function CountrySelect({
       filter={matches}
       autoHighlight
     >
-      <div className={cn(fieldClass, "max-w-64")} onKeyDown={keepEnterInside}>
-        <Combobox.Input id={id} placeholder="打中文或國碼搜尋，例如 台灣、TW" className="min-w-0 flex-1 bg-transparent px-1 outline-none" />
+      <div className={cn(fieldClass, "max-w-80")} onKeyDown={keepEnterInside}>
+        <Combobox.Input
+          id={id}
+          placeholder="打中文或國碼搜尋，例如 台灣、TW"
+          aria-invalid={errorId ? true : undefined}
+          aria-describedby={errorId}
+          className="h-11 min-w-0 flex-1 bg-transparent px-2 outline-none"
+        />
       </div>
       <Popup />
     </Combobox.Root>
@@ -101,16 +109,19 @@ export function CountryMultiSelect({
         <Combobox.Value>
           {(selected: CountryOption[]) =>
             selected.map((item) => (
-              <Combobox.Chip key={item.code} className="flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-xs">
+              <Combobox.Chip key={item.code} className="flex h-11 items-center rounded-full bg-secondary pl-4 text-sm">
                 {item.name}
-                <Combobox.ChipRemove aria-label={`移除${item.name}`} className="text-muted-foreground hover:text-foreground">
+                <Combobox.ChipRemove
+                  aria-label={`移除${item.name}`}
+                  className="flex size-11 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   ×
                 </Combobox.ChipRemove>
               </Combobox.Chip>
             ))
           }
         </Combobox.Value>
-        <Combobox.Input id={id} placeholder={value.length ? "" : "打中文或國碼搜尋，可選多個"} className="min-w-24 flex-1 bg-transparent px-1 outline-none" />
+        <Combobox.Input id={id} placeholder={value.length ? "" : "打中文或國碼搜尋，可選多個"} className="h-11 min-w-24 flex-1 bg-transparent px-2 outline-none" />
       </Combobox.Chips>
       <Popup />
     </Combobox.Root>

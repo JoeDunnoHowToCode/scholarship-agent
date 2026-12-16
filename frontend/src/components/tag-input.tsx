@@ -35,18 +35,18 @@ export function TagInput({
   return (
     <div
       className={cn(
-        "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-2 py-1 text-sm",
+        "flex min-h-12 w-full flex-wrap items-center gap-2 rounded-xl border border-input bg-transparent px-2 py-0.5 text-base",
         "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
       )}
     >
       {value.map((item) => (
-        <span key={item} className="flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-xs">
+        <span key={item} className="flex h-11 items-center rounded-full bg-secondary pl-4 text-sm">
           {item}
           <button
             type="button"
             aria-label={`移除${item}`}
             onClick={() => onChange(value.filter((other) => other !== item))}
-            className="text-muted-foreground hover:text-foreground"
+            className="flex size-11 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             ×
           </button>
@@ -59,7 +59,7 @@ export function TagInput({
         onKeyDown={onKeyDown}
         onBlur={add} // 打了字沒按 Enter 就去按存檔，也不會漏掉
         placeholder={value.length ? "" : placeholder}
-        className="min-w-24 flex-1 bg-transparent px-1 outline-none"
+        className="h-11 min-w-24 flex-1 bg-transparent px-2 outline-none"
       />
     </div>
   );

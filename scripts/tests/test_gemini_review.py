@@ -307,3 +307,9 @@ def test_collect_context_bundle_includes_agents_refs_grep_and_bounds_size(tmp_pa
     assert ".github/workflows/pr-policy.yml" in bundle
     assert "### `scripts/pr_policy.py`" not in bundle
     assert len(bundle) <= 550
+
+
+def test_schema_categories_include_missed_update_scope_new_convention() -> None:
+    categories = gemini_review.REVIEW_CATEGORIES
+    for expected in ("missed-update", "scope", "new-convention"):
+        assert expected in categories

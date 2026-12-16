@@ -242,14 +242,11 @@ export default function ScholarshipList() {
           ))}
         </div>
       )}
-      {searching && list.data && !list.data.semantic && (
+      {/* 只對管理員說明：語意搜尋是管理員才有的功能，訪客不需要知道有這件事 */}
+      {isAdmin && searching && list.data && !list.data.semantic && (
         <Alert>
-          <AlertTitle>{isAdmin ? "這次只用關鍵字搜尋" : "公開瀏覽使用關鍵字搜尋"}</AlertTitle>
-          <AlertDescription>
-            {isAdmin
-              ? "語意搜尋暫時不能用（沒有網路或 AI 暫停中），只列出名稱、領域裡有這些字的獎學金。"
-              : "依名稱、提供單位與領域關鍵字搜尋；語意搜尋與個人化評分僅供管理員登入使用。"}
-          </AlertDescription>
+          <AlertTitle>這次只用關鍵字搜尋</AlertTitle>
+          <AlertDescription>語意搜尋暫時不能用（沒有網路或 AI 暫停中），只列出名稱、領域裡有這些字的獎學金。</AlertDescription>
         </Alert>
       )}
       {list.data && (

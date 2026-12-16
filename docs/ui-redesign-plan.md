@@ -227,14 +227,56 @@ issue #60。以下指令都在 `frontend/` 下執行；`test:scripts` 檢查的�
 
 ### 段 2：外框與導覽（`App.tsx`、`components/layout/*`）
 
-- [ ] 訪客的導覽列只有「獎學金」「關於」；整頁（含頁尾）沒有任何連到 `/api/auth/login` 的連結或「登入」字樣 -> verify: `npm test`（`components/layout/VisitorShell.test`）
-- [ ] 管理員的導覽有今天、獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`（`WorkspaceShell.test`）
-- [ ] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`（`WorkspaceShell.test`）
-- [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `npm run check:ui`（用真的視窗寬度檢查看得到的是哪一組導覽；jsdom 不會套用依寬度切換的樣式）
-- [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> verify: `npm test`（`App.test`）
-- [ ] 沒登入的人開 `/today` 看到「找不到這個頁面」（和打錯網址相同、沒有登入按鈕），且沒有呼叫受保護的 API -> verify: `npm test`（`App.test`）
-- [ ] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `npm test`（`App.test`）
-- [ ] 手機底部分頁不蓋住頁面最後一項 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/today`
+issue #62。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run build`。
+
+- [x] 訪客整頁（含頁尾）沒有任何連到 `/api/auth/login` 的連結或「登入」字樣 -> verify: `npm test`（`App.test.tsx`）
+  ```
+  紅燈：expected '留學獎學金獎學金管理員登入獎學金搜尋…' not to contain '登入'
+  綠燈：✓ 訪客的畫面上沒有任何登入連結或「登入」字樣
+  ```
+  訪客導覽的「關於」移到段 8（那一頁還不存在）。
+- [x] 管理員的導覽有獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`
+  ```
+  紅燈：Unable to find role="navigation" and name "主要導覽"
+  綠燈：✓ 管理員的導覽有獎學金、問答、通知，並標出目前在哪一頁
+  ```
+  「今天」移到段 5（那一頁還不存在）。
+- [x] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`
+  ```
+  紅燈：Unable to find role="button" and name "帳號選單"
+  綠燈：✓ 管理員的帳號選單有個人資料、設定、紀錄與登出
+  ```
+- [x] 寬度 < 640px 時顯示底部分頁、不顯示頂端連結；≥ 640px 相反 -> verify: `npm run build && npm run test:scripts`（`scripts/shell.test.mjs`，真的 Chrome 與真的視窗寬度）
+  ```
+  紅燈：not ok 7 - 手機寬度：導覽在底部分頁，頂端不顯示導覽連結（expected: true, actual: false）
+  綠燈：ok 7、ok 8 - 桌機寬度：導覽在頂端，沒有底部分頁
+  ```
+- [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> 移到段 5（`/today` 那一頁在段 5 才做）
+- [x] 沒登入的人開工作台網址看到「找不到這個頁面」（和打錯網址相同、沒有登入按鈕），且沒有呼叫受保護的 API -> verify: `npm test`
+  ```
+  紅燈：Unable to find role="heading" and name "找不到這個頁面"（兩個測試）
+  綠燈：✓ 沒登入的人開工作台網址，看到的是找不到頁面，也不會呼叫受保護的 API
+        ✓ 打錯的網址也顯示找不到頁面
+  ```
+- [x] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `npm test`
+  ```
+  紅燈：expected <nav …> to be null
+  綠燈：✓ 登入狀態還在載入時顯示載入畫面，不先顯示訪客的導覽
+  ```
+- [x] 手機底部分頁不蓋住頁面最後一項 -> verify: `npm run test:scripts`（原本寫看截圖；改成在 Chrome 量位置）
+  ```
+  第一次實作：頁尾底部在 736px，底部分頁從 735px 開始（分頁上邊的 1px 線沒算進去）
+  修正後：ok 9 - 手機寬度：捲到最底時，底部分頁沒有蓋住頁面最後的內容
+  ```
+
+- [x] 訪客搜尋時畫面上不提到登入或管理員 -> verify: `npm test`
+  ```
+  紅燈：expected '留學獎學金獎學金獎學金搜尋清除…' not to contain '登入'
+  綠燈：✓ 訪客搜尋時，畫面上也不會提到登入或管理員
+  建置結果：grep -o '登入' dist/assets/*.js 為 0 筆；grep -o 'auth/login' 為 0 筆
+  ```
+
+全部：`npm test` 9 個通過、`npm run test:scripts` 12 個通過。
 
 ### 段 3：登機證卡片、首頁、列表（`components/boarding-pass.tsx`、`route-map.tsx`、`pages/Home.tsx`、`pages/ScholarshipList.tsx`）
 
@@ -323,6 +365,10 @@ issue #60。以下指令都在 `frontend/` 下執行；`test:scripts` 檢查的�
 | 11 | （段 1）連結、按鈕與標籤的 link 樣式、紀錄頁的進度條，從 `text-primary`／`bg-primary` 改用 `--brand-text`；開關的選中底色維持 `--primary` | 品牌色在深色模式仍是深綠，當文字用會看不見。開關在深色下靠圓點位置分辨，段 7 做設定頁時再看 |
 | 12 | （段 1）所有按鈕改成膠囊形，預設尺寸從 32px 改成 44px；輸入框的高度這一段不動 | MASTER.md：可點的東西至少 44px。首頁的搜尋框（32px）暫時比按鈕矮，段 3 重做列表頁時一起處理 |
 | 13 | （段 1）`scripts/theme.test.mjs` 自己開一個只在本機的小伺服器，提供 `dist/` 與假的 `/api` 回應；`scripts/screenshot.mjs` 每個網址多拍深色版 | 對建置結果的檢查不需要真的後端與資料；設計系統要求淺色與深色都看過 |
+| 14 | （段 2）導覽的「今天」與「管理員開 `/` 轉到 `/today`」移到段 5；訪客導覽的「關於」移到段 8；`/` 在段 3 之前仍是獎學金列表 | 那兩頁還不存在，先放連結會連到找不到的頁面 |
+| 15 | （段 2）拿掉 `RequireAdmin`，改成工作台的路由只在管理員登入後才註冊 | 沒登入時自然落到「找不到這個頁面」，頁面不會被畫出來、不會呼叫受保護的 API；比保留一個守門元件少程式 |
+| 16 | （段 2）手機與桌機的導覽用 `lib/use-is-phone.ts`（看視窗寬度）決定畫哪一個，不是兩個都畫再用樣式藏起來 | 畫面上同一時間只有一組導覽連結，螢幕閱讀器與測試都不會看到重複的「問答」「通知」 |
+| 17 | （段 2）訪客搜尋後不再顯示「語意搜尋與個人化評分僅供管理員登入使用」那段說明 | 使用者 12-16：不要在前端留下讓人知道有管理員登入的痕跡。建置出來的檔案裡已沒有「登入」兩個字，也沒有 `/api/auth/login` |
 
 ## 8. 還沒查證的事
 

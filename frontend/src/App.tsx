@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useEffect, type ReactNode } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigationType } from "react-router";
 
+import { ShellFooter, VisitorShell } from "@/components/layout/VisitorShell";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -129,6 +130,62 @@ function RequireAdmin({
 
 export default function App() {
   const auth = useAuth();
+  const routes = (
+    <Routes>
+      <Route path="/" element={<ScholarshipList />} />
+      <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
+      <Route
+        path="/ask"
+        element={
+          <RequireAdmin auth={auth}>
+            <Ask />
+          </RequireAdmin>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <RequireAdmin auth={auth}>
+            <Profile />
+          </RequireAdmin>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <RequireAdmin auth={auth}>
+            <Notifications />
+          </RequireAdmin>
+        }
+      />
+      <Route
+        path="/logs"
+        element={
+          <RequireAdmin auth={auth}>
+            <Logs />
+          </RequireAdmin>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <RequireAdmin auth={auth}>
+            <SettingsPage />
+          </RequireAdmin>
+        }
+      />
+    </Routes>
+  );
+
+  // 訪客用訪客的外框（ADR-157）；管理員暫時沿用下面原本的導覽列
+  if (!auth.isAdmin && !auth.isLoading) {
+    return (
+      <VisitorShell>
+        <ScrollToTop />
+        {routes}
+      </VisitorShell>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -148,67 +205,11 @@ export default function App() {
                 {link.label}
               </NavLink>
             ))}
-          <div className="ml-auto">
-            {auth.isAdmin ? (
-              <MoreMenu authMode={auth.authMode} onLogout={auth.logout} />
-            ) : (
-              !auth.isLoading && (
-                <a href="/api/auth/login" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  管理員登入
-                </a>
-              )
-            )}
-          </div>
+          <div className="ml-auto">{auth.isAdmin && <MoreMenu authMode={auth.authMode} onLogout={auth.logout} />}</div>
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">
-        <Routes>
-          <Route path="/" element={<ScholarshipList />} />
-          <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
-          <Route
-            path="/ask"
-            element={
-              <RequireAdmin auth={auth}>
-                <Ask />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/profile"
-            element={
-              <RequireAdmin auth={auth}>
-                <Profile />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/notifications"
-            element={
-              <RequireAdmin auth={auth}>
-                <Notifications />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/logs"
-            element={
-              <RequireAdmin auth={auth}>
-                <Logs />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <RequireAdmin auth={auth}>
-                <SettingsPage />
-              </RequireAdmin>
-            }
-          />
-        </Routes>
-      </main>
-      {/* 時間一律換成台灣時間顯示；在這裡說一次，不在每個時間後面重複（docs/ui-review-2.md A4） */}
-      <footer className="mx-auto max-w-5xl px-4 pb-8 text-xs text-muted-foreground">頁面上的時間都是台灣時間。</footer>
+      <main className="mx-auto max-w-5xl px-4 py-6">{routes}</main>
+      <ShellFooter />
     </div>
   );
 }

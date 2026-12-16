@@ -1,6 +1,6 @@
 # 審查接在測試之後自動執行（計畫）
 
-狀態：**使用者 2026-12-16 核准，實作中**（issue #58，PR #59，ADR-160）。
+狀態：**使用者 2026-12-16 核准，已實作並驗證，等合併**（issue #58，PR #59，ADR-160）。
 
 Track：Everything else（Gates 1–3）。
 
@@ -91,16 +91,56 @@ Track：Everything else（Gates 1–3）。
 
 工作流程檔是設定，不是程式，沒辦法在本機先寫一個失敗的測試。這裡的「紅燈」是在這個 PR 上實際觀察 GitHub 的行為（PR 用的是它自己改過的 `ci.yml`，所以可以自我驗證）。每一項都貼 `gh` 指令的輸出。
 
-- [ ] draft 時推 commit：測試會跑，兩個審查都是略過 -> verify: `gh pr checks <PR>`（`claude-review`、`gemini-review` 為 skipping）
-- [ ] ready 且測試失敗：兩個審查都是略過 -> verify: 推一個故意讓前端測試失敗的 commit，`gh pr checks <PR>`；確認後用新的 commit 還原（不改寫歷史）
-- [ ] ready 且測試通過：兩個審查都執行，並在 PR 留言 -> verify: `gh pr checks <PR>` 與 `gh pr view <PR> --json comments`
-- [ ] ready 狀態下再推一個 commit：不用手動操作，兩個審查對新 commit 重跑 -> verify: `gh run list --branch <分支>` 顯示新 commit 有審查紀錄
-- [ ] 檢查名稱仍是 `claude-review`，PR 的合併狀態是 `CLEAN` -> verify: `gh pr view <PR> --json mergeStateStatus`
+- [x] draft 時推 commit：測試會跑，兩個審查都是略過 -> verify: `gh pr checks <PR>`（`claude-review`、`gemini-review` 為 skipping）
+  ```
+  commit 6adf414，PR #59 為 draft：
+  backend: success / frontend: success / ui: success
+  claude-review: skipped / gemini-review: skipped
+  ```
+- [x] ready 且測試失敗：兩個審查都是略過 -> verify: 推一個故意讓前端測試失敗的 commit，`gh pr checks <PR>`；確認後用新的 commit 還原（不改寫歷史）
+  ```
+  commit d7db3fe（故意失敗的測試），PR 已轉 ready：
+  frontend: failure / backend: success / ui: success
+  claude-review: skipped / gemini-review: skipped
+  PR 留言數 0。下一個 commit 1bafc03 已刪掉那個測試，frontend/ 與 main 沒有差異。
+  ```
+- [x] ready 且測試通過：兩個審查都執行，並在 PR 留言 -> verify: `gh pr checks <PR>` 與 `gh pr view <PR> --json comments`
+  ```
+  commit 1bafc03：三個測試工作 06:28:59 開始，兩個審查 06:30:04 才開始
+  gemini-review: success / claude-review: success
+  PR 留言：「Claude 審查：PASS」（06:30:52）、「Gemini 審查：PASS」（06:31:00）
+  ```
+- [x] ready 狀態下再推一個 commit：不用手動操作，兩個審查對新 commit 重跑 -> verify: `gh run list --branch <分支>` 顯示新 commit 有審查紀錄
+  ```
+  1bafc03 就是在 ready 狀態下直接 git push 的，沒有執行 gh pr ready --undo 或 gh pr ready；
+  同一次執行裡兩個審查都跑了（見上一項）。
+  ```
+- [x] 檢查名稱仍是 `claude-review`，PR 的合併狀態是 `CLEAN` -> verify: `gh pr view <PR> --json mergeStateStatus`
+  ```
+  gh pr checks 59 列出的名稱：claude-review、gemini-review、backend、frontend、pr-policy、ui
+  gh pr view 59 --json mergeStateStatus → CLEAN
+  ```
 - [ ] 推到 `main` 時不審查 -> verify: 讀 `ci.yml` 的 `if` 條件；合併後 `gh run list --branch main --limit 1` 的審查工作為略過
-- [ ] 既有檢查沒有被放寬 -> verify: `git diff origin/main -- .github/workflows/ci.yml` 中 `backend`、`frontend` 的步驟沒有刪減
-- [ ] 後端完整測試 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```
+  只完成一半：ci.yml 兩個審查工作的 if 都是
+  github.event_name == 'pull_request' && github.event.pull_request.draft == false
+  合併後的那一次執行還沒發生，所以沒有勾。合併後用 gh run list --branch main --limit 1 確認。
+  ```
+- [x] 既有檢查沒有被放寬 -> verify: `git diff origin/main -- .github/workflows/ci.yml` 中 `backend`、`frontend` 的步驟沒有刪減
+  ```
+  git diff origin/main -- .github/workflows/ci.yml 被刪掉的行只有一行註解改寫：
+  -  contents: read  # 只需要讀程式碼
+  backend、frontend、ui 三個工作的步驟沒有任何刪減。
+  ```
+- [x] 後端完整測試 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```
+  沒有在本機跑（這個 worktree 沒有 backend/.env），以下是 CI 在 1bafc03 的輸出：
+  513 passed, 2 warnings in 4.91s
+  All checks passed!
+  Success: no issues found in 135 source files
+  ```
 
-驗證過程預計會呼叫審查 2–3 次（第三、四項各一次，可能加一次修正）。
+驗證過程預計會呼叫審查 2–3 次（第三、四項各一次，可能加一次修正）。實際：這份驗證結果推上去之前呼叫了 1 次（Claude 與 Gemini 各一），推上去後會再自動審 1 次。
 
 ## 7. 需要核准的項目
 

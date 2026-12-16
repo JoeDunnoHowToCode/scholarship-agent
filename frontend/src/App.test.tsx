@@ -166,3 +166,13 @@ test("管理員的帳號選單有個人資料、設定、紀錄與登出", async
     expect(await screen.findByRole("menuitem", { name })).toBeTruthy();
   }
 });
+
+test("訪客搜尋時，畫面上也不會提到登入或管理員", async () => {
+  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": list });
+
+  await openApp("/?q=eiffel");
+
+  await screen.findByRole("link", { name: "Eiffel Excellence Scholarship" });
+  expect(document.body.textContent).not.toContain("登入");
+  expect(document.body.textContent).not.toContain("管理員");
+});

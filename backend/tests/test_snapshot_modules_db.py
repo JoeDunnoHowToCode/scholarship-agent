@@ -18,12 +18,14 @@ from sqlalchemy.orm import Session
 from app.core.fetch.base import FetchResult
 from app.core.storage import gcs
 from app.features.scholarships import extract
+from app.features.scholarships.models import main_of
 from app.features.scholarships.schemas import Outline
 from app.features.sources import catalogue, fetch
 from app.features.sources.models import Snapshot, Source, SourceKind
 from app.shared.db import SessionLocal
 from app.shared.settings import settings
 from tests.fake_gcs import FakeBucket
+from tests.test_extract_build import PAGE, FakeLLM
 from tests.test_merge import section
 
 URL = "https://test-snapshot-store.example/"
@@ -140,3 +142,19 @@ def test_transcribe_keeps_the_transcript_in_the_store_and_pays_only_once(session
     assert llm.transcribed == 1
     # 檔名不能變：舊的轉錄稿上傳後才接得上，不用重新付費轉錄
     assert sorted(bucket.objects) == ["pdf/guide.pdf", "pdf/guide.pdf.transcribe-1.json"]
+
+
+def test_extract_reads_the_old_and_new_page_from_the_store(session: Session, bucket: FakeBucket) -> None:
+    source = new_source(session)
+    add_snapshot(session, source, "web/old.html", digest="a" * 64)
+    bucket.objects["web/old.html"] = PAGE.encode()
+    with without_local_files():
+        extract.extract_source(session, FakeLLM(), source)
+        # 只多了和獎學金無關的一段：要讀新舊兩版才判斷得出來，所以不再呼叫 AI（ADR-079）
+        add_snapshot(session, source, "web/new.html", digest="b" * 64)
+        bucket.objects["web/new.html"] = PAGE.replace("</body>", "<p>Campus map and parking.</p></body>").encode()
+        llm = FakeLLM()
+        extract.extract_source(session, llm, source)
+    row = session.scalars(main_of(source.id)).one()
+    assert row.extracted["meta"]["snapshots"] == ["b" * 64]
+    assert llm.calls == 0

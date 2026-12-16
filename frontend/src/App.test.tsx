@@ -7,7 +7,10 @@ import type { Schemas } from "@/api/client";
 
 // 假的後端：只在「網路」這一層放假回應，App、useAuth、api/client 都用真的程式。
 // api/client.ts 在載入時就記住當時的 fetch 與 Request，所以一定要先換掉、再載入 App（見 openApp）。
+// PENDING：這支 API 永遠不回應（用來測載入中的畫面）
+const PENDING = Symbol("pending");
 function fakeBackend(routes: Record<string, unknown>) {
+  const calls: string[] = []; // 記下網頁呼叫過哪些 API
   // Node 的 Request 不接受 "/api/..." 這種相對網址（瀏覽器可以），這裡補上網域
   class BrowserLikeRequest extends Request {
     constructor(input: RequestInfo | URL, init?: RequestInit) {
@@ -16,13 +19,17 @@ function fakeBackend(routes: Record<string, unknown>) {
   }
   vi.stubGlobal("Request", BrowserLikeRequest);
   vi.stubGlobal("fetch", async (request: Request) => {
-    const body = routes[new URL(request.url).pathname];
+    const pathname = new URL(request.url).pathname;
+    calls.push(pathname);
+    const body = routes[pathname];
+    if (body === PENDING) return new Promise<Response>(() => {});
     // 測試沒準備的 API 一律回 404，不會連到真的後端
     return new Response(JSON.stringify(body ?? { detail: "測試沒有準備這支 API" }), {
       status: body === undefined ? 404 : 200,
       headers: { "Content-Type": "application/json" },
     });
   });
+  return calls;
 }
 
 async function openApp(path: string) {
@@ -89,4 +96,16 @@ test("管理員開首頁看得到分數與問答連結", async () => {
 
   expect(await screen.findByText("86 分")).toBeTruthy();
   expect(screen.getByRole("link", { name: "問答" })).toBeTruthy();
+});
+
+const visitor: Schemas["AuthMeOut"] = { authenticated: false, user: null, auth_mode: "google" };
+
+test("訪客的畫面上沒有任何登入連結或「登入」字樣", async () => {
+  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": list });
+
+  await openApp("/");
+
+  await screen.findByRole("link", { name: "Eiffel Excellence Scholarship" });
+  expect(document.body.textContent).not.toContain("登入");
+  expect(document.querySelector('a[href*="/api/auth/login"]')).toBeNull();
 });

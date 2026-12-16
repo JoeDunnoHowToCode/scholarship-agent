@@ -4,8 +4,8 @@
 """
 
 from collections.abc import Iterator
-from contextlib import contextmanager
-from datetime import UTC, datetime
+from contextlib import contextmanager, nullcontext
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.core.fetch.base import FetchResult
 from app.core.storage import gcs
-from app.features.scholarships import extract, pdfs
+from app.features.costs.models import LLMCall
+from app.features.scholarships import extract, pdfs, replay
 from app.features.scholarships.models import EMBEDDING_DIMENSIONS, main_of
 from app.features.scholarships.schemas import Outline
 from app.features.search import index
@@ -195,3 +196,18 @@ def test_index_reads_pages_and_transcripts_from_the_store(
     with without_local_files():
         index.index_source(session, PdfLLM(), FakeEmbedder(), source)
     assert session.scalars(select(Chunk.text).where(Chunk.source_id == source.id)).all() == expected
+
+
+def test_replay_reads_past_pages_from_the_store(
+    session: Session, bucket: FakeBucket, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = new_source(session)
+    add_snapshot(session, source, "web/old.html", digest="a" * 64).fetched_at = datetime.now(UTC) - timedelta(days=3)
+    add_snapshot(session, source, "web/new.html", digest="b" * 64)
+    bucket.objects |= {"web/old.html": b"<p>Deadline 1 March</p>", "web/new.html": b"<p>Deadline 1 April</p>"}
+    session.add(LLMCall(feature="extract", model="fake", input_tokens=0, output_tokens=0, cost_usd=0, source_id=source.id))
+    session.flush()
+    monkeypatch.setattr(replay, "SessionLocal", lambda: nullcontext(session))  # 看得到還沒提交的測試資料
+    monkeypatch.setattr("sys.argv", ["replay", "--rule", "lines", "--days", "1"])
+    replay.main()
+    assert "文字有變：照舊重抽：1" in capsys.readouterr().out

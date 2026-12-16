@@ -221,3 +221,95 @@ def test_call_with_fallback_switches_on_timeout_error() -> None:
     assert used_model == "gemini-3.6-flash"
     assert payload == {"summary": "ok", "findings": []}
     assert tried == ["gemini-3.8-flash", "gemini-3.6-flash"]
+
+
+def test_docs_only_downgrades_non_security_but_blocks_security() -> None:
+    assert gemini_review.is_docs_only(["docs/plan.md", "AGENTS.md"]) is True
+    assert gemini_review.is_docs_only(["docs/plan.md", "backend/app/main.py"]) is False
+    assert gemini_review.is_docs_only([]) is False
+
+    arch_payload = {
+        "summary": "計畫有風險建議",
+        "findings": [
+            {
+                "category": "correctness",
+                "file": "docs/plan.md",
+                "line": 10,
+                "impact": 3,
+                "likelihood": 2,
+                "detail": "部署體積門檻應為 250MB",
+            }
+        ],
+    }
+    res_doc = gemini_review.evaluate(arch_payload, model="gemini-4-hydrogen", docs_only=True)
+    assert res_doc.verdict == "PASS"
+    assert res_doc.blocking == []
+    assert len(res_doc.recorded) == 1
+
+    sec_payload = {
+        "summary": "文件內含真實密鑰",
+        "findings": [
+            {
+                "category": "security",
+                "file": "docs/plan.md",
+                "line": 20,
+                "impact": 3,
+                "likelihood": 3,
+                "detail": "直接貼上真實 API key",
+            }
+        ],
+    }
+    res_sec = gemini_review.evaluate(sec_payload, model="gemini-4-hydrogen", docs_only=True)
+    assert res_sec.verdict == "FAIL"
+    assert len(res_sec.blocking) == 1
+
+
+def test_extract_referenced_paths_finds_existing_external_files_safely(tmp_path) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "agent-workflow-plan.md").write_text("rules", encoding="utf-8")
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / ".github" / "workflows" / "pr-policy.yml").write_text("name: pr-policy", encoding="utf-8")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "pr_policy.py").write_text("code", encoding="utf-8")
+
+    diff = (
+        "+# 說明見 docs/agent-workflow-plan.md 與 .github/workflows/pr-policy.yml\n"
+        "+# 同時參考 scripts/pr_policy.py、docs/missing.md 與 ../../etc/passwd\n"
+    )
+    refs = gemini_review.extract_referenced_paths(
+        changed_files=["scripts/pr_policy.py"],
+        diff=diff,
+        repo_root=tmp_path,
+    )
+    assert refs == ["docs/agent-workflow-plan.md", ".github/workflows/pr-policy.yml"]
+
+
+def test_collect_context_bundle_includes_agents_refs_grep_and_bounds_size(tmp_path) -> None:
+    (tmp_path / "AGENTS.md").write_text("# Project Agents Guide\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "plan.md").write_text("Plan body " + ("A" * 200), encoding="utf-8")
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / ".github" / "workflows" / "pr-policy.yml").write_text("name: pr-policy\n", encoding="utf-8")
+
+    def fake_grep(term: str, root: object) -> list[str]:
+        return [".github/workflows/pr-policy.yml", "scripts/pr_policy.py"]
+
+    bundle = gemini_review.collect_context_bundle(
+        changed_files=["scripts/pr_policy.py"],
+        diff="+# see docs/plan.md\n",
+        repo_root=tmp_path,
+        grep_runner=fake_grep,
+        max_chars=500,
+        per_file_chars=120,
+    )
+    assert "AGENTS.md" in bundle
+    assert "docs/plan.md" in bundle
+    assert ".github/workflows/pr-policy.yml" in bundle
+    assert "### `scripts/pr_policy.py`" not in bundle
+    assert len(bundle) <= 550
+
+
+def test_schema_categories_include_missed_update_scope_new_convention() -> None:
+    categories = gemini_review.REVIEW_CATEGORIES
+    for expected in ("missed-update", "scope", "new-convention"):
+        assert expected in categories

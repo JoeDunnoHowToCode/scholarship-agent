@@ -26,6 +26,7 @@ _FALLBACK_HTTP_CODES = {404, 429, 503}
 _EXCLUDED_SUFFIXES = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock")
 _DIFF_HEADER = re.compile(r"(?=^diff --git )", re.MULTILINE)
 _JSON_FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+_PATH_TOKEN = re.compile(r"(?<![A-Za-z0-9_.-])(\.?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)")
 
 
 def filter_diff(raw_diff: str, max_chars: int = 120_000) -> str:
@@ -44,6 +45,108 @@ def filter_diff(raw_diff: str, max_chars: int = 120_000) -> str:
     if len(combined) > max_chars:
         return combined[:max_chars] + "\n... [truncated]\n"
     return combined
+
+
+def extract_referenced_paths(changed_files: list[str], diff: str, repo_root: Path) -> list[str]:
+    """從 diff 文字擷取提及且存在於 repo_root 內的外部檔案路徑（排除已在 changed_files 與越界路徑）。"""
+    root_resolved = repo_root.resolve()
+    changed_set = set(changed_files)
+    found: list[str] = []
+    seen: set[str] = set()
+
+    for match in _PATH_TOKEN.finditer(diff):
+        raw = match.group(1).lstrip("./") if match.group(1).startswith("./") else match.group(1)
+        if not raw or raw in changed_set or raw in seen or raw.endswith(_EXCLUDED_SUFFIXES):
+            continue
+        candidate = (root_resolved / raw).resolve()
+        if root_resolved not in candidate.parents or not candidate.is_file():
+            continue
+        rel = candidate.relative_to(root_resolved).as_posix()
+        if rel in changed_set or rel in seen:
+            continue
+        seen.add(rel)
+        found.append(rel)
+    return found
+
+
+def _git_grep_files(term: str, repo_root: Path) -> list[str]:
+    """用 git grep -l 找出引用指定關鍵字的檔案（無命中時回傳空清單）。"""
+    proc = subprocess.run(
+        ["git", "grep", "-l", "-F", term],
+        cwd=repo_root,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def collect_context_bundle(
+    changed_files: list[str],
+    diff: str,
+    repo_root: Path,
+    *,
+    grep_runner: Callable[[str, Path], list[str]] = _git_grep_files,
+    max_chars: int = 30_000,
+    per_file_chars: int = 4_000,
+    max_grep_files: int = 5,
+) -> str:
+    """預抓 AGENTS.md、diff 註解提及檔與 git grep 引用檔，供單次 Gemini 審查做跨檔比對。"""
+    changed_set = set(changed_files)
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(rel: str) -> None:
+        if not rel or rel in changed_set or rel in seen or rel.endswith(_EXCLUDED_SUFFIXES):
+            return
+        seen.add(rel)
+        candidates.append(rel)
+
+    if (repo_root / "AGENTS.md").is_file():
+        _add("AGENTS.md")
+
+    for ref in extract_referenced_paths(changed_files, diff, repo_root):
+        _add(ref)
+
+    grep_added = 0
+    for f in changed_files:
+        stem = Path(f).stem
+        if len(stem) < 3 or stem in {"__init__", "index", "main", "utils", "types"}:
+            continue
+        for hit in grep_runner(stem, repo_root):
+            if hit in changed_set or hit in seen or hit.endswith(_EXCLUDED_SUFFIXES):
+                continue
+            _add(hit)
+            grep_added += 1
+            if grep_added >= max_grep_files:
+                break
+        if grep_added >= max_grep_files:
+            break
+
+    blocks: list[str] = []
+    used_chars = 0
+    for rel in candidates:
+        path = repo_root / rel
+        if not path.is_file():
+            continue
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if len(content) > per_file_chars:
+            content = content[:per_file_chars] + "\n... [truncated]\n"
+        block = f"### `{rel}`\n```\n{content}\n```\n"
+        if used_chars + len(block) > max_chars:
+            remaining = max_chars - used_chars
+            if remaining > 80:
+                blocks.append(block[:remaining] + "\n... [truncated]\n")
+            break
+        blocks.append(block)
+        used_chars += len(block)
+
+    return "\n".join(blocks)
 
 
 def extract_json(raw: str) -> dict[str, Any]:
@@ -99,7 +202,18 @@ def _validate_rating(value: Any, name: str) -> int:
     return value
 
 
-def evaluate(payload: dict[str, Any], model: str, threshold: int = 6) -> ReviewResult:
+def is_docs_only(changed_files: list[str]) -> bool:
+    """判斷是否所有改動檔案皆為 Markdown 文件（純文件 PR 不阻擋非安全類建議）。"""
+    return bool(changed_files) and all(f.lower().endswith(".md") for f in changed_files)
+
+
+def evaluate(
+    payload: dict[str, Any],
+    model: str,
+    threshold: int = 6,
+    *,
+    docs_only: bool = False,
+) -> ReviewResult:
     """依 impact × likelihood 分類問題；>= threshold 為 blocking（FAIL），3..threshold-1 為 recorded，<= 2 忽略。"""
     summary = str(payload.get("summary") or "").strip()
     raw_findings = payload.get("findings")
@@ -126,7 +240,7 @@ def evaluate(payload: dict[str, Any], model: str, threshold: int = 6) -> ReviewR
             detail=str(item.get("detail") or ""),
             suggestion=str(item.get("suggestion") or ""),
         )
-        if finding.score >= threshold:
+        if finding.score >= threshold and (not docs_only or finding.category == "security"):
             blocking.append(finding)
         elif finding.score >= 3:
             recorded.append(finding)
@@ -173,6 +287,17 @@ def format_comment(result: ReviewResult, threshold: int = 6) -> str:
     return "\n".join(lines) + "\n"
 
 
+REVIEW_CATEGORIES: tuple[str, ...] = (
+    "security",
+    "data-integrity",
+    "correctness",
+    "breaking-change",
+    "verification-gap",
+    "missed-update",
+    "scope",
+    "new-convention",
+)
+
 _REVIEW_RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "OBJECT",
     "properties": {
@@ -184,13 +309,7 @@ _REVIEW_RESPONSE_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "category": {
                         "type": "STRING",
-                        "enum": [
-                            "security",
-                            "data-integrity",
-                            "correctness",
-                            "breaking-change",
-                            "verification-gap",
-                        ],
+                        "enum": list(REVIEW_CATEGORIES),
                     },
                     "file": {"type": "STRING"},
                     "line": {"type": "INTEGER"},
@@ -268,16 +387,34 @@ def _run_gh(*args: str) -> str:
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
 
 
-def _build_prompt(repo: str, pr_number: str, pr_view: str, issue_view: str, diff: str, rules: str) -> str:
+def _build_prompt(
+    repo: str,
+    pr_number: str,
+    pr_view: str,
+    issue_view: str,
+    diff: str,
+    rules: str,
+    context_bundle: str = "",
+) -> str:
+    categories_str = "|".join(REVIEW_CATEGORIES)
+    context_section = (
+        f"## 相關專案上下文（AGENTS.md 與引用檔，用於檢查 missed-update 與新規矩）\n{context_bundle}\n\n"
+        if context_bundle
+        else ""
+    )
     return (
         f"你是 {repo} 的程式審查者，請以繁體中文審查 PR #{pr_number}。\n\n"
         f"## 審查準則\n{rules}\n\n"
         f"## PR 資訊\n{pr_view}\n\n"
         f"## 對應 Issue\n{issue_view or '（無對應 issue）'}\n\n"
+        f"{context_section}"
         f"## PR Diff（已排除 lockfile）\n```diff\n{diff}\n```\n\n"
+        "審查前請先做兩件事：\n"
+        "1. 逐條核對 Issue 的「目標」與「驗收項目」是否和 PR 實作方向一致，並對照相關專案上下文檢查有無漏改（missed-update）。\n"
+        "2. 凡改動刪除、覆寫、權限判斷或過濾條件，主動構造 1 個正常使用卻可能被誤傷的反例。\n\n"
         "請只回傳符合以下 JSON 結構的物件（不要多餘文字）：\n"
         '{"summary": "繁體中文一句到三句總結", "findings": ['
-        '{"category": "security|data-integrity|correctness|breaking-change|verification-gap", '
+        f'{{"category": "{categories_str}", '
         '"file": "相對路徑", "line": 12, "impact": 1, "likelihood": 1, '
         '"detail": "具體原因", "suggestion": "修正建議"}]}'
     )
@@ -298,6 +435,7 @@ def main() -> int:
     pr_view = _run_gh("pr", "view", pr_number, "--json", "title,body,files")
     pr_meta = json.loads(pr_view)
     pr_body = str(pr_meta.get("body") or "")
+    changed_files = [str(f.get("path") or "") for f in pr_meta.get("files") or [] if f.get("path")]
 
     issue_match = re.search(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", pr_body, re.IGNORECASE)
     issue_view = ""
@@ -306,11 +444,12 @@ def main() -> int:
 
     raw_diff = _run_gh("pr", "diff", pr_number)
     diff = filter_diff(raw_diff)
-    prompt = _build_prompt(repo, pr_number, pr_view, issue_view, diff, rules)
+    context_bundle = collect_context_bundle(changed_files, diff, Path.cwd())
+    prompt = _build_prompt(repo, pr_number, pr_view, issue_view, diff, rules, context_bundle)
 
     try:
         used_model, payload = call_with_fallback(prompt, api_key)
-        result = evaluate(payload, model=used_model, threshold=threshold)
+        result = evaluate(payload, model=used_model, threshold=threshold, docs_only=is_docs_only(changed_files))
     except Exception as exc:  # noqa: BLE001
         print(f"::error::Gemini 審查失敗：{exc}", file=sys.stderr)
         return 1

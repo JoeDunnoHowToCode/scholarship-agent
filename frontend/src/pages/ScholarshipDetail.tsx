@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { useAuth } from "@/lib/auth";
 import {
   AMOUNT_KIND_NAMES,
   AMOUNT_MISMATCH,
@@ -45,20 +46,24 @@ const TABS = [
 ];
 
 export default function ScholarshipDetail() {
+  const auth = useAuth();
+  const isAdmin = auth.isAdmin;
   const id = Number(useParams().id);
   const [params, setParams] = useSearchParams();
-  const tab = TABS.find((t) => t.value === params.get("tab"))?.value ?? "apply";
+  const visibleTabs = isAdmin ? TABS : TABS.filter((t) => t.value !== "score");
+  const tab = visibleTabs.find((t) => t.value === params.get("tab"))?.value ?? "apply";
   const detail = useQuery({
-    queryKey: ["scholarship", id],
+    queryKey: ["scholarship", id, isAdmin],
     queryFn: async () =>
       unwrap(await api.GET("/api/scholarships/{scholarship_id}", { params: { path: { scholarship_id: id } } })),
+    enabled: !auth.isLoading,
   });
   const queryClient = useQueryClient();
   const markedSeenIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     const scholarship = detail.data;
-    if (!scholarship?.has_unseen_changes || markedSeenIdRef.current === scholarship.id) {
+    if (!isAdmin || !scholarship?.has_unseen_changes || markedSeenIdRef.current === scholarship.id) {
       return;
     }
     const scholarshipId = scholarship.id;
@@ -75,9 +80,9 @@ export default function ScholarshipDetail() {
         markedSeenIdRef.current = null;
       }
     })();
-  }, [detail.data, queryClient]);
+  }, [detail.data, isAdmin, queryClient]);
 
-  if (detail.isPending) return <PageSkeleton cards={2} />;
+  if (auth.isLoading || detail.isPending) return <PageSkeleton cards={2} />;
   if (detail.isError)
     return (
       <Alert variant="destructive">
@@ -127,7 +132,7 @@ export default function ScholarshipDetail() {
           </div>
         )}
       </div>
-      <Summary detail={d} />
+      <Summary detail={d} isAdmin={isAdmin} />
       {/* 獎學金說明（docs/summary-plan.md）：每句中文附原文引用；只顯示通過核對的句子，一句都沒有就不顯示 */}
       {d.summary.length > 0 && (
         <Card>
@@ -149,7 +154,7 @@ export default function ScholarshipDetail() {
           內容只在選到時才畫：Base UI 會等離場動畫跑完才移除舊面板，分頁在背景時動畫不會跑，新舊內容會同時出現 */}
       <Tabs value={tab} onValueChange={(value) => setParams({ tab: String(value) }, { replace: true })}>
         <TabsList>
-          {TABS.map((t) => (
+          {visibleTabs.map((t) => (
             <TabsTab key={t.value} value={t.value}>
               {t.label}
               {t.value === "history" && d.has_unseen_changes && (
@@ -295,17 +300,19 @@ export default function ScholarshipDetail() {
             </>
           )}
         </TabsPanel>
-        <TabsPanel value="score">
-          {tab === "score" && (
-            <>
-              {d.scores.length > 0 ? (
-                <Scores detail={d} />
-              ) : (
-                <p className="text-sm text-muted-foreground">還沒評分：先到「個人資料」填國籍與想讀的學位。</p>
-              )}
-            </>
-          )}
-        </TabsPanel>
+        {isAdmin && (
+          <TabsPanel value="score">
+            {tab === "score" && (
+              <>
+                {d.scores.length > 0 ? (
+                  <Scores detail={d} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">還沒評分：先到「個人資料」填國籍與想讀的學位。</p>
+                )}
+              </>
+            )}
+          </TabsPanel>
+        )}
         <TabsPanel value="history">
           {tab === "history" && (
             <>
@@ -387,18 +394,23 @@ function BackToList() {
   );
 }
 
-// 頁首的重點摘要（UI 計畫 B2）：申請日期、補助、分數，和列表卡片同一套文字
-function Summary({ detail }: { detail: Detail }) {
+// 頁首的重點摘要（UI 計畫 B2）：管理員顯示含「你的分數」的 4 欄；公開訪客只顯示 3 欄（ADR-154）
+function Summary({ detail, isAdmin }: { detail: Detail; isAdmin: boolean }) {
   const best = detail.scores[0];
   const items = [
     { label: "申請日期", value: detail.deadline_line ?? detail.no_date_text ?? "官網沒寫" },
     { label: "補助", value: detail.amount_headline ?? "原文沒寫" },
-    { label: "你的分數", value: best ? `${Math.round(best.total)} 分` : "未評分" },
+    ...(isAdmin ? [{ label: "你的分數", value: best ? `${Math.round(best.total)} 分` : "未評分" }] : []),
     // 決定要先申請學校還是先申請獎學金，從「資格」頁籤提到這裡（docs/ui-review-2.md C6）；段 9 改成申請方式（ADR-119）
     { label: "申請方式", value: howToApply(detail) },
   ];
   return (
-    <dl className="grid gap-3 rounded-xl bg-muted/50 p-4 text-sm sm:grid-cols-[2fr_1fr_auto_1.5fr]">
+    <dl
+      className={cn(
+        "grid gap-3 rounded-xl bg-muted/50 p-4 text-sm",
+        isAdmin ? "sm:grid-cols-[2fr_1fr_auto_1.5fr]" : "sm:grid-cols-[2fr_1fr_1.5fr]",
+      )}
+    >
       {items.map((item) => (
         <div key={item.label} className="space-y-1">
           <dt className="text-muted-foreground">{item.label}</dt>

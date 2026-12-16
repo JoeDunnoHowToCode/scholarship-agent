@@ -1,6 +1,7 @@
 """設定：從 backend/.env 與環境變數讀取（pydantic-settings）。"""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -37,6 +38,16 @@ class Settings(BaseSettings):
     monthly_cap_ntd: float = 7000
     # Tavily 搜尋（ADR-085）：金鑰由使用者寫進 .env；可以留空，用到搜尋時才檢查
     tavily_api_key: SecretStr | None = None
+
+    # 網站登入驗證（ADR-154）：預設採 fail-closed Google OAuth 白名單；Vercel 禁用 local_owner
+    auth_mode: Literal["google", "local_owner"] = "google"
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: SecretStr | None = None
+    google_oauth_redirect_uri: str | None = None
+    session_secret: SecretStr | None = None
+    allowed_admin_emails: str = ""
+    session_max_age_seconds: int = 7 * 24 * 3600
+    session_cookie_secure: bool = True
 
 
 settings = Settings()

@@ -4,6 +4,86 @@
  */
 
 export interface paths {
+    "/api/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Auth Me
+         * @description 回傳目前登入狀態供前端切換公開／管理介面；未登入時不會報錯。
+         */
+        get: operations["auth_me_api_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Auth Login
+         * @description 產生一次性加密 state 並導向 Google 登入同意畫面；缺設定採 fail-closed 回 503。
+         */
+        get: operations["auth_login_api_auth_login_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Auth Callback
+         * @description 驗證防 CSRF state、換取 Google ID Token、核對白名單並發放全新 Session Cookie。
+         */
+        get: operations["auth_callback_api_auth_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Auth Logout
+         * @description 清除 Session Cookie 登出。
+         */
+        post: operations["auth_logout_api_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile": {
         parameters: {
             query?: never;
@@ -70,7 +150,7 @@ export interface paths {
          * List Scholarships
          * @description archived：預設不列已封存的，True 才列（ADR-106）。
          *     篩選：留學國家、學位看獎學金本身；只看開放中的、截止日範圍看真的（不是預估的）申請期。
-         *     q：搜尋字，關鍵字與語意的結果用 RRF 合併（ADR-069）。
+         *     q：搜尋字，管理員登入時關鍵字與語意用 RRF 合併（ADR-069）；未登入只走關鍵字、零 AI 呼叫（ADR-154）。
          */
         get: operations["list_scholarships_api_scholarships_get"];
         put?: never;
@@ -463,6 +543,26 @@ export interface components {
             /** Candidates */
             candidates: components["schemas"]["CandidateOut"][];
         };
+        /** AuthMeOut */
+        AuthMeOut: {
+            /** Authenticated */
+            authenticated: boolean;
+            user: components["schemas"]["AuthUserOut"] | null;
+            /**
+             * Auth Mode
+             * @enum {string}
+             */
+            auth_mode: "google" | "local_owner";
+        };
+        /** AuthUserOut */
+        AuthUserOut: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string;
+            /** Role */
+            role: string;
+        };
         /** BreakerOut */
         BreakerOut: {
             /** Open */
@@ -661,6 +761,11 @@ export interface components {
             deadline_unverified: boolean;
             /** Official Url */
             official_url: string | null;
+        };
+        /** LogoutOut */
+        LogoutOut: {
+            /** Ok */
+            ok: boolean;
         };
         /**
          * MatchOut
@@ -1070,6 +1175,98 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    auth_me_api_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMeOut"];
+                };
+            };
+        };
+    };
+    auth_login_api_auth_login_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    auth_callback_api_auth_callback_get: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auth_logout_api_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutOut"];
+                };
+            };
+        };
+    };
     read_profile_api_profile_get: {
         parameters: {
             query?: never;

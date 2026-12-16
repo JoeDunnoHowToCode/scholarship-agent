@@ -11,13 +11,14 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.features.auth.deps import require_admin
 from app.features.notifications.models import Event
 from app.features.profiles.service import CURRENT_USER_ID
 from app.shared.db import get_session
 
 DbSession = Annotated[Session, Depends(get_session)]
 
-router = APIRouter(prefix="/api/events", tags=["通知"])
+router = APIRouter(prefix="/api/events", tags=["通知"], dependencies=[Depends(require_admin)])
 
 
 class EventOut(BaseModel):

@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app.features.auth import models as auth_models
 from app.features.costs import models as cost_models  # noqa: F401
 from app.features.discovery import models as discovery_models  # noqa: F401
 from app.features.matching import models as match_models  # noqa: F401
@@ -17,6 +18,8 @@ from app.features.settings import models as settings_models  # noqa: F401
 from app.features.sources import models as source_models  # noqa: F401
 from app.shared.db import Base
 from app.shared.settings import settings
+
+_REGISTERED_MODELS = (auth_models,)
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
+from app.features.auth.deps import AuthUser, optional_user
 from app.features.costs.recorder import CostRecorder, MonthlyCapError
 from app.features.pipeline import breaker
 from app.features.settings.models import AppSetting
@@ -43,6 +44,7 @@ def db() -> Iterator[Session]:
     session = SessionLocal()
     session.execute(delete(AppSetting))  # 從預設值開始（交易結束會復原）
     app.dependency_overrides[get_session] = lambda: NoCommit(session)
+    app.dependency_overrides[optional_user] = lambda: AuthUser(id=1, email="owner@example.com", role="admin")
     try:
         yield session
     finally:

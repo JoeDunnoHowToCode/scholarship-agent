@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.features.auth.deps import require_admin
 from app.features.matching.models import Match
 from app.features.profiles.service import CURRENT_USER_ID
 from app.features.scholarships.models import Scholarship
@@ -15,7 +16,7 @@ from app.shared.db import get_session
 # FastAPI 的依賴注入：每個請求自動拿到一個資料庫 Session（Annotated 是目前建議的寫法）
 DbSession = Annotated[Session, Depends(get_session)]
 
-router = APIRouter(prefix="/api/matches", tags=["評分"])
+router = APIRouter(prefix="/api/matches", tags=["評分"], dependencies=[Depends(require_admin)])
 
 
 class MatchOut(BaseModel):

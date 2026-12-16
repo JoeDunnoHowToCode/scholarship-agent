@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.features.auth.deps import AuthUser, optional_user
 from app.features.scholarships.models import Change, Scholarship
 from app.features.sources.models import Source, SourceKind
 from app.main import app
@@ -39,6 +40,7 @@ class NoCommit:
 def db() -> Iterator[Session]:
     session = SessionLocal()
     app.dependency_overrides[get_session] = lambda: NoCommit(session)
+    app.dependency_overrides[optional_user] = lambda: AuthUser(id=1, email="owner@example.com", role="admin")
     try:
         yield session
     finally:

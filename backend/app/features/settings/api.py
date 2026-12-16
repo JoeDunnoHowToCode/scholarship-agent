@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.features.auth.deps import require_admin
 from app.features.pipeline import breaker
 from app.features.profiles.service import CURRENT_USER_ID
 from app.features.scholarships.models import MAIN_KEY, Scholarship
@@ -17,7 +18,7 @@ from app.shared.db import get_session
 
 DbSession = Annotated[Session, Depends(get_session)]
 
-router = APIRouter(prefix="/api", tags=["設定"])
+router = APIRouter(prefix="/api", tags=["設定"], dependencies=[Depends(require_admin)])
 
 
 class BreakerOut(BaseModel):

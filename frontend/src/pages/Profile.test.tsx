@@ -57,7 +57,7 @@ test("存檔成功時說已存檔，並提醒評分會重新計算", async () =>
   // 假的後端換成存檔後的樣子：內容變了，版本號加一
   routes["/api/profile"] = { ...profile, current_major: "範例科系二", version: 4 };
   await userEvent.click(screen.getByRole("button", { name: "存檔" }));
-  expect(await screen.findByText("已存檔。適合度會在背景重新計算，大約幾分鐘後更新。")).toBeTruthy();
+  expect(await screen.findByText("已存檔。適合度會在背景重新計算。")).toBeTruthy();
 });
 
 test("存檔失敗時說明原因，填好的內容還在", async () => {

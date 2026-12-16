@@ -2,7 +2,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { fakeBackend, listOf, openApp, owner, sampleRow, visitor } from "@/test/app";
+import { currentUrl, fakeBackend, listOf, openApp, owner, sampleRow, visitor } from "@/test/app";
 
 afterEach(() => {
   cleanup();
@@ -60,4 +60,11 @@ test("讀不到資料時有說明", async () => {
   await openApp("/scholarships");
 
   expect(await screen.findByText("讀不到獎學金")).toBeTruthy();
+});
+
+test("管理員開舊的首頁網址（帶篩選條件），轉到列表頁時條件還在", async () => {
+  fakeBackend({ "/api/auth/me": owner, "/api/scholarships": listOf(sampleRow({})) });
+  await openApp("/?open=1&degree=master");
+  await screen.findByRole("heading", { level: 1, name: "獎學金" });
+  expect(currentUrl()).toBe("/scholarships?open=1&degree=master");
 });

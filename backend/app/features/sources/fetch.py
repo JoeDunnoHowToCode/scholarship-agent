@@ -147,13 +147,11 @@ def decode_html(result: FetchResult) -> str:
 
 
 def save_raw(source: Source, digest: str, result: FetchResult, is_pdf: bool) -> str:
-    """把原始檔存進 data/snapshots/<來源 id>/，回傳相對路徑。"""
+    """把原始檔存進快照插座的 <來源 id>/ 底下，回傳相對路徑（也是插座的 key）。"""
     extension = "pdf" if is_pdf else "html"
-    relative = Path(str(source.id)) / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}_{digest[:12]}.{extension}"
-    path = SNAPSHOT_DIR / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(result.content)
-    return str(relative)
+    key = f"{source.id}/{datetime.now(UTC):%Y%m%dT%H%M%SZ}_{digest[:12]}.{extension}"
+    snapshot_store().write_bytes(key, result.content, content_type=result.content_type)
+    return key
 
 
 def latest_snapshot(session: Session, source_id: int, url: str) -> Snapshot | None:

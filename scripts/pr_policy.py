@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class PullRequest:
     body: str
+    title: str = ""
     changed_files: list[str] = field(default_factory=list)
     added_lines: list[str] = field(default_factory=list)  # diff 裡新增的每一行（不含開頭的 +）
     pyproject_added_lines: list[str] = field(default_factory=list)  # 只有 pyproject.toml 新增的行（R4 用）
@@ -59,6 +60,11 @@ _LOOSENING = re.compile(r"ignore|disable_error_code|strict\s*=\s*false", re.IGNO
 # 門檻 11（UI 改變）：改到這些就要在 PR 內文附「## 截圖」段落，寫清楚在哪裡看
 UI_PATHS = ("frontend/src/pages/", "frontend/src/components/")
 
+# PR 標題必須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增... 或 fix(ui): 修正...）
+_CONVENTIONAL_TITLE = re.compile(
+    r"^(?:feat|fix|docs|style|refactor|test|chore|ci|build|perf)(?:\([a-z0-9._-]+\))?:\s+.*[\u4e00-\u9fff].*$"
+)
+
 
 def section(body: str, title: str) -> str:
     """取出 markdown 裡「## title」底下的文字，到下一個「## 」為止；沒有這段就回傳空字串。"""
@@ -87,6 +93,8 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     # 「寫了位置」＝提到 session 或寫了檔案路徑
     if ui_changed and not ("session" in shots.lower() or "/" in shots):
         failures.append("R5：改到 UI，但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看")
+    if not _CONVENTIONAL_TITLE.match(pr.title.strip()):
+        failures.append("R6：PR 標題須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增...）")
     return failures
 
 
@@ -123,6 +131,7 @@ def main() -> int:
     assert isinstance(files, list)
     pr = PullRequest(
         body=pr_event.get("body") or "",
+        title=pr_event.get("title") or "",
         changed_files=[f["filename"] for f in files],
         added_lines=[line for f in files for line in added_lines(f.get("patch", ""))],
         pyproject_added_lines=[
@@ -139,7 +148,7 @@ def main() -> int:
     for failure in failures:
         print(f"::error::{failure}")  # GitHub 會把 ::error:: 開頭的行標成紅色錯誤
     if not failures:
-        print("pr-policy：R1–R5 全部通過")
+        print("pr-policy：R1–R6 全部通過")
     return 1 if failures else 0
 
 

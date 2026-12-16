@@ -69,6 +69,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | R3 門檻項目有宣告 | 改到 `backend/migrations/versions/`、`backend/uv.lock`、`frontend/package-lock.json` 時，issue 的「需要核准的項目」段落要提到 | 失敗 |
 | R4 降低檢查有宣告 | diff 新增 `# type: ignore`、`# noqa`、`pytest.mark.skip`、`@ts-ignore`、`eslint-disable`，或改到 `.github/workflows/`、`pyproject.toml` 的 `[tool.ruff]` / `[tool.mypy]`、`.importlinter`、`.dependency-cruiser*` 時，issue 的「檢查變更」段落要寫理由 | 失敗 |
 | R5 UI 有截圖提示 | 改到 `frontend/src/pages/`、`frontend/src/components/`、`*.css` 時，PR 內文要有「## 截圖」段落，且寫了位置 | 失敗 |
+| R6 PR 標題格式 | PR 標題須符合「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`） | 失敗 |
 
 ### Claude 審查看什麼
 
@@ -114,7 +115,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 
 | 行為 | 怎麼驗證 | 測試檔或方式 |
 | --- | --- | --- |
-| pr-policy R1–R5 | pytest，一條規則一組紅綠 | `scripts/tests/test_pr_policy.py` |
+| pr-policy R1–R6 | pytest，一條規則一組紅綠 | `scripts/tests/test_pr_policy.py` |
 | CI 真的擋得住 | 開兩個測試 PR：紅＝沒連 issue 且有刻意的 bug，檢查必須失敗；綠＝正確的 PR，檢查通過 | GitHub 上的實際執行結果（`gh pr checks`） |
 | 分支保護 | 試著直接 push main，必須被拒 | `git push` 的錯誤訊息 |
 | 截圖工具 | 跑一次，檔案存在且 session 收到 | `ls` 與 session 畫面 |

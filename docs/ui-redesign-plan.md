@@ -1,6 +1,6 @@
 # 全站 UI/UX 重新設計計畫（2026-12-16）
 
-狀態：**等使用者核准**（待決定 1、2 都已選定）。核准前不動 `frontend/src` 與 `backend/app`。
+狀態：**已核准（2026-12-16）**，段 0–9 都做完，各段一個 PR，由使用者合併。
 
 - 設計系統：`design-system/scholarship-agent/MASTER.md`（顏色、字體、元件規則、交付前檢查清單）
 - 範例圖（畫布，僅擁有者可看）：<https://claude.ai/artifact/KkbHcWShs8CBAfjBFN7aFy>
@@ -510,11 +510,26 @@ issue #66。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 
 ### 段 9：文字與總檢查
 
-- [ ] 畫面上沒有開發用語（ADR 編號、功能代號） -> verify: `cd frontend && ! grep -rnE "ADR-[0-9]+" src/pages src/components --include=*.tsx | grep -v "^\S*:\s*//" | grep -v "{/\*"`
-- [ ] 元件裡沒有寫死的色碼 -> verify: `cd frontend && ! grep -rnE "#[0-9A-Fa-f]{6}\b" src/pages src/components --include=*.tsx | grep -v route-map`
-- [ ] 全部測試、型別、建置通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app && cd ../frontend && npm test && npm run build`
-- [ ] MASTER.md 第 10 節的清單逐頁過一次，結果寫進 PR -> verify: PR 內文
-- [ ] `docs/progress.md` 與 `docs/ui-review-2.md` 的狀態更新 -> verify: `git diff --stat origin/main -- docs/`
+- [x] 畫面上沒有開發用語（ADR 編號、功能代號） -> verify: `grep -rnE "ADR-[0-9]+" src/pages src/components --include="*.tsx"`，排除註解後 0 行
+- [x] 元件裡沒有寫死的色碼 -> verify: `grep -rnE "#[0-9A-Fa-f]{6}\b" src/pages src/components --include="*.tsx" | grep -v route-map`，0 行
+- [x] 每一頁手機上的連結與按鈕至少 44px；首頁搜尋框看得到焦點 -> verify: `npm run build && npm run test:scripts`（`scripts/all-pages.test.mjs`，訪客 5 頁、管理員 8 頁）
+  ```
+  紅燈：✖ 每一頁的站名連結（28px）、詳細頁「以上內容整理自」的連結（20px）；✖ 首頁的搜尋框用鍵盤選到時，外框看得出來
+  綠燈：✔ 兩個都通過
+  ```
+- [x] 段 4–8 合在一起後全部測試、型別、建置通過 -> verify: `npm run build && npm test && npm run test:scripts`；後端由 CI 執行（沒有改後端）
+  ```
+  Tests  60 passed (60)
+  ℹ tests 34  ℹ pass 34  ℹ fail 0
+  ```
+- [x] MASTER.md 第 10 節的清單逐頁過一次，結果寫進 PR -> verify: PR 內文
+- [x] `docs/progress.md` 與 `docs/ui-review-2.md` 的狀態更新 -> verify: `git diff --stat origin/main -- docs/`
+
+這一段的「Claude 自行決定」：
+
+- 分支先合進段 4–8 的五個 PR 再做，保持 draft；那五個合併後，這個 PR 的差異會只剩段 9 自己的部分。
+- 刪掉 `ui/card.tsx`、`ui/tabs.tsx`：改版後沒人用。`ui/table.tsx`、`ui/separator.tsx` 在改版前就沒人用，這次不動。
+- 逐頁檢查做成可以重跑的測試，之後新增頁面時把網址加進清單就會一起檢查。
 
 ## 7. Claude 自行決定
 

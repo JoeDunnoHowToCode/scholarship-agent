@@ -5,7 +5,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { api, unwrap } from "@/api/client";
 import { BoardingPass } from "@/components/boarding-pass";
 import { RouteMap } from "@/components/route-map";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // 首頁最多列幾筆；完整的在列表頁
@@ -49,9 +49,9 @@ export default function Home() {
               placeholder="想去哪個國家？讀什麼？"
               className="min-w-0 flex-1 bg-transparent text-base text-primary outline-none placeholder:text-primary/70"
             />
-            <button type="submit" className="h-11 shrink-0 cursor-pointer rounded-full bg-cta px-5 text-[15px] font-bold text-white outline-none hover:bg-cta/90 focus-visible:ring-2 focus-visible:ring-primary">
+            <Button type="submit" className="shrink-0 focus-visible:ring-primary">
               找獎學金
-            </button>
+            </Button>
           </form>
         </div>
       </section>

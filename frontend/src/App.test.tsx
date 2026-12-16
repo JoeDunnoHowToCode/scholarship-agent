@@ -128,3 +128,12 @@ test("打錯的網址也顯示找不到頁面", async () => {
   expect(await screen.findByRole("heading", { name: "找不到這個頁面" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "回獎學金列表" })).toBeTruthy();
 });
+
+test("登入狀態還在載入時顯示載入畫面，不先顯示訪客的導覽", async () => {
+  fakeBackend({ "/api/auth/me": PENDING });
+
+  await openApp("/");
+
+  expect(await screen.findByLabelText("載入中")).toBeTruthy();
+  expect(screen.queryByRole("navigation")).toBeNull();
+});

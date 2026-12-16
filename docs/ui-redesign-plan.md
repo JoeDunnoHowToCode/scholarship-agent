@@ -1,0 +1,303 @@
+# 全站 UI/UX 重新設計計畫（2026-12-16）
+
+狀態：**等使用者核准**（待決定 1、2 都已選定）。核准前不動 `frontend/src` 與 `backend/app`。
+
+- 設計系統：`design-system/scholarship-agent/MASTER.md`（顏色、字體、元件規則、交付前檢查清單）
+- 範例圖（畫布，僅擁有者可看）：<https://claude.ai/artifact/KkbHcWShs8CBAfjBFN7aFy>
+- 相關決定：ADR-156–159（這個 PR 一起加進 `docs/adr.md`）
+- 基準：`origin/main` 的 `a7a633d`（已含 ADR-154 的登入與公開／保護分流）
+
+## 1. 為什麼做、要達成什麼
+
+使用者 12-16 提出的問題：畫面雜亂、沒考慮使用體驗、看起來沒有特色（像 AI 做的）、資訊太多找不到重點、導覽與頁面分配不順、手機上不好用。
+
+做完後要成立的事：
+
+1. 訪客打開首頁，第一眼看到「夢想，從這裡啟航」的航線大圖，往下就是開放申請中的獎學金。
+2. 每張獎學金卡片只回答四件事：去哪裡、叫什麼、拿多少、什麼時候截止（登入後多一件：適不適合我）。
+3. 你登入後先看到「今天」：快截止的、最適合你的、有變更的。
+4. 手機上用拇指就能在今天、獎學金、問答、通知之間切換。
+5. 詳細頁不用切頁籤，一頁捲到底，最上面就有金額、截止日、怎麼申請與官方網站按鈕。
+6. 淺色與深色模式都能正常閱讀。
+
+## 2. 這次的決定（使用者 2026-12-16 選定）
+
+| 主題 | 決定 | ADR |
+| --- | --- | --- |
+| 範圍 | 全部重新設計並實作 | 156、157 |
+| 視覺方向 | C1「航線圖」：深綠、米白、赭紅；粗襯線中文標題；登機證卡片。比過 A 沉穩學術、B 現代清爽、C 溫暖人文、C2 地平線 | 156 |
+| 使用者 | 訪客區與登入後工作台分開設計 | 157 |
+| 工作台首頁 | 「今天」頁 | 157 |
+| 導覽 | 今天、獎學金、問答、通知；手機底部分頁、桌機頂端；個人資料、設定、紀錄收進帳號選單 | 157（修改 ADR-106） |
+| 詳細頁 | 拿掉頁籤，改成一頁捲動加跳轉鈕 | 158（取代 ADR-090） |
+| 深色模式 | 淺色與深色都做，沿用跟隨系統設定的行為 | 156 |
+| 字型 | Google Fonts 連結，不加 npm 套件 | 159 |
+| 包含 | 新增「關於」頁、可改後端 API、重寫畫面文字 | 157 |
+| 審核 | 使用者已核准設計系統方向與 4 張關鍵圖（訪客首頁、今天、登入後列表、詳細頁）；其餘頁面照 MASTER.md 延伸，在各 PR 的截圖裡審 | — |
+| skill | ui-ux-pro-max 已裝成 plugin；產生器結果不合 C1 未採用，只沿用命名、變數寫法與檢查清單 | 156 |
+
+## 3. 待決定（核准計畫時請一併選）
+
+### 待決定 1：前端的行為要用什麼測試？（門檻 6：新增套件）
+
+**問題**：前端現在沒有測試工具，這次要不要加、加哪一種？
+
+**背景**：你的開發流程規定每個行為要先寫一個會失敗的測試（RED）再寫程式（GREEN）。後端有 pytest，但 `frontend/package.json` 沒有 `test` 指令，CI 的前端只跑 `npm run build`（型別檢查加建置）。這次幾乎全是前端，例如「訪客看不到適合度」「手機寬度出現底部分頁」這類行為，目前沒有辦法用指令重跑驗證。
+
+名詞：
+- **Vitest**：和 Vite 同一家的測試工具，在 Node 裡跑，不開瀏覽器。
+- **Testing Library**：把 React 元件畫到假的頁面（jsdom）上，讓測試可以「找到按鈕、點下去、檢查文字」。
+- **playwright-core**：操作真的 Chrome 的工具，專案已經裝了（截圖腳本在用）。
+
+**現況**：`frontend/package.json` 的 `scripts` 只有 `dev`、`build`、`preview`、`gen:api`。
+
+| 選項 | 改完後的樣子 | 做什麼 | 取捨 |
+| --- | --- | --- | --- |
+| A Vitest＋Testing Library | `devDependencies` 多 `vitest`、`@testing-library/react`、`@testing-library/user-event`、`jsdom` 四個；`scripts` 多 `"test": "vitest run"`；CI 多一步 `npm test` | 每個行為寫一個元件測試；只在網路這一層放假回應（在載入 `api/client.ts` 之前換掉全域 `fetch`） | 跑得快（幾秒）、不需要後端與資料庫；多四個依賴；假頁面不會真的排版，測不到「有沒有水平捲軸」「字有沒有被切掉」「手機寬度時版面有沒有換」；`api/client.ts` 在載入時就記住 `fetch`（11-08 個人資料事件的原因），假回應的設定順序寫錯會打到真的 API，若要更保險得再加 `msw`（第五個依賴） |
+| B 用已有的 playwright-core 寫檢查腳本 | 不加套件；新增 `frontend/scripts/check-ui.mjs` 與 `"check:ui"` 指令；CI 要多啟動後端與前端才能跑 | 開真的 Chrome 到各頁檢查元素與版面；資料來自 CI 的種子資料庫，或用 `page.route` 在網路層放假回應 | 零新依賴；測得到真實排版、四種寬度、淺色與深色；要先啟動資料庫、後端、前端才能跑（約 1–2 分鐘一輪），RED／GREEN 的來回比較慢；`playwright-core` 只有操作瀏覽器的部分，沒有測試執行器與斷言，要自己用 Node 內建的 `node:test` 與 `assert` 組；測「存檔」這類會寫資料的行為時一定要用測試資料庫或 `page.route`，不可連到你的真實資料 |
+| C 不加測試 | 維持現狀 | 只靠 `npm run build` 與截圖人工看 | 零成本；但這次的工作就沒有 RED／GREEN，等於放寬你的 Gate 2，要在每個 issue 的「檢查變更」寫明 |
+
+問你自己：你比較在意測試跑得快、每次改都能跑（A），還是測到真實畫面（B）？A 與 B 也可以都要（行為用 A、版面用 B）。
+
+**使用者 2026-12-16 選定：A 與 B 都要。** 行為用 Vitest＋Testing Library（`npm test`），版面用 playwright-core 的檢查腳本（`npm run check:ui`）。新增的開發用套件：`vitest`、`@testing-library/react`、`@testing-library/user-event`、`jsdom`；不加 `msw`，假回應用「載入 `api/client.ts` 之前換掉全域 `fetch`」的方式放在網路層。
+
+分工：
+- `npm test`：看得到什麼文字與按鈕、點了之後發生什麼、訪客與管理員的差別、送出的查詢參數。
+- `npm run check:ui`：四種寬度有沒有水平捲軸、手機與桌機的版面切換、淺色與深色的對比、可點區域的大小。跑之前要先啟動資料庫、後端與已建置的前端，資料用種子資料庫，不連真實資料。
+
+下面清單裡的指令都在 `frontend/` 目錄下執行。
+
+### 待決定 2：訪客登入與「登入」的位置
+
+**使用者 2026-12-16 選定：這次不做訪客登入；畫面上完全不出現「登入」**（原本選放頁尾，同日改為不讓訪客看到）。
+
+查到的現況（`origin/main`）：只有一種登入。`auth_callback` 只放行 `ALLOWED_ADMIN_EMAILS` 白名單裡的 Google 帳號，其他人回 403 且不建立帳號；`users.role` 註解寫「admin 或 user」，但程式只會建立 `admin`。一般使用者帳號屬於 ADR-154 延後的 v2 多人版。
+
+比過的選項：A 這次不做（選定）；B 只做收藏（要新資料表、開放一般人建立帳號）；C 完整多人版（每人評分與問答的 AI 費用、Telegram 綁定、隱私）。
+
+後果：訪客導覽列只有「獎學金」「關於」，頁尾也沒有登入連結。管理員自己開 `/api/auth/login`（存成書籤）登入，登入後會回到 `/` 再轉到 `/today`。沒登入的人開 `/today`、`/ask` 這類工作台網址，看到的是和打錯網址一樣的「找不到這個頁面」，沒有登入按鈕（取代現在 `RequireAdmin` 的「需要管理員登入」卡片）。隱藏入口只是不讓訪客看到，不是防護；真正擋住別人的仍是白名單與後端的 `require_admin`，`/api/auth/login` 這個網址本身還是公開的。之後若做訪客登入，訪客會用同一套工作台外框，只是能看到的頁面較少，視覺不用重來。
+
+## 4. 設計草圖
+
+### 4.1 網址與頁面
+
+| 網址 | 誰看得到 | 頁面 | 檔案（新＝新增） |
+| --- | --- | --- | --- |
+| `/` | 所有人 | 訪客首頁：航線大圖＋開放中的獎學金。管理員開這個網址會轉到 `/today` | `pages/Home.tsx`（新） |
+| `/scholarships` | 所有人 | 獎學金列表（沒有大圖）。訪客：關鍵字搜尋；管理員：多適合度、有變更標記、依適合度排序 | `pages/ScholarshipList.tsx` |
+| `/scholarships/:id` | 所有人 | 詳細頁。管理員多「你的適合度」與變更紀錄 | `pages/ScholarshipDetail.tsx` |
+| `/about` | 所有人 | 關於：這個網站是什麼、資料怎麼來、怎麼核對 | `pages/About.tsx`（新） |
+| `/today` | 管理員 | 今天 | `pages/Today.tsx`（新） |
+| `/ask`、`/notifications` | 管理員 | 問答、通知 | 既有 |
+| `/profile`、`/settings`、`/logs` | 管理員 | 個人資料、設定、紀錄（從帳號選單進入） | 既有 |
+
+舊網址相容：詳細頁的 `?tab=score` 這類參數改成捲到對應區塊（`#fit`），Telegram 舊通知裡的連結不會壞。
+
+### 4.2 外框
+
+- `components/layout/VisitorShell.tsx`（新）：訪客導覽列＋頁尾。
+- `components/layout/WorkspaceShell.tsx`（新）：深綠頂端導覽列（桌機顯示四個連結）、帳號選單、手機底部分頁。
+- `App.tsx` 只留路由：依 `useAuth().isAdmin` 決定用哪個外框；`RequireAdmin` 保留守門的邏輯，沒通過時改顯示「找不到這個頁面」。
+- 斷點一個：640px（Tailwind 的 `sm`）。以下是手機版面。
+
+### 4.3 共用元件（新）
+
+| 元件 | 檔案 | 用在哪裡 |
+| --- | --- | --- |
+| 登機證卡片 | `components/boarding-pass.tsx` | 首頁、列表、今天 |
+| 適合度標籤 | `components/fit-chip.tsx` | 列表、今天、詳細頁 |
+| 區塊卡片（標題＋分隔列） | `components/section-card.tsx` | 今天、詳細頁、設定、紀錄 |
+| 原文引用 | `components/quote.tsx` | 詳細頁 |
+| 航線大圖 | `components/route-map.tsx` | 首頁 |
+
+`components/ui/` 的 shadcn 元件留著，只改樣式變數與少數 class；`tabs.tsx` 在詳細頁改完後若沒有其他頁使用就移除。
+
+### 4.4 資料
+
+| 畫面區塊 | 用哪支 API | 要不要改後端 |
+| --- | --- | --- |
+| 首頁、列表 | `GET /api/scholarships`（`open_only`、`q`、`country`、`degree`） | 不用 |
+| 今天：快截止 | `GET /api/scholarships?open_only=true`，前端取截止日最近的 3 筆 | 先不改；若一次抓全部太慢（> 300 筆）再加 `limit` 與排序參數 |
+| 今天：最適合你 | `GET /api/matches?limit=3` | 不用 |
+| 今天：有變更 | `GET /api/events?limit=5` | 不用 |
+| 列表：依適合度排序 | 列表資料已含分數（管理員）；前端排序 | 不用 |
+| 卡片上的一句理由 | `MatchOut.failed`、`unclear` 轉成白話（`lib/labels.ts` 已有對照） | 不用 |
+| 「台灣 → 國家」 | 列表資料的 `countries` | 不用 |
+
+結論：**預期不需要改後端**。若實作時發現缺資料，照規則另開 issue 並列在「需要核准的項目」，不在 UI 的 PR 裡順手改。
+
+### 4.5 邊界情況
+
+- 獎學金有多個國家：顯示「台灣 → 歐洲多國」；一個國家顯示國名。
+- 沒有截止日（`no_date_text`）：登機證右側顯示那段說明文字，不顯示「剩 N 天」。
+- 已截止：不顯示在首頁；列表關掉「只看開放中」時，右側寫「已截止」，不用重點色。
+- 名稱很長：最多兩行，超過用刪節號；詳細頁完整顯示。
+- 今天頁三塊都沒有資料：各自顯示一句說明（例如「這幾天沒有快截止的」），不留空白卡片。
+- 分數過期重算中（`scores_outdated`）：沿用現有提示，移到列表標題下方。
+- 載不到 Google Fonts：退回系統字，版面不可跑掉（標題容器不寫死高度）。
+- 登入中（`auth.isLoading`）：顯示骨架畫面，不閃一下訪客版再變工作台。
+
+### 4.6 這次不做
+
+- 訪客登入、多人註冊、訪客的個人化或收藏（使用者 12-16 選「這次不做」；ADR-052、ADR-154 的 v2 多人版仍延後）。
+- 改評分、抽取、通知內容的邏輯；Telegram 訊息的格式。
+- 動畫套件（GSAP 等）、頁面轉場動畫。
+- 多語系（只有繁體中文）。
+- 商標或圖示設計；品牌名維持文字「留學獎學金」。
+- 手動切換深淺色的開關（維持跟隨系統）。
+- 換掉 shadcn／Base UI／Tailwind（ADR-068 不變）。
+- 列表的分頁或無限捲動。
+
+## 5. 分段與 PR
+
+每段一個 issue（標 `from-plan`）、一個 worktree 分支、一個 draft PR。
+
+測試規則（`~/.claude/CLAUDE.md` 的 Gate 2，2026-12-16 更新）：
+
+- 只測使用者看得到的行為，不測私有的小函式。
+- 每個行為最多 1 個正常情況、1–2 個關鍵邊界、1 個錯誤情況。
+- 只在外部邊界放假資料（網路）；不可把 `@/api/client`、`useAuth` 這類專案內的模組換成假的。
+- 既有測試不整批重寫。
+
+每個 PR 的內文除了範本的三段，還要有（`# Learning while building`）：
+
+- 白話的測試摘要：3–5 點，說明新測試擋住哪些錯誤。
+- 5 行以內的資料流程：`入口 -> 關鍵檔案:行號 -> 畫面上的結果`。
+- 1 題概念確認題（30 秒能回想的，不擋合併）。
+UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截 375 與 1440 兩種寬度、淺色與深色，並過 MASTER.md 第 10 節的清單。截圖不含個人資料（適合度理由、個人資料欄位用範例資料庫或遮住）。
+
+| 段 | 內容 | 依賴 | 估計 |
+| --- | --- | --- | --- |
+| 0 | 測試工具：Vitest＋Testing Library 與 `check:ui` 腳本，接進 CI | — | 3 小時 |
+| 1 | 顏色變數、字體、`components/ui` 樣式 | 0 | 3 小時 |
+| 2 | 兩個外框、路由、導覽、找不到頁面的畫面 | 1 | 4 小時 |
+| 3 | 登機證卡片＋訪客首頁（大圖）＋列表頁 | 2 | 6 小時 |
+| 4 | 詳細頁改成單頁捲動 | 2 | 5 小時 |
+| 5 | 今天頁 | 3 | 4 小時 |
+| 6 | 問答、通知 | 2 | 3 小時 |
+| 7 | 個人資料、設定、紀錄 | 2 | 3 小時 |
+| 8 | 關於頁 | 2 | 2 小時 |
+| 9 | 全站文字整理、清單總檢查、更新 `docs/progress.md` 與架構說明 | 3–8 | 2 小時 |
+
+合計約 35 小時的實作時間。段 3–8 互不依賴，可以依你想先看到的順序做。
+
+## 6. 行為清單
+
+每一行：行為 → 驗證指令。行為用 `npm test`，版面用 `npm run check:ui`（待決定 1）；測試檔的位置寫在括號裡。打勾時要把指令輸出貼在下面。
+
+### 段 0：測試工具
+
+- [ ] `npm test` 能跑前端行為測試，且有一個範例測試通過 -> verify: `npm test`
+- [ ] `npm run check:ui` 能開 Chrome 檢查一個頁面在 375 與 1440 寬度沒有水平捲軸 -> verify: `npm run check:ui`
+- [ ] CI 會跑這兩個指令 -> verify: `gh run view --log | grep -n -E "npm test|check:ui"`
+
+### 段 1：顏色、字體、基礎元件（`index.css`、`index.html`、`components/ui/*`）
+
+- [ ] 淺色與深色下，內文、次要文字、綠色文字、重點色文字、主要按鈕的字，對各自底色的對比都 ≥ 4.5 -> verify: `npm run check:ui`（段 1 擴充 `scripts/check-ui.mjs`：在真的 Chrome 讀實際算出的顏色再計算對比；jsdom 讀不到 CSS 變數算出的顏色，所以這一項不用 `npm test`）
+- [ ] 新增的四個變數（`--brand-text`、`--highlight`、`--cta`、`--route`）在 Tailwind 裡可以用 -> verify: `npm run check:ui`（在真的 Chrome 確認 `text-brand-text`、`bg-highlight`、`bg-cta`、`text-route` 算出來的顏色不是預設值；只跑建置測不出來，因為漏了 `@theme inline` 的對應時建置照樣會過）
+- [ ] `index.html` 載入三套 Google Fonts，且移除 Geist -> verify: `cd frontend && grep -c "fonts.googleapis.com" index.html && ! grep -r "geist" package.json src/index.css`
+- [ ] 主要按鈕是膠囊形、高度 ≥ 44px、`--cta` 底白字 -> verify: `npm test`（`components/ui/button.test`）
+- [ ] 既有七頁仍能建置 -> verify: `cd frontend && npm run build`
+
+### 段 2：外框與導覽（`App.tsx`、`components/layout/*`）
+
+- [ ] 訪客的導覽列只有「獎學金」「關於」；整頁（含頁尾）沒有任何連到 `/api/auth/login` 的連結或「登入」字樣 -> verify: `npm test`（`components/layout/VisitorShell.test`）
+- [ ] 管理員的導覽有今天、獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`（`WorkspaceShell.test`）
+- [ ] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`（`WorkspaceShell.test`）
+- [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `npm run check:ui`（用真的視窗寬度檢查看得到的是哪一組導覽；jsdom 不會套用依寬度切換的樣式）
+- [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> verify: `npm test`（`App.test`）
+- [ ] 沒登入的人開 `/today` 看到「找不到這個頁面」（和打錯網址相同、沒有登入按鈕），且沒有呼叫受保護的 API -> verify: `npm test`（`App.test`）
+- [ ] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `npm test`（`App.test`）
+- [ ] 手機底部分頁不蓋住頁面最後一項 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/today`
+
+### 段 3：登機證卡片、首頁、列表（`components/boarding-pass.tsx`、`route-map.tsx`、`pages/Home.tsx`、`pages/ScholarshipList.tsx`）
+
+- [ ] 卡片顯示「台灣 → 國名」；多個國家顯示「歐洲多國」 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 卡片顯示名稱、學位與機構、金額、截止日、剩幾天 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 沒有截止日時顯示說明文字，不顯示「剩 N 天」 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 訪客的卡片沒有適合度；管理員的卡片有適合度與一句理由 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 有未讀變更時，管理員的卡片有「有變更」文字標記 -> verify: `npm test`（`boarding-pass.test`）
+- [ ] 首頁大圖是 `aria-hidden` 的 SVG，標題是「夢想，從這裡啟航」的 `h1` -> verify: `npm test`（`pages/Home.test`）
+- [ ] 首頁搜尋送出後到 `/scholarships?q=…` -> verify: `npm test`（`pages/Home.test`）
+- [ ] 首頁只列開放申請中的獎學金，依截止日由近到遠 -> verify: `npm test`（`pages/Home.test`）
+- [ ] 列表的篩選鈕（只看開放中、國家、學位）改變送出的查詢參數，選中的有 `aria-pressed="true"` -> verify: `npm test`（`pages/ScholarshipList.test`）
+- [ ] 管理員可以依適合度排序；訪客沒有這個選項 -> verify: `npm test`（`pages/ScholarshipList.test`）
+- [ ] 列表沒有結果、載入失敗時各有說明畫面 -> verify: `npm test`（`pages/ScholarshipList.test`）
+- [ ] 手機寬度時卡片右側移到下方，四種寬度都沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/`
+- [ ] `prefers-reduced-motion` 時航線不播動畫 -> verify: `npm test`（`route-map.test`）
+
+### 段 4：詳細頁（`pages/ScholarshipDetail.tsx`、`components/section-card.tsx`、`quote.tsx`）
+
+- [ ] 頁首有名稱、機構與學位、「台灣 → 國家」 -> verify: `npm test`（`pages/ScholarshipDetail.test`）
+- [ ] 摘要卡有金額、申請截止與剩幾天、怎麼申請、「前往官方網站」按鈕、上次核對日期 -> verify: `npm test`（同上）
+- [ ] 沒有頁籤；區塊依序是申請時間、補助內容、資格、要交的文件、原文出處 -> verify: `npm test`（同上）
+- [ ] 跳轉鈕點了會捲到對應區塊（`href="#time"` 等） -> verify: `npm test`（同上）
+- [ ] 管理員看得到「你的適合度」與變更紀錄；訪客看不到 -> verify: `npm test`（同上）
+- [ ] 適合度的每一項用文字寫「符合」或「待確認」，不只靠顏色 -> verify: `npm test`（同上）
+- [ ] 已截止的申請期收在「過去的申請期（N）」，點了才展開 -> verify: `npm test`（同上）
+- [ ] 原文引用預設只顯示核對沒通過的與第一段，其餘收起（沿用 ADR-106 的 4 丙與 ADR-100） -> verify: `npm test`（`quote.test`）
+- [ ] 沒有要交的文件時顯示「原文沒有列出要交的文件，請看官方網站」 -> verify: `npm test`（`pages/ScholarshipDetail.test`）
+- [ ] 舊網址 `?tab=score` 會捲到 `#fit` -> verify: `npm test`（同上）
+- [ ] 管理員打開有未讀變更的獎學金，仍會呼叫 `POST /api/scholarships/{id}/seen` 一次 -> verify: `npm test`（同上）
+- [ ] 手機上摘要卡與各區塊疊成一欄，沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/scholarships/<範例 id>`
+
+### 段 5：今天頁（`pages/Today.tsx`）
+
+- [ ] 標題是「今天要處理的事」，上方顯示台灣時間的今天日期與星期 -> verify: `npm test`（`pages/Today.test`，固定時間）
+- [ ] 「快截止」列出截止日最近的 3 筆開放中獎學金，含日期與剩幾天 -> verify: `npm test`（同上）
+- [ ] 「最適合你」列出適合度最高的 3 筆，含適合度與一句理由 -> verify: `npm test`（同上）
+- [ ] 「有變更」列出最近 5 則通知，點了到對應的詳細頁 -> verify: `npm test`（同上）
+- [ ] 三塊各自沒有資料時顯示一句說明 -> verify: `npm test`（同上）
+- [ ] 其中一支 API 失敗時，其他兩塊照常顯示 -> verify: `npm test`（同上）
+- [ ] 桌機兩欄、手機一欄 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/today`
+
+### 段 6：問答、通知（`pages/Ask.tsx`、`pages/Notifications.tsx`）
+
+- [ ] 問答頁的輸入框、送出鈕、回答、引用來源套用新樣式，原有行為不變 -> verify: `npm test`（`pages/Ask.test`：送出問題後顯示回答與來源連結）
+- [ ] 通知依日期分組，每則有標題、變更內容、時間，點了到詳細頁（ADR-092） -> verify: `npm test`（`pages/Notifications.test`）
+- [ ] 沒有通知時顯示說明 -> verify: `npm test`（同上）
+- [ ] 兩頁手機與桌機、淺色與深色的截圖 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/ask http://localhost:8000/notifications`
+
+### 段 7：個人資料、設定、紀錄（`pages/Profile.tsx`、`Settings.tsx`、`Logs.tsx`）
+
+- [ ] 個人資料的每個欄位有看得到的標籤，錯誤訊息顯示在欄位旁 -> verify: `npm test`（`pages/Profile.test`）
+- [ ] 個人資料存檔成功、失敗各有回饋；測試不可打到真的 API（記憶：no-real-saves-in-verification） -> verify: `npm test`（同上，API 用假的）
+- [ ] 設定頁的每個開關有文字說明目前狀態 -> verify: `npm test`（`pages/Settings.test`）
+- [ ] 紀錄頁的表格在手機上可以橫向捲動，但頁面本身沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/logs`
+- [ ] 三頁的截圖不含個人資料的值 -> verify: 開 PR 前逐張看 `.screenshots/pr-<PR編號>/`
+
+### 段 8：關於頁（`pages/About.tsx`）
+
+- [ ] `/about` 訪客可以開，有三段：這個網站是什麼、資料從哪裡來、怎麼核對 -> verify: `npm test`（`pages/About.test`）
+- [ ] 文字由使用者審過（PR 內文貼全文） -> verify: PR 內文的「做了什麼」
+- [ ] 頁面沒有個人資料，也不寫「誰」做的以外的私人資訊 -> verify: 同上
+
+### 段 9：文字與總檢查
+
+- [ ] 畫面上沒有開發用語（ADR 編號、功能代號） -> verify: `cd frontend && ! grep -rnE "ADR-[0-9]+" src/pages src/components --include=*.tsx | grep -v "^\S*:\s*//" | grep -v "{/\*"`
+- [ ] 元件裡沒有寫死的色碼 -> verify: `cd frontend && ! grep -rnE "#[0-9A-Fa-f]{6}\b" src/pages src/components --include=*.tsx | grep -v route-map`
+- [ ] 全部測試、型別、建置通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app && cd ../frontend && npm test && npm run build`
+- [ ] MASTER.md 第 10 節的清單逐頁過一次，結果寫進 PR -> verify: PR 內文
+- [ ] `docs/progress.md` 與 `docs/ui-review-2.md` 的狀態更新 -> verify: `git diff --stat origin/main -- docs/`
+
+## 7. Claude 自行決定
+
+| # | 決定 | 理由 |
+| --- | --- | --- |
+| 1 | 設計系統放在 `design-system/scholarship-agent/MASTER.md`，數值手寫 | skill 的慣例位置，之後的 session 用同一個 skill 找得到；產生器的結果不合 C1 |
+| 2 | 管理員開 `/` 轉到 `/today`；訪客首頁與列表分成 `/` 與 `/scholarships` | 大圖只在首頁出現一次；管理員不需要每次看大圖 |
+| 3 | 訪客的詳細頁不顯示「登入看適合度」的提示 | 訪客登入不了（白名單），提示只會造成誤會 |
+| 4 | 只用一個斷點 640px | 版面主要靠 `flex-wrap` 自動換行，少一組要維護的規則 |
+| 5 | 不用陰影、不加動畫套件 | 符合「簡潔」；少依賴 |
+| 6 | 移除 `@fontsource-variable/geist` | 新設計沒有用到，少一個依賴 |
+| 7 | 詳細頁舊的 `?tab=` 網址轉成錨點 | Telegram 舊通知裡的連結不能壞 |
+| 8 | 「今天」先用現有三支 API 組合，不先加後端 | 現有資料足夠；真的太慢再另開 issue |
+| 10 | 沒登入的人開工作台網址時顯示「找不到這個頁面」，不顯示登入按鈕；已登入但不在白名單的情況不會發生（後端不會幫他建立登入狀態） | 使用者 12-16 要求不讓訪客看到管理員登入；三種做法裡這個最簡單，不用新增網址或設定 |
+| 9 | 範例圖留在畫布連結，不把畫布原始檔放進 repo | 那是畫布專用格式，放進 repo 沒有人能直接打開；數值以 MASTER.md 為準 |
+
+## 8. 還沒查證的事
+
+- 12 張關鍵範例圖我只照原始碼推算過版面，沒有實際看過畫面；實作時以瀏覽器截圖為準。
+- 列表一次回傳全部獎學金時，「今天」頁抓整份列表只為了取 3 筆，速度還沒量過。
+- 列表資料裡管理員的分數欄位名稱與「一句理由」能不能直接組出來，實作段 3 時先確認，不夠就另開 issue。
+- Google Fonts 的中文字型在手機網路下的載入時間還沒量過；若標題明顯閃動，再評估只載入用到的字（`&text=`）。

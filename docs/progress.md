@@ -78,4 +78,6 @@
 
 - 架構瘦身第二層（2026-12-14，issue #30，PR #31 已合併，ADR-151–152）：自動 `retry` 限新來源首次抽取（3C）、重抽時若舊 `summary` 引用仍在新版原文中則直接沿用、停止同頁其他獎學金 `focus` 另抽並改於詳情頁直接列出 `other_scholarships` 名稱／原文／官網連結（4C-1，附 desktop＋mobile UI 截圖）。流程更新：以精簡版 `AGENTS.md` 取代 `CLAUDE.md`（PR #27）、雙 AI 審查並行（PR #23、#37）、合併後 `post-merge` hook 自動清理乾淨 worktree（PR #35），並已清理未使用的 `docs/learning/`
 
+- 全站 UI/UX 重新設計（2026-12-16，計畫 `docs/ui-redesign-plan.md`，ADR-156–159，**計畫等核准，程式未動**）：選定視覺方向 C1「航線圖」，設計系統寫在 `design-system/scholarship-agent/MASTER.md`；訪客區與工作台分開、新增「今天」與「關於」頁、詳細頁改單頁捲動；前端測試用 Vitest＋Testing Library（`npm test`）與 playwright-core 腳本（`npm run check:ui`）兩種；這次不做訪客登入，畫面上不出現任何登入連結。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

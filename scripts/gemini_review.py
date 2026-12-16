@@ -99,7 +99,18 @@ def _validate_rating(value: Any, name: str) -> int:
     return value
 
 
-def evaluate(payload: dict[str, Any], model: str, threshold: int = 6) -> ReviewResult:
+def is_docs_only(changed_files: list[str]) -> bool:
+    """判斷是否所有改動檔案皆為 Markdown 文件（純文件 PR 不阻擋非安全類建議）。"""
+    return bool(changed_files) and all(f.lower().endswith(".md") for f in changed_files)
+
+
+def evaluate(
+    payload: dict[str, Any],
+    model: str,
+    threshold: int = 6,
+    *,
+    docs_only: bool = False,
+) -> ReviewResult:
     """依 impact × likelihood 分類問題；>= threshold 為 blocking（FAIL），3..threshold-1 為 recorded，<= 2 忽略。"""
     summary = str(payload.get("summary") or "").strip()
     raw_findings = payload.get("findings")
@@ -126,7 +137,7 @@ def evaluate(payload: dict[str, Any], model: str, threshold: int = 6) -> ReviewR
             detail=str(item.get("detail") or ""),
             suggestion=str(item.get("suggestion") or ""),
         )
-        if finding.score >= threshold:
+        if finding.score >= threshold and (not docs_only or finding.category == "security"):
             blocking.append(finding)
         elif finding.score >= 3:
             recorded.append(finding)

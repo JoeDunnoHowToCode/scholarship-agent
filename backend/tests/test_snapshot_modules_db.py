@@ -6,19 +6,25 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 import pytest
+from pypdf import PdfWriter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.fetch.base import FetchResult
 from app.core.storage import gcs
+from app.features.scholarships import extract
+from app.features.scholarships.schemas import Outline
 from app.features.sources import catalogue, fetch
 from app.features.sources.models import Snapshot, Source, SourceKind
 from app.shared.db import SessionLocal
 from app.shared.settings import settings
 from tests.fake_gcs import FakeBucket
+from tests.test_merge import section
 
 URL = "https://test-snapshot-store.example/"
 
@@ -98,3 +104,39 @@ def test_catalogue_reads_its_pages_from_the_store(
         catalogue.import_programmes(session)
     added = session.scalars(select(Source.url).where(Source.parent_id == source.id)).all()
     assert added == ["https://test-new-programme.example/"]
+
+
+def one_page_pdf() -> bytes:
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    buffer = BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+class PdfLLM:
+    """假的 AI：轉錄 PDF 時回一段固定的文字，並數轉錄了幾次（每次轉錄都要花錢）。"""
+
+    def __init__(self) -> None:
+        self.transcribed = 0
+
+    def read_pdf(self, prompt: str, pdf: bytes) -> str:
+        self.transcribed += 1
+        return "# Guide\n\nFull tuition for Master students."
+
+    def extract(self, prompt: str, schema: type[Any]) -> Any:
+        if schema is Outline:
+            return Outline(name="Guide", name_zh=None, provider=None, category_names=[])
+        return section()
+
+
+def test_transcribe_keeps_the_transcript_in_the_store_and_pays_only_once(session: Session, bucket: FakeBucket) -> None:
+    snapshot = add_snapshot(session, new_source(session), "pdf/guide.pdf")
+    bucket.objects["pdf/guide.pdf"] = one_page_pdf()
+    llm = PdfLLM()
+    with without_local_files():
+        extract.extract_pdf(llm, snapshot)
+        extract.extract_pdf(llm, snapshot)  # 第二次：轉錄稿已經在 GCS，不再呼叫 AI
+    assert llm.transcribed == 1
+    # 檔名不能變：舊的轉錄稿上傳後才接得上，不用重新付費轉錄
+    assert sorted(bucket.objects) == ["pdf/guide.pdf", "pdf/guide.pdf.transcribe-1.json"]

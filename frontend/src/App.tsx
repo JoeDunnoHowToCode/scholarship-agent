@@ -34,9 +34,9 @@ export default function App() {
     <Routes>
       {/* 管理員的首頁暫時是列表；段 5 做好「今天」頁後改轉到 /today */}
       <Route path="/" element={auth.isAdmin ? <Navigate to={{ pathname: "/scholarships", search }} replace /> : <Home />} />
-      <Route path="/about" element={<About />} />
       <Route path="/scholarships" element={<ScholarshipList />} />
       <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
+      <Route path="/about" element={<About />} />
       {/* 工作台的路由只在管理員登入後才存在（ADR-154）：沒登入的人開這些網址會落到最後的「找不到頁面」，
           頁面不會被畫出來，也就不會呼叫受保護的 API */}
       {auth.isAdmin && (

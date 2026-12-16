@@ -15,6 +15,8 @@ from pypdf import PdfWriter
 from app.core import prompts
 from app.core.fetch.text import pdf_to_text
 from app.core.llm.base import PdfReader
+from app.core.storage.base import SnapshotStore
+from app.core.storage.local import LocalSnapshotStore
 from app.features.costs.llm import gemini
 from app.features.documents.checks import unverified_numbers
 
@@ -38,20 +40,25 @@ def split_pdf(pdf: bytes, pages_per_batch: int) -> list[bytes]:
     return batches
 
 
+def cache_key(key: str) -> str:
+    # 轉錄稿存在快照旁邊；檔名含提示詞版本，改提示詞就會重轉
+    return f"{key}.{PROMPT_VERSION}.json"
+
+
 def cache_path(pdf_path: Path) -> Path:
     # 轉錄稿存在快照旁邊；檔名含提示詞版本，改提示詞就會重轉
     return pdf_path.with_name(f"{pdf_path.name}.{PROMPT_VERSION}.json")
 
 
-def transcribe(reader: PdfReader, pdf_path: Path) -> tuple[str, list[str]]:
-    """回傳（轉錄稿, 在同一批原文裡找不到的數字）。有快取就不呼叫模型。"""
-    cache = cache_path(pdf_path)
-    batches = split_pdf(pdf_path.read_bytes(), PAGES_PER_BATCH)
-    if cache.exists():
-        texts: list[str] = json.loads(cache.read_text(encoding="utf-8"))
+def transcribe(reader: PdfReader, store: SnapshotStore, key: str) -> tuple[str, list[str]]:
+    """key 是 PDF 快照。回傳（轉錄稿, 在同一批原文裡找不到的數字）。有快取就不呼叫模型。"""
+    cache = cache_key(key)
+    batches = split_pdf(store.read_bytes(key), PAGES_PER_BATCH)
+    if store.exists(cache):
+        texts: list[str] = json.loads(store.read_bytes(cache))
     else:
         texts = [reader.read_pdf(PROMPT, batch) for batch in batches]
-        cache.write_text(json.dumps(texts, ensure_ascii=False), encoding="utf-8")
+        store.write_bytes(cache, json.dumps(texts, ensure_ascii=False).encode(), content_type="application/json")
     # 每一批只和同一批頁面的原文比，常見的小數字比較不會碰巧在別頁出現而漏抓
     unverified: list[str] = []
     for text, batch in zip(texts, batches, strict=True):
@@ -71,9 +78,9 @@ def main() -> None:
         llm = gemini()
     except MissingApiKeyError as error:
         sys.exit(str(error))
-    transcript, unverified = transcribe(llm, args.path)
+    transcript, unverified = transcribe(llm, LocalSnapshotStore(args.path.parent), args.path.name)
     batches = len(split_pdf(args.path.read_bytes(), PAGES_PER_BATCH))
-    print(f"批次：{batches}，轉錄稿 {len(transcript):,} 字元，存在 {cache_path(args.path)}")
+    print(f"批次：{batches}，轉錄稿 {len(transcript):,} 字元，存在 {cache_key(str(args.path))}")
     print(f"原文裡找不到的數字：{unverified or '無'}")
     print(llm.usage_line())
 

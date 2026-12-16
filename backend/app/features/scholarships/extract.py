@@ -63,7 +63,7 @@ from app.features.scholarships.summary import (
     reusable_summary,
 )
 from app.features.sources.catalogue import CATALOGUE_URL
-from app.features.sources.fetch import SNAPSHOT_DIR, in_shard, latest_snapshot
+from app.features.sources.fetch import SNAPSHOT_DIR, in_shard, latest_snapshot, snapshot_store
 from app.features.sources.models import Discovery, FetchMethod, Snapshot, Source
 from app.shared.db import SessionLocal
 from app.shared.settings import settings
@@ -166,7 +166,7 @@ def extract_web(
         path = SNAPSHOT_DIR / snapshot.file_path
         if path.suffix == ".pdf":
             # ADR-044：學程的 PDF 照 ADR-037 轉錄，pdfplumber 原文當核對基準
-            transcript, missing = transcribe(llm, path)
+            transcript, missing = transcribe(llm, snapshot_store(), snapshot.file_path)
             pages[snapshot.url] = transcript
             raws.append(pdf_to_text(path.read_bytes()))
             unverified += missing
@@ -192,11 +192,11 @@ def extract_web(
 
 def extract_pdf(llm: GeminiLLM, snapshot: Snapshot) -> tuple[ScholarshipDraft, str, dict[str, Any]]:
     """PDF：Gemini 轉錄（ADR-037）→ 切段 → 兩輪抽取 → 合併；核對用 pdfplumber 原文。"""
-    path = SNAPSHOT_DIR / snapshot.file_path
-    transcript, unverified = transcribe(llm, path)
+    store = snapshot_store()
+    transcript, unverified = transcribe(llm, store, snapshot.file_path)
     sections = group_sections(chunk_transcript(transcript))
     draft, extra = extract_long(llm, transcript, sections)
-    raw = pdf_to_text(path.read_bytes())
+    raw = pdf_to_text(store.read_bytes(snapshot.file_path))
     return draft, raw, {**extra, "unverified_numbers": unverified}
 
 

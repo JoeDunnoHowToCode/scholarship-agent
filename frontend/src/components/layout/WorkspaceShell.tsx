@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { Bell, CircleUserRound, GraduationCap, MessageCircleQuestion, type LucideIcon } from "lucide-react";
+import { Bell, CalendarDays, CircleUserRound, GraduationCap, MessageCircleQuestion, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
@@ -8,6 +8,7 @@ import { useIsPhone } from "@/lib/use-is-phone";
 
 // 工作台的主要頁面（ADR-157）。isCurrent 判斷「現在是不是在這一頁」：獎學金包含列表與每一筆的詳細頁
 const MAIN_LINKS: { to: string; label: string; icon: LucideIcon; isCurrent: (pathname: string) => boolean }[] = [
+  { to: "/today", label: "今天", icon: CalendarDays, isCurrent: (pathname) => pathname === "/today" },
   { to: "/scholarships", label: "獎學金", icon: GraduationCap, isCurrent: (pathname) => pathname.startsWith("/scholarships") },
   { to: "/ask", label: "問答", icon: MessageCircleQuestion, isCurrent: (pathname) => pathname.startsWith("/ask") },
   { to: "/notifications", label: "通知", icon: Bell, isCurrent: (pathname) => pathname.startsWith("/notifications") },
@@ -93,7 +94,7 @@ export function WorkspaceShell({ showLogout, onLogout, children }: { showLogout:
         <>
           {/* 底部分頁固定在畫面上，會蓋住它後面的東西；這一塊空白和它一樣高（64px 加上邊的 1px 線），頁面最後的內容才不會被蓋住 */}
           <div className="h-[calc(4rem+1px)]" aria-hidden="true" />
-          <nav aria-label="底部分頁" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t bg-card">
+          <nav aria-label="底部分頁" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card">
             {MAIN_LINKS.map((link) => {
               const current = link.isCurrent(pathname);
               return (

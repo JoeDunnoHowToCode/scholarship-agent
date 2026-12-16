@@ -14,6 +14,7 @@ import Profile from "@/pages/Profile";
 import ScholarshipDetail from "@/pages/ScholarshipDetail";
 import ScholarshipList from "@/pages/ScholarshipList";
 import SettingsPage from "@/pages/Settings";
+import Today from "@/pages/Today";
 
 // 換頁時捲到頁首（UI 計畫 A3）；按上一頁、下一頁（POP）時不動，讓瀏覽器回到原本的位置
 function ScrollToTop() {
@@ -27,18 +28,18 @@ function ScrollToTop() {
 
 export default function App() {
   const auth = useAuth();
-  // 網址「?」後面的篩選條件；管理員的 / 轉到列表頁時要帶著，舊書籤（例如 /?open=1）才不會失效
+  // 網址「?」後面的篩選條件。管理員開 / 到「今天」；但舊書籤有帶條件（例如 /?open=1）時要轉到列表頁，條件才不會失效
   const { search } = useLocation();
   const routes = (
     <Routes>
-      {/* 管理員的首頁暫時是列表；段 5 做好「今天」頁後改轉到 /today */}
-      <Route path="/" element={auth.isAdmin ? <Navigate to={{ pathname: "/scholarships", search }} replace /> : <Home />} />
+      <Route path="/" element={auth.isAdmin ? <Navigate to={search ? { pathname: "/scholarships", search } : "/today"} replace /> : <Home />} />
       <Route path="/scholarships" element={<ScholarshipList />} />
       <Route path="/scholarships/:id" element={<ScholarshipDetail />} />
       {/* 工作台的路由只在管理員登入後才存在（ADR-154）：沒登入的人開這些網址會落到最後的「找不到頁面」，
           頁面不會被畫出來，也就不會呼叫受保護的 API */}
       {auth.isAdmin && (
         <>
+          <Route path="/today" element={<Today />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/notifications" element={<Notifications />} />

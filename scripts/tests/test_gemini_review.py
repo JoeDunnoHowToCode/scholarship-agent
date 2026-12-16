@@ -282,3 +282,28 @@ def test_extract_referenced_paths_finds_existing_external_files_safely(tmp_path)
         repo_root=tmp_path,
     )
     assert refs == ["docs/agent-workflow-plan.md", ".github/workflows/pr-policy.yml"]
+
+
+def test_collect_context_bundle_includes_agents_refs_grep_and_bounds_size(tmp_path) -> None:
+    (tmp_path / "AGENTS.md").write_text("# Project Agents Guide\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "plan.md").write_text("Plan body " + ("A" * 200), encoding="utf-8")
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / ".github" / "workflows" / "pr-policy.yml").write_text("name: pr-policy\n", encoding="utf-8")
+
+    def fake_grep(term: str, root: object) -> list[str]:
+        return [".github/workflows/pr-policy.yml", "scripts/pr_policy.py"]
+
+    bundle = gemini_review.collect_context_bundle(
+        changed_files=["scripts/pr_policy.py"],
+        diff="+# see docs/plan.md\n",
+        repo_root=tmp_path,
+        grep_runner=fake_grep,
+        max_chars=500,
+        per_file_chars=120,
+    )
+    assert "AGENTS.md" in bundle
+    assert "docs/plan.md" in bundle
+    assert ".github/workflows/pr-policy.yml" in bundle
+    assert "### `scripts/pr_policy.py`" not in bundle
+    assert len(bundle) <= 550

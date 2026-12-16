@@ -359,11 +359,43 @@ issue #64。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 
 ### 段 7：個人資料、設定、紀錄（`pages/Profile.tsx`、`Settings.tsx`、`Logs.tsx`）
 
-- [ ] 個人資料的每個欄位有看得到的標籤，錯誤訊息顯示在欄位旁 -> verify: `npm test`（`pages/Profile.test`）
-- [ ] 個人資料存檔成功、失敗各有回饋；測試不可打到真的 API（記憶：no-real-saves-in-verification） -> verify: `npm test`（同上，API 用假的）
-- [ ] 設定頁的每個開關有文字說明目前狀態 -> verify: `npm test`（`pages/Settings.test`）
-- [ ] 紀錄頁的表格在手機上可以橫向捲動，但頁面本身沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/logs`
-- [ ] 三頁的截圖不含個人資料的值 -> verify: 開 PR 前逐張看 `.screenshots/pr-<PR編號>/`
+- [x] 個人資料的每個欄位有看得到的標籤，錯誤訊息顯示在欄位旁 -> verify: `npm test`（`pages/Profile.test`）
+  ```
+  紅燈：Found a label with the text of: 想讀的學位（必填）, however no form control was found associated to that label
+        expected null to be 'true'（沒選國籍時欄位沒有標成錯誤，會直接送出）
+  綠燈：✓ 每個欄位都有看得到的標籤
+        ✓ 沒選國籍就存檔：錯誤寫在國籍欄位，而且沒有送出
+  ```
+- [x] 個人資料存檔成功、失敗各有回饋；測試不可打到真的 API -> verify: `npm test`（同上，API 用假的）
+  ```
+  紅燈：Unable to find an accessible element with the role "status"
+  綠燈：✓ 存檔成功時說已存檔，並提醒評分會重新計算
+        ✓ 存檔失敗時說明原因，填好的內容還在（第一次就通過，釘住原有行為）
+  ```
+- [x] 設定頁的每個開關有文字說明目前狀態 -> verify: `npm test`（`pages/Settings.test`）
+  ```
+  紅燈：Unable to find role="listitem"；Unable to find role="region" and name "AI 自動暫停"；Unable to find role="alert"
+  綠燈：✓ 每個網站的開關旁邊有文字寫目前狀態、✓ AI 暫停時…、✓ 設定存檔失敗時說明原因
+        npm test 全部：Tests 33 passed (33)
+  ```
+- [x] 三頁在手機上沒有水平捲軸，按鈕、輸入框、開關至少 44px -> verify: `npm run build && npm run test:scripts`（`scripts/workspace-forms.test.mjs`）
+  ```
+  ✔ 個人資料、設定、紀錄頁在四種寬度都沒有水平捲軸
+  ✔ 手機寬度：按鈕、連結、輸入框至少 44px 高；開關的點擊範圍也是
+  ✔ 手機寬度：打開「看每一步」後，長網址不會把頁面撐寬
+  ✔ 按開關旁邊的文字也會切換，而且只送出一次
+  ℹ tests 22  ℹ pass 22  ℹ fail 0
+  ```
+- [x] 三頁的截圖不含個人資料的值 -> 截圖全部用虛構的資料拍（`owner@example.com`、「範例科系」），不開真的後端
+
+這一段的「Claude 自行決定」：
+
+- 紀錄頁沒有做成表格（計畫原本寫「表格可以橫向捲動」）：現在的內容是兩欄清單，手機上直接往下排就看得完，不用左右捲。
+- 「適配度」改叫「適合度」，和卡片、詳細頁一致。
+- 存檔後的句子不寫要等幾分鐘：沒有量過，不寫沒查證的數字。
+- 個人資料寫「只存在這個網站的資料庫」，原本是「這台電腦」：之後上雲（ADR-146）這句話仍然正確。
+- 沒選國籍時由網頁先擋下：原本會送到後端，再顯示一句英文加國碼的錯誤。
+- 開關的深色配色在共用元件（`ui/switch.tsx`）改，列表頁的開關也會一起變清楚。
 
 ### 段 8：關於頁（`pages/About.tsx`）
 

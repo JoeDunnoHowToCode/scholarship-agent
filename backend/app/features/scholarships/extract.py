@@ -63,12 +63,7 @@ from app.features.scholarships.summary import (
     reusable_summary,
 )
 from app.features.sources.catalogue import CATALOGUE_URL
-from app.features.sources.fetch import (
-    SNAPSHOT_DIR,
-    in_shard,
-    latest_snapshot,
-    snapshot_store,
-)
+from app.features.sources.fetch import in_shard, latest_snapshot, snapshot_store
 from app.features.sources.models import Discovery, FetchMethod, Snapshot, Source
 from app.shared.db import SessionLocal
 from app.shared.settings import settings
@@ -124,6 +119,7 @@ def documents(session: Session, source: Source) -> list[Snapshot]:
 def snapshot_text(session: Session, source_id: int, hashes: list[str]) -> str:
     """這些內容雜湊（抽取結果的 meta.snapshots）對應的原文：網頁取可見文字、PDF 用 pdfplumber，
     和抽取時核對用的原文一樣。核對變更時用來找回上一版網頁（ADR-064）。"""
+    store = snapshot_store()
     texts: list[str] = []
     for digest in hashes:
         snapshot = session.scalars(
@@ -131,14 +127,14 @@ def snapshot_text(session: Session, source_id: int, hashes: list[str]) -> str:
         ).first()
         if snapshot is None:
             continue  # 快照紀錄不見了：少了這一頁的原文，那一頁的引用就當成找不到
-        path = SNAPSHOT_DIR / snapshot.file_path
-        data = path.read_bytes()
-        texts.append(pdf_to_text(data) if path.suffix == ".pdf" else html_to_text(decode_snapshot(data)))
+        data = store.read_bytes(snapshot.file_path)
+        texts.append(pdf_to_text(data) if snapshot.file_path.endswith(".pdf") else html_to_text(decode_snapshot(data)))
     return "\n\n".join(texts)
 
 
 def relevance_fingerprint(session: Session, source_id: int, hashes: list[str]) -> str:
     """這些快照裡和獎學金有關的段落的指紋（ADR-079）：網頁依標題切段，PDF 用 pdfplumber 的原文切段。"""
+    store = snapshot_store()
     chunks = []
     for digest in hashes:
         snapshot = session.scalars(
@@ -146,9 +142,8 @@ def relevance_fingerprint(session: Session, source_id: int, hashes: list[str]) -
         ).first()
         if snapshot is None:
             continue  # 快照紀錄不見了：少了這一頁，指紋會不同，就會重抽（比較保守）
-        path = SNAPSHOT_DIR / snapshot.file_path
-        data = path.read_bytes()
-        chunks += chunk_transcript(pdf_to_text(data)) if path.suffix == ".pdf" else chunk_html(decode_snapshot(data))
+        data = store.read_bytes(snapshot.file_path)
+        chunks += chunk_transcript(pdf_to_text(data)) if snapshot.file_path.endswith(".pdf") else chunk_html(decode_snapshot(data))
     return relevance.fingerprint(chunks)
 
 
@@ -167,16 +162,16 @@ def extract_web(
     raws: list[str] = []  # 核對用的原文：網頁的可見文字、PDF 的 pdfplumber 原文
     htmls: list[str] = []
     unverified: list[str] = []
+    store = snapshot_store()
     for snapshot in snapshots:
-        path = SNAPSHOT_DIR / snapshot.file_path
-        if path.suffix == ".pdf":
+        if snapshot.file_path.endswith(".pdf"):
             # ADR-044：學程的 PDF 照 ADR-037 轉錄，pdfplumber 原文當核對基準
-            transcript, missing = transcribe(llm, snapshot_store(), snapshot.file_path)
+            transcript, missing = transcribe(llm, store, snapshot.file_path)
             pages[snapshot.url] = transcript
-            raws.append(pdf_to_text(path.read_bytes()))
+            raws.append(pdf_to_text(store.read_bytes(snapshot.file_path)))
             unverified += missing
         else:
-            html = decode_snapshot(path.read_bytes())
+            html = decode_snapshot(store.read_bytes(snapshot.file_path))
             htmls.append(html)
             pages[snapshot.url] = html_to_text(html)
             raws.append(pages[snapshot.url])

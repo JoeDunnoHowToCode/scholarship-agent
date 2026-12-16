@@ -44,7 +44,7 @@ export default function Logs() {
             {ntd(costs.data.month_ntd)} <span className="text-sm font-normal text-muted-foreground">／ 上限 {ntd(costs.data.cap_ntd)}</span>
           </p>
           <div className="h-2 w-full rounded bg-muted" role="progressbar" aria-valuenow={Math.round(used)} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-2 rounded bg-primary" style={{ width: `${used}%` }} />
+            <div className="h-2 rounded bg-brand-text" style={{ width: `${used}%` }} />
           </div>
           <div className="grid gap-6 sm:grid-cols-2">
             <div>

@@ -162,7 +162,7 @@ function NotScholarshipReview() {
         {review.data?.map((r) => (
           <div key={r.source_id} className="space-y-2 border-b pb-3 text-sm last:border-b-0">
             <p className="font-medium">{r.name}</p>
-            <a href={r.url} target="_blank" rel="noreferrer" className="wrap-anywhere text-xs text-primary hover:underline">
+            <a href={r.url} target="_blank" rel="noreferrer" className="wrap-anywhere text-xs text-brand-text hover:underline">
               {r.url}
             </a>
             {r.evidence && <p className="text-muted-foreground">AI 引用：「{r.evidence}」</p>}
@@ -220,7 +220,7 @@ function AgentSources() {
           <div key={s.id} className="flex items-start justify-between gap-4 border-b pb-3 last:border-b-0">
             <div className="min-w-0 space-y-1 text-sm">
               <p className="font-medium">{s.name}</p>
-              <a href={s.url} target="_blank" rel="noreferrer" className="wrap-anywhere text-xs text-primary hover:underline">
+              <a href={s.url} target="_blank" rel="noreferrer" className="wrap-anywhere text-xs text-brand-text hover:underline">
                 {s.url}
               </a>
               <p className="text-xs text-muted-foreground">

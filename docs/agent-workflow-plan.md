@@ -22,7 +22,7 @@
 | issue 來源 | B：agent 自己發現的（bug、漏洞等）→ 開 issue、通知使用者、使用者加 `approved` 才動工。C：使用者叫它做的 → 從核准的計畫產生 issue，計畫核准即授權 |
 | 決定 1：`approved` 怎麼保證是使用者加的 | A 規則禁止（CLAUDE.md + settings.json deny），接受 agent 可能繞過的風險 |
 | 決定 2：截圖放哪 | 截圖存本機，傳到 Claude Code session；PR 內文寫清楚「截圖在哪、怎麼看」 |
-| 決定 3：審查何時跑 | B 開 PR 與標記 ready for review 時，不是每次 push |
+| 決定 3：審查何時跑 | ~~B 開 PR 與標記 ready for review 時，不是每次 push~~ → 2026-12-16 改為「測試通過且不是 draft 時自動審」（ADR-160，`docs/review-after-ci-plan.md`） |
 
 ### 我的假設（核准時一併確認）
 
@@ -57,7 +57,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | 標籤 | GitHub labels | `needs-approval`、`approved`、`from-plan` |
 | issue / PR 範本 | `.github/ISSUE_TEMPLATE/task.md`、`.github/pull_request_template.md` | issue 段落：目標、驗收、需要核准的項目、檢查變更；PR 段落：Closes #N、驗證輸出、截圖 |
 | 規則檢查（不用 AI） | `scripts/pr_policy.py` + `.github/workflows/pr-policy.yml` | 見下表；純函式加一層讀 GitHub 的薄包裝，純函式有 pytest 測試 |
-| Claude 審查 | `.github/workflows/claude-review.yml` | `anthropics/claude-code-action`（固定到 commit SHA）；觸發：`pull_request` 的 `opened`、`ready_for_review`、`reopened`，略過 draft；權限只讀；`--max-turns`、`timeout-minutes`、`concurrency` 限制費用；Claude 把結論寫成 PASS / FAIL，下一步讀結論決定 job 成敗 |
+| Claude 審查 | `.github/workflows/ci.yml` 的 `claude-review` 工作（2026-12-16 起，ADR-160；原本是獨立的 `claude-review.yml`） | `anthropics/claude-code-action`（固定到 commit SHA）；觸發：`backend`、`frontend`、`ui` 通過後，是 PR 且不是 draft 才跑；權限只讀；`--max-turns`、`timeout-minutes`、`concurrency` 限制費用；Claude 把結論寫成 PASS / FAIL，下一步讀結論決定 job 成敗 |
 | 截圖工具 | `frontend/scripts/screenshot.mjs` | 用 `playwright-core` 搭配本機已安裝的 Google Chrome（`channel: 'chrome'`），不下載瀏覽器；存到主目錄 `.screenshots/pr-<N>/`（gitignore，不會被刪 worktree 時一起刪掉） |
 
 ### pr-policy 規則（每條都是可測試的純函式）
@@ -134,7 +134,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 - 截圖存主目錄 `.screenshots/`，用 `git rev-parse --git-common-dir` 找主目錄，任何 worktree 都存到同一處
 - 已知限制：PR 改了 `.github/workflows/` 時，跑的是 PR 版本的審查設定，agent 理論上可以改審查讓自己通過。R4 會要求寫理由，最後一道關是使用者 merge 前看 PR
 - 分支保護用 ruleset（id 28392725）：必要審核人數 0（單人開發，自己不能核准自己的 PR，把關靠 required checks 與使用者按 merge）；不要求「分支必須是最新」（否則 main 每動一次，所有 PR 都要重跑審查、多花錢）；required checks 綁 GitHub Actions（integration_id 15368），別的 App 不能冒用同名檢查；合併方式三種都允許（使用者沒要求限制）
-- 已知限制（決定 3B 加上 required check 的後果，使用者 2026-11-30 設定前已知）：審查只在 ready 時跑，審查通過後再 push，新 commit 沒有 claude-review 結果，PR 會被擋。處理方式：`gh pr ready --undo` 再 `gh pr ready` 重審一次
+- （2026-12-16 已由 ADR-160 解決：ready 的 PR 再推會自動重審，不必手動）已知限制（決定 3B 加上 required check 的後果，使用者 2026-11-30 設定前已知）：審查只在 ready 時跑，審查通過後再 push，新 commit 沒有 claude-review 結果，PR 會被擋。處理方式：`gh pr ready --undo` 再 `gh pr ready` 重審一次
 - ADR 先不寫：專案規則要把使用者的決定追加成 ADR，但主目錄的 `docs/adr.md` 有使用者還沒提交的修改，現在改會衝突。等那些修改提交後再補
 
 ## Checklist

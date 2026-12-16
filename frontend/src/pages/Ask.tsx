@@ -133,7 +133,7 @@ function Where({ where }: { where: string }) {
   if (!url.startsWith("http")) return <>{where}</>;
   return (
     <>
-      <a href={url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+      <a href={url} target="_blank" rel="noreferrer" className="text-brand-text hover:underline">
         {url}
       </a>
       {rest.length > 0 && ` §${rest.join(" §")}`}

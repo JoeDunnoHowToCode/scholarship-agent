@@ -1,6 +1,6 @@
 // UI 截圖（門檻 11：改到 UI 的 PR 要附截圖，截圖只留本機）。
 // 用法：node scripts/screenshot.mjs --pr <PR 編號> <網址> [<網址> ...]
-// 每個網址拍兩張：桌面寬度 1280 與手機寬度 375。
+// 每個網址拍四張：桌面寬度 1280 與手機寬度 375，各拍淺色與深色（深色的檔名多 -dark）。
 // 存到主目錄（不是 worktree）的 .screenshots/pr-<編號>/，worktree 刪掉後截圖還在。
 // 用 playwright-core 搭配本機已安裝的 Google Chrome，不另外下載瀏覽器。
 import { execFileSync } from 'node:child_process'
@@ -32,12 +32,15 @@ try {
     // 檔名用網址路徑：http://127.0.0.1:5173/scholarships/3 → scholarships-3
     const slug = new URL(url).pathname.replace(/^\/|\/$/g, '').replace(/[^a-zA-Z0-9]+/g, '-') || 'home'
     for (const vp of viewports) {
-      const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } })
-      await page.goto(url, { waitUntil: 'networkidle' })
-      const file = path.join(outDir, `${slug}-${vp.name}.png`)
-      await page.screenshot({ path: file, fullPage: true })
-      await page.close()
-      console.log(file)
+      for (const scheme of ['light', 'dark']) {
+        // colorScheme 讓頁面以為系統是淺色或深色，網站會套用對應的配色
+        const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme })
+        await page.goto(url, { waitUntil: 'networkidle' })
+        const file = path.join(outDir, `${slug}-${vp.name}${scheme === 'dark' ? '-dark' : ''}.png`)
+        await page.screenshot({ path: file, fullPage: true })
+        await page.close()
+        console.log(file)
+      }
     }
   }
 } finally {

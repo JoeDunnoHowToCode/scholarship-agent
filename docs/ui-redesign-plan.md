@@ -193,11 +193,37 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 
 ### 段 1：顏色、字體、基礎元件（`index.css`、`index.html`、`components/ui/*`）
 
-- [ ] 淺色與深色下，內文、次要文字、綠色文字、重點色文字、主要按鈕的字，對各自底色的對比都 ≥ 4.5 -> verify: `npm run check:ui`（段 1 擴充 `scripts/check-ui.mjs`：在真的 Chrome 讀實際算出的顏色再計算對比；jsdom 讀不到 CSS 變數算出的顏色，所以這一項不用 `npm test`）
-- [ ] 新增的四個變數（`--brand-text`、`--highlight`、`--cta`、`--route`）在 Tailwind 裡可以用 -> verify: `npm run check:ui`（在真的 Chrome 確認 `text-brand-text`、`bg-highlight`、`bg-cta`、`text-route` 算出來的顏色不是預設值；只跑建置測不出來，因為漏了 `@theme inline` 的對應時建置照樣會過）
-- [ ] `index.html` 載入三套 Google Fonts，且移除 Geist -> verify: `cd frontend && grep -c "fonts.googleapis.com" index.html && ! grep -r "geist" package.json src/index.css`
-- [ ] 主要按鈕是膠囊形、高度 ≥ 44px、`--cta` 底白字 -> verify: `npm test`（`components/ui/button.test`）
-- [ ] 既有七頁仍能建置 -> verify: `cd frontend && npm run build`
+issue #60。以下指令都在 `frontend/` 下執行；`test:scripts` 檢查的是建置結果，所以要先 `npm run build`。
+
+- [x] 淺色與深色下，內文、次要文字、綠色文字、重點色文字、主要按鈕的字，對各自底色的對比都 ≥ 4.5 -> verify: `npm run build && npm run test:scripts`（`scripts/theme.test.mjs` 用真的 Chrome 對建置好的網頁跑 `check-ui.mjs` 的對比檢查；CI 的 `ui` 工作另外用 `npm run check:ui` 對真的伺服器再檢查一次）
+  ```
+  ok 4 - 設計系統的配色對比都足夠時沒有問題
+  ok 5 - 文字顏色太淡時，淺色與深色各回報一次，並寫出是哪一組
+  ok 6 - 顏色變數沒有定義時回報變數名稱
+  ok 7 - 網站的配色在淺色與深色下，設計系統的 10 組文字對比都足夠
+  ```
+- [x] 新增的四個變數（`--brand-text`、`--highlight`、`--cta`、`--route`）在淺色與深色都有定義，`@theme inline` 有對應 -> verify: `npm run test:scripts`（同上第 7 項：少任何一個會回報「沒有定義」）
+  ```
+  紅燈時的輸出：深色：顏色變數 --route 沒有定義／--cta 沒有定義／--highlight 沒有定義／--brand-text 沒有定義（淺色相同）
+  綠燈：ok 7
+  ```
+  這一段實際用到的樣式是 `bg-cta`（主要按鈕）與 `text-brand-text`、`bg-brand-text`（連結、進度條）。`bg-highlight`、`text-route` 還沒有元件使用，Tailwind 不會產生沒用到的樣式，留到段 2、段 3 第一次使用時驗證。
+- [x] `index.html` 載入三套 Google Fonts，且移除 Geist -> verify: `grep -c "fonts.googleapis.com" index.html && ! grep -r -i "geist" package.json src/index.css`，加上 `npm run test:scripts`
+  ```
+  2
+  ok 8 - 內文字體是 Noto Sans TC，載不到時退回系統的中文字體
+  ```
+- [x] 主要按鈕是膠囊形、高度 ≥ 44px、`--cta` 底白字 -> verify: `npm run test:scripts`（原本寫 `npm test`；改在真的 Chrome 量首頁的「搜尋」按鈕，因為假的頁面不套用樣式，只能比對 class 名稱）
+  ```
+  紅燈時的輸出：error: '高度只有 32px'
+  綠燈：ok 9 - 主要按鈕是膠囊形、至少 44px 高、赭紅底白字
+  ```
+- [x] 既有七頁仍能建置，既有行為測試不變 -> verify: `npm run build && npm test`
+  ```
+  ✓ built in 206ms
+  Test Files  1 passed (1)
+       Tests  2 passed (2)
+  ```
 
 ### 段 2：外框與導覽（`App.tsx`、`components/layout/*`）
 
@@ -294,6 +320,9 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 | 8 | 「今天」先用現有三支 API 組合，不先加後端 | 現有資料足夠；真的太慢再另開 issue |
 | 10 | 沒登入的人開工作台網址時顯示「找不到這個頁面」，不顯示登入按鈕；已登入但不在白名單的情況不會發生（後端不會幫他建立登入狀態） | 使用者 12-16 要求不讓訪客看到管理員登入；三種做法裡這個最簡單，不用新增網址或設定 |
 | 9 | 範例圖留在畫布連結，不把畫布原始檔放進 repo | 那是畫布專用格式，放進 repo 沒有人能直接打開；數值以 MASTER.md 為準 |
+| 11 | （段 1）連結、按鈕與標籤的 link 樣式、紀錄頁的進度條，從 `text-primary`／`bg-primary` 改用 `--brand-text`；開關的選中底色維持 `--primary` | 品牌色在深色模式仍是深綠，當文字用會看不見。開關在深色下靠圓點位置分辨，段 7 做設定頁時再看 |
+| 12 | （段 1）所有按鈕改成膠囊形，預設尺寸從 32px 改成 44px；輸入框的高度這一段不動 | MASTER.md：可點的東西至少 44px。首頁的搜尋框（32px）暫時比按鈕矮，段 3 重做列表頁時一起處理 |
+| 13 | （段 1）`scripts/theme.test.mjs` 自己開一個只在本機的小伺服器，提供 `dist/` 與假的 `/api` 回應；`scripts/screenshot.mjs` 每個網址多拍深色版 | 對建置結果的檢查不需要真的後端與資料；設計系統要求淺色與深色都看過 |
 
 ## 8. 還沒查證的事
 

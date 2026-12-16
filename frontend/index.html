@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>留學獎學金</title>
+    <!-- 字體（ADR-159）：標題 Noto Serif TC、內文 Noto Sans TC、日期與代碼 IBM Plex Mono。
+         preconnect 先和字體的網站連線，字會早一點出現；display=swap 表示字體還沒載到時先用系統字顯示 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&display=swap"
+    />
     <script>
       // 深色模式：React 載入前先套用，避免閃白（main.tsx 之後會跟著系統設定切換）
       if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("dark");

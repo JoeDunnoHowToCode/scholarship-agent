@@ -109,3 +109,22 @@ test("訪客的畫面上沒有任何登入連結或「登入」字樣", async ()
   expect(document.body.textContent).not.toContain("登入");
   expect(document.querySelector('a[href*="/api/auth/login"]')).toBeNull();
 });
+
+test("沒登入的人開工作台網址，看到的是找不到頁面，也不會呼叫受保護的 API", async () => {
+  const calls = fakeBackend({ "/api/auth/me": visitor });
+
+  await openApp("/notifications");
+
+  expect(await screen.findByRole("heading", { name: "找不到這個頁面" })).toBeTruthy();
+  expect(document.body.textContent).not.toContain("登入");
+  expect(calls).toEqual(["/api/auth/me"]);
+});
+
+test("打錯的網址也顯示找不到頁面", async () => {
+  fakeBackend({ "/api/auth/me": visitor });
+
+  await openApp("/no-such-page");
+
+  expect(await screen.findByRole("heading", { name: "找不到這個頁面" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "回獎學金列表" })).toBeTruthy();
+});

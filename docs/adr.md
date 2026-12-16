@@ -779,6 +779,11 @@
 - 理由：不新增 npm 套件；Google Fonts 會把中文字型切片，只下載頁面用到的部分。沒選的是 @fontsource 套件（多 2–3 個依賴、建置產物變大）與只用系統字（各裝置標題長得不一樣）
 - 後果：訪客的瀏覽器會連到 Google；離線或被擋時標題變成系統字，版面不可因此跑掉；之後若要加內容安全政策（CSP），要放行 `fonts.googleapis.com` 與 `fonts.gstatic.com`
 
+### ADR-160 審查接在測試之後自動執行（使用者 2026-12-16 決定，取代 `docs/agent-workflow-plan.md` 決定 3B）
+- 決定：`claude-review` 與 `gemini-review` 從獨立的工作流程搬進 `.github/workflows/ci.yml`，用 `needs` 等 `backend`、`frontend`、`ui` 通過；只在 PR 且不是 draft 時執行。draft 轉 ready 與推新 commit 都會重跑 CI，通過後自動審查
+- 理由：合併的 commit 一定要審過，這件事應該由 GitHub 執行而不是靠人記得下指令（PR #53 審查後再推 commit，漏了手動重審而被擋）；測試沒過就不該花 AI 費用審查。沒選的是維持手動（費用最低但會漏）、只重審 Claude（Gemini 的留言會停在舊 commit）、`workflow_run`（執行掛在預設分支的 commit 上，結果回不到 PR）
+- 後果：架構審查——和「每月 AI 費用上限」有關：ready 之後每推一次且測試通過，就多一次 Claude 與一次 Gemini 審查，所以修正要一次推上去，或先退回 draft 再推；`pr-policy` 仍是獨立的工作流程，它沒過時審查仍可能執行；檢查名稱 `claude-review` 被分支規則引用，不可改名
+
 ## 待決定
 
 | # | 題目 | 什麼時候決定 |

@@ -26,6 +26,7 @@ _FALLBACK_HTTP_CODES = {404, 429, 503}
 _EXCLUDED_SUFFIXES = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock")
 _DIFF_HEADER = re.compile(r"(?=^diff --git )", re.MULTILINE)
 _JSON_FENCE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+_PATH_TOKEN = re.compile(r"(?<![A-Za-z0-9_.-])(\.?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)")
 
 
 def filter_diff(raw_diff: str, max_chars: int = 120_000) -> str:
@@ -44,6 +45,28 @@ def filter_diff(raw_diff: str, max_chars: int = 120_000) -> str:
     if len(combined) > max_chars:
         return combined[:max_chars] + "\n... [truncated]\n"
     return combined
+
+
+def extract_referenced_paths(changed_files: list[str], diff: str, repo_root: Path) -> list[str]:
+    """從 diff 文字擷取提及且存在於 repo_root 內的外部檔案路徑（排除已在 changed_files 與越界路徑）。"""
+    root_resolved = repo_root.resolve()
+    changed_set = set(changed_files)
+    found: list[str] = []
+    seen: set[str] = set()
+
+    for match in _PATH_TOKEN.finditer(diff):
+        raw = match.group(1).lstrip("./") if match.group(1).startswith("./") else match.group(1)
+        if not raw or raw in changed_set or raw in seen or raw.endswith(_EXCLUDED_SUFFIXES):
+            continue
+        candidate = (root_resolved / raw).resolve()
+        if root_resolved not in candidate.parents or not candidate.is_file():
+            continue
+        rel = candidate.relative_to(root_resolved).as_posix()
+        if rel in changed_set or rel in seen:
+            continue
+        seen.add(rel)
+        found.append(rel)
+    return found
 
 
 def extract_json(raw: str) -> dict[str, Any]:

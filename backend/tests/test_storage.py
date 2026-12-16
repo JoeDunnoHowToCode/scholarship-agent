@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from app.core.storage import local
+from app.core.storage import gcs, local
+from tests.fake_gcs import FakeBucket
 
 KEY = "89/20261107T031500Z_ab12cd34ef56.html"
 
@@ -33,3 +34,25 @@ def test_local_store_refuses_keys_outside_its_folder(tmp_path: Path, key: str) -
     with pytest.raises(ValueError):
         store.write_bytes(key, b"overwritten")
     assert (tmp_path / "secret.env").read_text() == "TOKEN=x"
+
+
+def test_gcs_store_reads_back_what_it_wrote_under_its_prefix() -> None:
+    bucket = FakeBucket()
+    store = gcs.GcsSnapshotStore(bucket, prefix="snapshots")
+    assert not store.exists(KEY)
+    store.write_bytes(KEY, b"<html>", content_type="text/html; charset=utf-8")
+    assert store.exists(KEY)
+    assert store.read_bytes(KEY) == b"<html>"
+    assert bucket.objects == {f"snapshots/{KEY}": b"<html>"}
+    assert bucket.content_types == {f"snapshots/{KEY}": "text/html; charset=utf-8"}
+
+
+def test_gcs_store_without_a_prefix_uses_the_key_as_is() -> None:
+    bucket = FakeBucket()
+    gcs.GcsSnapshotStore(bucket).write_bytes(KEY, b"x")
+    assert list(bucket.objects) == [KEY]
+
+
+def test_gcs_store_raises_file_not_found_for_a_missing_key() -> None:
+    with pytest.raises(FileNotFoundError):  # 和本機一樣，呼叫的人不用認得 Google 的例外
+        gcs.GcsSnapshotStore(FakeBucket()).read_bytes(KEY)

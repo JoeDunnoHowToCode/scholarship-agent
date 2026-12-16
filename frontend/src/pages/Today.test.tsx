@@ -85,6 +85,22 @@ test("「最適合你」列還能申請的裡面適合度最高的 3 筆，各�
   expect(best.getAllByText("國籍與學位都符合，現在還能申請")).toHaveLength(2);
 });
 
+test("「最適合你」不列剛截止的；還沒開放的寫哪一天開放，不說現在能申請", async () => {
+  fakeBackend({
+    "/api/auth/me": owner,
+    "/api/events": [],
+    "/api/scholarships": listOf(
+      // group 是每天評分時算的，申請日期那一行是當下算的：剛截止時 group 可能還是 pass
+      open(1, "剛截止", "2026-12-16", { score: 99, deadline_line: "2026-10-01 → 2026-12-16（已截止）" }),
+      open(2, "還沒開放", "2027-03-01", { score: 80, deadline_line: "2027-01-05 → 2027-03-01（即將開放）" }),
+    ),
+  });
+  await openApp("/today");
+  const best = await block("最適合你");
+  await best.findByText("國籍與學位都符合，2027-01-05 開放申請");
+  expect(linksOf(best)).toEqual(["/scholarships/2"]);
+});
+
 test("「有變更」列最近 5 則和獎學金有關的通知，不列系統通知", async () => {
   fakeBackend({
     "/api/auth/me": owner,

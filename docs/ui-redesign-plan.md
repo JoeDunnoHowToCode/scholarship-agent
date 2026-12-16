@@ -314,7 +314,16 @@ issue #64。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
   ```
 - [x] 首頁大圖在 375、768、1440 三種寬度都不裁切城市名（截圖時發現 STOCKHOLM 被切掉後加的） -> verify: `npm run test:scripts`
 
-全部：`npm test` 24 個通過、`npm run test:scripts` 18 個通過。
+- [x] 詳細頁與找不到頁面的「回列表」連到 `/scholarships`（自動審查指出的漏改） -> verify: `npm test`
+  ```
+  紅燈：AssertionError: expected '/' to be '/scholarships'
+  ```
+- [x] 管理員開舊的 `/?open=1` 這類網址，轉到列表頁時篩選條件還在（自動審查指出） -> verify: `npm test`
+  ```
+  紅燈：AssertionError: expected '/scholarships' to be '/scholarships?open=1&degree=master'
+  ```
+
+全部：`npm test` 26 個通過、`npm run test:scripts` 18 個通過。
 
 ### 段 4：詳細頁（`pages/ScholarshipDetail.tsx`、`components/section-card.tsx`、`quote.tsx`）
 

@@ -9,7 +9,8 @@ export function NotFound() {
     <div className="mx-auto max-w-md space-y-4 py-16 text-center">
       <h1 className="font-heading text-3xl font-black">找不到這個頁面</h1>
       <p className="text-muted-foreground">網址可能打錯了，或這個頁面已經移走。</p>
-      <Link to="/" className={buttonVariants({ variant: "outline" })}>
+      {/* 這一頁唯一能做的事，所以用主要按鈕 */}
+      <Link to="/" className={buttonVariants()}>
         回獎學金列表
       </Link>
     </div>

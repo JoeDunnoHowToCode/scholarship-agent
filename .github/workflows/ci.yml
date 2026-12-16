@@ -73,3 +73,69 @@ jobs:
         run: npm ci
       - name: 型別檢查與建置
         run: npm run build
+      - name: 行為測試（Vitest：把元件畫在假的頁面上，不需要後端）
+        run: npm test
+      - name: 版面檢查工具自己的測試（會開 runner 內建的 Chrome）
+        run: npm run test:scripts
+
+  ui:
+    # 版面檢查（docs/ui-redesign-plan.md 段 0）：把後端和建置好的前端真的跑起來，
+    # 用 Chrome 在四種寬度檢查頁面有沒有水平捲軸。資料是 CI 的範例資料，不是真實資料。
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17-trixie
+        env:
+          POSTGRES_USER: scholar
+          POSTGRES_PASSWORD: scholar
+          POSTGRES_DB: scholar
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U scholar -d scholar"
+          --health-interval 2s --health-retries 15
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 15
+    env:
+      DATABASE_URL: postgresql+psycopg://scholar:scholar@localhost:5432/scholar
+      REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e  # v10.3.2
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 後端：安裝套件、建資料表與範例資料
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run alembic upgrade head
+          uv run python -m app.features.sources.seed
+          uv run python scripts/ci_sample_data.py
+      - name: 前端：安裝套件與建置（後端會一起提供建置好的網頁）
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: 啟動後端，等到它回應為止
+        working-directory: backend
+        run: |
+          nohup uv run uvicorn app.main:app --port 8000 > /tmp/uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/health > /dev/null && exit 0
+            sleep 1
+          done
+          cat /tmp/uvicorn.log
+          exit 1
+      - name: 版面檢查（之後每做完一頁，就把那一頁的網址加在這裡）
+        working-directory: frontend
+        run: npm run check:ui -- http://127.0.0.1:8000/
+      - name: 檢查失敗時印出後端紀錄
+        if: failure()
+        run: cat /tmp/uvicorn.log

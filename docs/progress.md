@@ -80,4 +80,6 @@
 
 - 上雲階段 2（2026-12-16，issue #51，計畫 `docs/cloud-stage2-plan.md`，ADR-155）：讀寫原文快照與 PDF 轉錄稿的 7 支模組改走 `SnapshotStore` 插座（本機資料夾或 GCS，由設定 `SNAPSHOT_BACKEND` 決定，預設仍是本機）；擋下跑出快照資料夾的路徑；新增增量上傳與全檔雜湊核對腳本 `scripts/sync_snapshots.py`；真實快照唯讀比對，改動前後讀到的內容完全相同。5,993 個快照（995.6 MB）已上傳到 `scholarship-agent-tw-snapshots`（台灣區、禁止公開存取），雜湊全部一致；每天的檢查仍寫在本機，切到 GCS 前要再補傳一次
 
+- 全站 UI/UX 重新設計（2026-12-16，計畫 `docs/ui-redesign-plan.md`，ADR-156–159，**計畫等核准，程式未動**）：選定視覺方向 C1「航線圖」，設計系統寫在 `design-system/scholarship-agent/MASTER.md`；訪客區與工作台分開、新增「今天」與「關於」頁、詳細頁改單頁捲動；前端測試用 Vitest＋Testing Library（`npm test`）與 playwright-core 腳本（`npm run check:ui`）兩種；這次不做訪客登入，畫面上不出現任何登入連結。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

@@ -287,6 +287,17 @@ def format_comment(result: ReviewResult, threshold: int = 6) -> str:
     return "\n".join(lines) + "\n"
 
 
+REVIEW_CATEGORIES: tuple[str, ...] = (
+    "security",
+    "data-integrity",
+    "correctness",
+    "breaking-change",
+    "verification-gap",
+    "missed-update",
+    "scope",
+    "new-convention",
+)
+
 _REVIEW_RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "OBJECT",
     "properties": {
@@ -298,13 +309,7 @@ _REVIEW_RESPONSE_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "category": {
                         "type": "STRING",
-                        "enum": [
-                            "security",
-                            "data-integrity",
-                            "correctness",
-                            "breaking-change",
-                            "verification-gap",
-                        ],
+                        "enum": list(REVIEW_CATEGORIES),
                     },
                     "file": {"type": "STRING"},
                     "line": {"type": "INTEGER"},
@@ -382,16 +387,34 @@ def _run_gh(*args: str) -> str:
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
 
 
-def _build_prompt(repo: str, pr_number: str, pr_view: str, issue_view: str, diff: str, rules: str) -> str:
+def _build_prompt(
+    repo: str,
+    pr_number: str,
+    pr_view: str,
+    issue_view: str,
+    diff: str,
+    rules: str,
+    context_bundle: str = "",
+) -> str:
+    categories_str = "|".join(REVIEW_CATEGORIES)
+    context_section = (
+        f"## 相關專案上下文（AGENTS.md 與引用檔，用於檢查 missed-update 與新規矩）\n{context_bundle}\n\n"
+        if context_bundle
+        else ""
+    )
     return (
         f"你是 {repo} 的程式審查者，請以繁體中文審查 PR #{pr_number}。\n\n"
         f"## 審查準則\n{rules}\n\n"
         f"## PR 資訊\n{pr_view}\n\n"
         f"## 對應 Issue\n{issue_view or '（無對應 issue）'}\n\n"
+        f"{context_section}"
         f"## PR Diff（已排除 lockfile）\n```diff\n{diff}\n```\n\n"
+        "審查前請先做兩件事：\n"
+        "1. 逐條核對 Issue 的「目標」與「驗收項目」是否和 PR 實作方向一致，並對照相關專案上下文檢查有無漏改（missed-update）。\n"
+        "2. 凡改動刪除、覆寫、權限判斷或過濾條件，主動構造 1 個正常使用卻可能被誤傷的反例。\n\n"
         "請只回傳符合以下 JSON 結構的物件（不要多餘文字）：\n"
         '{"summary": "繁體中文一句到三句總結", "findings": ['
-        '{"category": "security|data-integrity|correctness|breaking-change|verification-gap", '
+        f'{{"category": "{categories_str}", '
         '"file": "相對路徑", "line": 12, "impact": 1, "likelihood": 1, '
         '"detail": "具體原因", "suggestion": "修正建議"}]}'
     )
@@ -412,6 +435,7 @@ def main() -> int:
     pr_view = _run_gh("pr", "view", pr_number, "--json", "title,body,files")
     pr_meta = json.loads(pr_view)
     pr_body = str(pr_meta.get("body") or "")
+    changed_files = [str(f.get("path") or "") for f in pr_meta.get("files") or [] if f.get("path")]
 
     issue_match = re.search(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", pr_body, re.IGNORECASE)
     issue_view = ""
@@ -420,11 +444,12 @@ def main() -> int:
 
     raw_diff = _run_gh("pr", "diff", pr_number)
     diff = filter_diff(raw_diff)
-    prompt = _build_prompt(repo, pr_number, pr_view, issue_view, diff, rules)
+    context_bundle = collect_context_bundle(changed_files, diff, Path.cwd())
+    prompt = _build_prompt(repo, pr_number, pr_view, issue_view, diff, rules, context_bundle)
 
     try:
         used_model, payload = call_with_fallback(prompt, api_key)
-        result = evaluate(payload, model=used_model, threshold=threshold)
+        result = evaluate(payload, model=used_model, threshold=threshold, docs_only=is_docs_only(changed_files))
     except Exception as exc:  # noqa: BLE001
         print(f"::error::Gemini 審查失敗：{exc}", file=sys.stderr)
         return 1

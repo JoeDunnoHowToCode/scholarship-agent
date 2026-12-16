@@ -1,11 +1,13 @@
 """Google Cloud Storage 的快照轉接頭（ADR-155）。"""
 
+from functools import lru_cache
 from importlib import import_module
 from typing import Any
 
 from google.api_core.exceptions import NotFound
 
 
+@lru_cache  # 同一個程序只連一次，不用每讀一個檔案就重新登入
 def open_bucket(name: str) -> Any:
     """連到 bucket；登入憑證由 Google 的套件自己找（本機的 gcloud 登入，或雲端的服務帳號）。"""
     # google-cloud-storage 沒有附型別，直接 import 過不了 mypy strict，所以用 import_module 當成 Any

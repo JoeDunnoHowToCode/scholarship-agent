@@ -23,7 +23,7 @@ from app.core.llm.gemini import LLMError, MissingApiKeyError
 from app.features.costs.llm import gemini
 from app.features.scholarships.extract import documents
 from app.features.scholarships.models import MAIN_KEY, Scholarship
-from app.features.sources.fetch import SNAPSHOT_DIR, report, save_raw
+from app.features.sources.fetch import report, save_raw, snapshot_store
 from app.features.sources.links import Link
 from app.features.sources.models import Snapshot, Source
 from app.features.sources.pick import pick_links
@@ -42,10 +42,11 @@ def missing_data(scholarship: Scholarship) -> bool:
 def pdf_links(session: Session, source: Source) -> list[Link]:
     """這個來源已抓頁面上的所有 PDF 連結（不限同一個網站：大學常把說明放在主網域）。"""
     found: dict[str, Link] = {}
+    store = snapshot_store()
     for snapshot in documents(session, source):
         if snapshot.file_path.endswith(".pdf"):
             continue
-        html = decode_snapshot((SNAPSHOT_DIR / snapshot.file_path).read_bytes())
+        html = decode_snapshot(store.read_bytes(snapshot.file_path))
         for anchor in BeautifulSoup(html, "html.parser").find_all("a", href=True):
             url = urldefrag(urljoin(snapshot.url, str(anchor["href"]))).url
             parts = urlsplit(url)

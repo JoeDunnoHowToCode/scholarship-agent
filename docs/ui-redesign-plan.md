@@ -352,10 +352,38 @@ issue #64。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 
 ### 段 6：問答、通知（`pages/Ask.tsx`、`pages/Notifications.tsx`）
 
-- [ ] 問答頁的輸入框、送出鈕、回答、引用來源套用新樣式，原有行為不變 -> verify: `npm test`（`pages/Ask.test`：送出問題後顯示回答與來源連結）
-- [ ] 通知依日期分組，每則有標題、變更內容、時間，點了到詳細頁（ADR-092） -> verify: `npm test`（`pages/Notifications.test`）
-- [ ] 沒有通知時顯示說明 -> verify: `npm test`（同上）
-- [ ] 兩頁手機與桌機、淺色與深色的截圖 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/ask http://localhost:8000/notifications`
+- [x] 問答頁的輸入框、送出鈕、回答、引用來源套用新樣式，原有行為不變 -> verify: `npm test`（`pages/Ask.test`：送出問題後顯示回答與來源連結）
+  ```
+  紅燈：Unable to find a label with the text of: 想問什麼？（3 個測試）
+  綠燈：✓ 送出問題後顯示回答與來源連結
+        ✓ 點範例問題只填入輸入框，不會自動送出
+        ✓ 沒有回答時說明原因，問題還留在輸入框裡
+  ```
+- [x] 通知依日期分組，每則有標題、變更內容、時間，點了到詳細頁（ADR-092） -> verify: `npm test`（`pages/Notifications.test`）
+  ```
+  紅燈：Unable to find role="region" and name "今天"；Unable to find role="button" and name "系統"
+        expected '/notifications' to be '/scholarships/1'（改版時漏掉整則可點，補測試後修好）
+  綠燈：✓ 依台灣日期分組…、✓ 點通知的內容也會到詳細頁…、✓ 可以只看系統通知…
+  ```
+- [x] 沒有通知時顯示說明 -> verify: `npm test`（同上）
+  ```
+  紅燈：Unable to find an element with the text: 還沒有通知。找到新的獎學金…
+  綠燈：✓（npm test 全部：Tests 33 passed (33)）
+  ```
+- [x] 兩頁手機與桌機、淺色與深色 -> verify: `npm run build && npm run test:scripts`（`scripts/ask-notifications.test.mjs`），加上逐張看截圖
+  ```
+  ✔ 問答與通知頁在四種寬度都沒有水平捲軸
+  ✔ 手機寬度：通知頁的按鈕與連結至少 44px 高
+  ✔ 手機寬度：有回答時，長網址不會把頁面撐寬，連結至少 44px 高
+  ℹ tests 21  ℹ pass 21  ℹ fail 0
+  ```
+
+這一段的「Claude 自行決定」：
+
+- 通知只寫一個時間（產生的時間），不再分「送出於」「產生於」：兩個通常只差幾秒，分組也要有一個固定的依據。有沒有送出看旁邊的標籤。
+- 通知的篩選從頁籤改成和列表頁一樣的篩選鈕；網址 `?kind=` 不變，舊書籤照樣能用。篩選鈕搬到 `components/chip.tsx` 共用。
+- 出處的網址顯示成「網站＋路徑」的短寫法，連結不變。
+- 截圖用假資料在建置好的網頁拍，不開真的後端：真的通知可能有個人資料，真的問答會花 AI 費用。
 
 ### 段 7：個人資料、設定、紀錄（`pages/Profile.tsx`、`Settings.tsx`、`Logs.tsx`）
 

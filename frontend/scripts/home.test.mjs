@@ -71,10 +71,30 @@ test('航線載入時會畫出來；系統設定減少動態效果時不播', as
 })
 
 test('首頁的大圖：寬螢幕顯示橫式那一張，手機顯示直式那一張', async () => {
-  for (const [width, viewBox] of [[1024, '0 0 1200 640'], [375, '0 0 390 656']]) {
+  for (const [width, wide] of [[1024, true], [375, false]]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } })
     await page.goto(app.url, { waitUntil: 'networkidle' })
-    assert.deepEqual(await page.locator('section svg:visible').evaluateAll((all) => all.map((svg) => svg.getAttribute('viewBox'))), [viewBox])
+    // 每張圖的座標範圍（viewBox 的寬與高）：寬大於高就是橫式
+    const shown = await page.locator('section svg:visible').evaluateAll((all) => all.map((svg) => svg.viewBox.baseVal.width > svg.viewBox.baseVal.height))
+    assert.deepEqual(shown, [wide])
+    await page.close()
+  }
+})
+
+test('首頁的大圖不裁切：手機與桌機寬度，五個城市名都在大圖區裡面', async () => {
+  for (const width of [375, 768, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } })
+    await page.goto(app.url, { waitUntil: 'networkidle' })
+    const outside = await page.locator('section svg:visible text').evaluateAll((labels) => {
+      const hero = labels[0].closest('section').getBoundingClientRect()
+      return labels
+        .filter((label) => {
+          const box = label.getBoundingClientRect()
+          return box.left < hero.left || box.right > hero.right || box.top < hero.top || box.bottom > hero.bottom
+        })
+        .map((label) => label.textContent)
+    })
+    assert.deepEqual(outside, [], `寬度 ${width}px 時這些城市名超出大圖區`)
     await page.close()
   }
 })

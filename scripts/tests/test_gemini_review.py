@@ -262,3 +262,23 @@ def test_docs_only_downgrades_non_security_but_blocks_security() -> None:
     res_sec = gemini_review.evaluate(sec_payload, model="gemini-4-hydrogen", docs_only=True)
     assert res_sec.verdict == "FAIL"
     assert len(res_sec.blocking) == 1
+
+
+def test_extract_referenced_paths_finds_existing_external_files_safely(tmp_path) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "agent-workflow-plan.md").write_text("rules", encoding="utf-8")
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / ".github" / "workflows" / "pr-policy.yml").write_text("name: pr-policy", encoding="utf-8")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "pr_policy.py").write_text("code", encoding="utf-8")
+
+    diff = (
+        "+# 說明見 docs/agent-workflow-plan.md 與 .github/workflows/pr-policy.yml\n"
+        "+# 同時參考 scripts/pr_policy.py、docs/missing.md 與 ../../etc/passwd\n"
+    )
+    refs = gemini_review.extract_referenced_paths(
+        changed_files=["scripts/pr_policy.py"],
+        diff=diff,
+        repo_root=tmp_path,
+    )
+    assert refs == ["docs/agent-workflow-plan.md", ".github/workflows/pr-policy.yml"]

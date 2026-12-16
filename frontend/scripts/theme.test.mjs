@@ -45,3 +45,11 @@ after(async () => {
 test('網站的配色在淺色與深色下，設計系統的 10 組文字對比都足夠', async () => {
   assert.deepEqual(await checkContrast(browser, home), [])
 })
+
+test('內文字體是 Noto Sans TC，載不到時退回系統的中文字體', async () => {
+  const page = await browser.newPage()
+  await page.goto(home, { waitUntil: 'networkidle' })
+  const fonts = await page.evaluate(() => getComputedStyle(document.body).fontFamily)
+  await page.close()
+  assert.match(fonts, /^"?Noto Sans TC"?, .*PingFang TC.*sans-serif$/)
+})

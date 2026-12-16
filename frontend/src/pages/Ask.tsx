@@ -33,7 +33,7 @@ export default function Ask() {
       <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black">問答</h1>
       <form onSubmit={submit} className="space-y-4 rounded-2xl bg-card p-6">
         <div className="space-y-2">
-          <label htmlFor="question" className="font-heading text-[22px] leading-snug font-black">
+          <label htmlFor="question" className="block font-heading text-[22px] leading-snug font-black">
             想問什麼？
           </label>
           <p id="question-help" className="text-sm text-muted-foreground">

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { api, unwrap, type Schemas } from "@/api/client";
 import { Chip } from "@/components/chip";
@@ -7,6 +7,7 @@ import { PageSkeleton } from "@/components/page-skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { EVENT_KIND_NAMES, EVENT_STATUS_NAMES, nameOf, shortUrl, taipeiTime } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 
 type Event = Schemas["EventOut"];
 
@@ -39,11 +40,27 @@ function byDay(events: Event[]) {
 }
 
 function Item({ event }: { event: Event }) {
+  const navigate = useNavigate();
   return (
-    <li className="space-y-1 py-4">
+    // 和獎學金有關的通知整則可點（ADR-092）；鍵盤與螢幕閱讀器用標題連結
+    <li
+      onClick={
+        event.scholarship_id
+          ? () => {
+              if (window.getSelection()?.toString()) return; // 正在選取文字時不換頁
+              navigate(`/scholarships/${event.scholarship_id}`);
+            }
+          : undefined
+      }
+      className={cn("space-y-1 py-4", event.scholarship_id && "group cursor-pointer")}
+    >
       <div className="flex items-start justify-between gap-4">
         {event.scholarship_id ? (
-          <Link to={`/scholarships/${event.scholarship_id}`} className="inline-flex min-h-11 min-w-0 items-center text-lg font-bold wrap-anywhere hover:text-highlight hover:underline">
+          <Link
+            to={`/scholarships/${event.scholarship_id}`}
+            onClick={(click) => click.stopPropagation()}
+            className="inline-flex min-h-11 min-w-0 items-center text-lg font-bold wrap-anywhere group-hover:text-highlight hover:underline"
+          >
             {event.title}
           </Link>
         ) : (
@@ -57,7 +74,13 @@ function Item({ event }: { event: Event }) {
         </p>
       ))}
       {event.url && (
-        <a href={event.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm text-brand-text wrap-anywhere hover:underline">
+        <a
+          href={event.url}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(click) => click.stopPropagation()}
+          className="inline-flex min-h-11 items-center text-sm text-brand-text wrap-anywhere hover:underline"
+        >
           {shortUrl(event.url)}
         </a>
       )}

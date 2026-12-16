@@ -39,7 +39,7 @@ test('手機寬度：導覽在底部分頁，頂端不顯示導覽連結', async
   const page = await open(375)
   const tabs = page.getByRole('navigation', { name: '底部分頁' })
   assert.equal(await tabs.isVisible(), true)
-  assert.deepEqual(await tabs.getByRole('link').allInnerTexts(), ['獎學金', '問答', '通知'])
+  assert.deepEqual(await tabs.getByRole('link').allInnerTexts(), ['今天', '獎學金', '問答', '通知'])
   assert.equal(await tabs.getByRole('link', { name: '獎學金' }).getAttribute('aria-current'), 'page')
   assert.equal(await page.getByRole('navigation', { name: '主要導覽' }).count(), 0)
   await page.close()

@@ -92,6 +92,7 @@ export const sampleDetail: Schemas["ScholarshipDetail"] = {
 export const listOf = (...rows: Row[]): Schemas["ScholarshipList"] => ({ rows, scores_outdated: false, semantic: false });
 
 // routes：路徑 → 回應內容；沒準備的 API 一律回 404，不會連到真的後端。
+// 同一個網址的讀取與存檔要不同回應時，存檔寫成 "PUT /api/profile"；值是 undefined 代表這次失敗（404）。
 // 回傳 calls：網頁呼叫過的網址（含 ? 後面的查詢參數）
 export function fakeBackend(routes: Record<string, unknown>) {
   const calls: string[] = [];
@@ -105,7 +106,8 @@ export function fakeBackend(routes: Record<string, unknown>) {
   vi.stubGlobal("fetch", async (request: Request) => {
     const url = new URL(request.url);
     calls.push(url.pathname + url.search);
-    const body = routes[url.pathname];
+    const withMethod = `${request.method} ${url.pathname}`;
+    const body = withMethod in routes ? routes[withMethod] : routes[url.pathname];
     return new Response(JSON.stringify(body ?? { detail: "測試沒有準備這支 API" }), {
       status: body === undefined ? 404 : 200,
       headers: { "Content-Type": "application/json" },

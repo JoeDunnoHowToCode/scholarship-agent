@@ -154,7 +154,7 @@ def test_extract_reads_the_old_and_new_page_from_the_store(session: Session, buc
         extract.extract_source(session, FakeLLM(), source)
         # 只多了和獎學金無關的一段：要讀新舊兩版才判斷得出來，所以不再呼叫 AI（ADR-079）
         add_snapshot(session, source, "web/new.html", digest="b" * 64)
-        bucket.objects["web/new.html"] = PAGE.replace("</body>", "<p>Campus map and parking.</p></body>").encode()
+        bucket.objects["web/new.html"] = PAGE.replace("</body>", "<h1>Campus</h1><p>Map and parking.</p></body>").encode()
         llm = FakeLLM()
         extract.extract_source(session, llm, source)
     row = session.scalars(main_of(source.id)).one()

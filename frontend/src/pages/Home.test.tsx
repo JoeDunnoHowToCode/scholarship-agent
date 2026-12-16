@@ -2,7 +2,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { currentUrl, fakeBackend, listOf, openApp, sampleRow, visitor } from "@/test/app";
+import { currentUrl, fakeBackend, listOf, openApp, sampleDetail, sampleRow, visitor } from "@/test/app";
 
 afterEach(() => {
   cleanup();
@@ -46,4 +46,15 @@ test("舊的列表網址（首頁加篩選參數）會轉到列表頁", async ()
   await openApp("/?open=1&degree=master");
 
   await waitFor(() => expect(currentUrl()).toBe("/scholarships?open=1&degree=master"));
+});
+
+test("「回列表」的連結都連到列表頁，不是首頁", async () => {
+  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships/7": sampleDetail });
+  await openApp("/scholarships/7"); // 直接打開詳細頁的網址（不是從列表點進來）
+  expect((await screen.findByRole("link", { name: /回列表/ })).getAttribute("href")).toBe("/scholarships");
+  cleanup();
+
+  fakeBackend({ "/api/auth/me": visitor });
+  await openApp("/no-such-page");
+  expect((await screen.findByRole("link", { name: "回獎學金列表" })).getAttribute("href")).toBe("/scholarships");
 });

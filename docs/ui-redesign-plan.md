@@ -53,8 +53,8 @@
 
 | 選項 | 改完後的樣子 | 做什麼 | 取捨 |
 | --- | --- | --- | --- |
-| A Vitest＋Testing Library | `devDependencies` 多 `vitest`、`@testing-library/react`、`@testing-library/user-event`、`jsdom` 四個；`scripts` 多 `"test": "vitest run"`；CI 多一步 `npm test` | 每個行為寫一個元件測試，API 用假資料 | 跑得快（幾秒）、不需要後端；多四個依賴；假頁面不會真的排版，測不到「有沒有水平捲軸」「字有沒有被切掉」 |
-| B 用已有的 playwright-core 寫檢查腳本 | 不加套件；新增 `frontend/scripts/check-ui.mjs` 與 `"check:ui"` 指令；CI 要多啟動後端與前端才能跑 | 開真的 Chrome 到各頁檢查元素與版面 | 零新依賴、測得到真實排版與四種寬度；要先啟動資料庫、後端、前端才能跑（約 1–2 分鐘一輪）；沒有現成的斷言工具，要自己寫比對 |
+| A Vitest＋Testing Library | `devDependencies` 多 `vitest`、`@testing-library/react`、`@testing-library/user-event`、`jsdom` 四個；`scripts` 多 `"test": "vitest run"`；CI 多一步 `npm test` | 每個行為寫一個元件測試；只在網路這一層放假回應（在載入 `api/client.ts` 之前換掉全域 `fetch`） | 跑得快（幾秒）、不需要後端與資料庫；多四個依賴；假頁面不會真的排版，測不到「有沒有水平捲軸」「字有沒有被切掉」「手機寬度時版面有沒有換」；`api/client.ts` 在載入時就記住 `fetch`（11-08 個人資料事件的原因），假回應的設定順序寫錯會打到真的 API，若要更保險得再加 `msw`（第五個依賴） |
+| B 用已有的 playwright-core 寫檢查腳本 | 不加套件；新增 `frontend/scripts/check-ui.mjs` 與 `"check:ui"` 指令；CI 要多啟動後端與前端才能跑 | 開真的 Chrome 到各頁檢查元素與版面；資料來自 CI 的種子資料庫，或用 `page.route` 在網路層放假回應 | 零新依賴；測得到真實排版、四種寬度、淺色與深色；要先啟動資料庫、後端、前端才能跑（約 1–2 分鐘一輪），RED／GREEN 的來回比較慢；`playwright-core` 只有操作瀏覽器的部分，沒有測試執行器與斷言，要自己用 Node 內建的 `node:test` 與 `assert` 組；測「存檔」這類會寫資料的行為時一定要用測試資料庫或 `page.route`，不可連到你的真實資料 |
 | C 不加測試 | 維持現狀 | 只靠 `npm run build` 與截圖人工看 | 零成本；但這次的工作就沒有 RED／GREEN，等於放寬你的 Gate 2，要在每個 issue 的「檢查變更」寫明 |
 
 問你自己：你比較在意測試跑得快、每次改都能跑（A），還是測到真實畫面（B）？A 與 B 也可以都要（行為用 A、版面用 B）。
@@ -143,7 +143,21 @@
 
 ## 5. 分段與 PR
 
-每段一個 issue（標 `from-plan`）、一個 worktree 分支、一個 draft PR。UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截 375 與 1440 兩種寬度、淺色與深色，並過 MASTER.md 第 10 節的清單。截圖不含個人資料（適合度理由、個人資料欄位用範例資料庫或遮住）。
+每段一個 issue（標 `from-plan`）、一個 worktree 分支、一個 draft PR。
+
+測試規則（`~/.claude/CLAUDE.md` 的 Gate 2，2026-12-16 更新）：
+
+- 只測使用者看得到的行為，不測私有的小函式。
+- 每個行為最多 1 個正常情況、1–2 個關鍵邊界、1 個錯誤情況。
+- 只在外部邊界放假資料（網路）；不可把 `@/api/client`、`useAuth` 這類專案內的模組換成假的。
+- 既有測試不整批重寫。
+
+每個 PR 的內文除了範本的三段，還要有（`# Learning while building`）：
+
+- 白話的測試摘要：3–5 點，說明新測試擋住哪些錯誤。
+- 5 行以內的資料流程：`入口 -> 關鍵檔案:行號 -> 畫面上的結果`。
+- 1 題概念確認題（30 秒能回想的，不擋合併）。
+UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截 375 與 1440 兩種寬度、淺色與深色，並過 MASTER.md 第 10 節的清單。截圖不含個人資料（適合度理由、個人資料欄位用範例資料庫或遮住）。
 
 | 段 | 內容 | 依賴 | 估計 |
 | --- | --- | --- | --- |
@@ -171,7 +185,7 @@
 
 ### 段 1：顏色、字體、基礎元件（`index.css`、`index.html`、`components/ui/*`）
 
-- [ ] `:root` 與 `.dark` 的語意變數等於 MASTER.md 第 2 節的值 -> verify: `cd frontend && <前端測試>`（`src/theme.test`：讀 `index.css`，比對每個變數換算後的色碼）
+- [ ] 淺色與深色下，內文、次要文字、綠色文字、重點色文字、主要按鈕的字，對各自底色的對比都 ≥ 4.5 -> verify: `cd frontend && <前端測試>`（`src/theme.test`：在畫出來的頁面上讀實際算出的顏色再計算對比；選 A 時 jsdom 讀不到 CSS 變數算出的顏色，這一項改用 `node scripts/screenshot.mjs` 開真的瀏覽器量）
 - [ ] 新增的四個變數（`--brand-text`、`--highlight`、`--cta`、`--route`）在 Tailwind 裡可以用 -> verify: `cd frontend && npm run build`
 - [ ] `index.html` 載入三套 Google Fonts，且移除 Geist -> verify: `cd frontend && grep -c "fonts.googleapis.com" index.html && ! grep -r "geist" package.json src/index.css`
 - [ ] 主要按鈕是膠囊形、高度 ≥ 44px、`--cta` 底白字 -> verify: `cd frontend && <前端測試>`（`components/ui/button.test`）

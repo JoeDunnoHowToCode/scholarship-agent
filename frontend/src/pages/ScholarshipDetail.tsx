@@ -8,6 +8,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/page-skeleton";
+import { Fold } from "@/components/fold";
+import { Quote } from "@/components/quote";
 import { SectionCard } from "@/components/section-card";
 import { useAuth } from "@/lib/auth";
 import {
@@ -181,19 +183,13 @@ export default function ScholarshipDetail() {
             {d.next_cycle_note && !d.cycles.some((c) => c.status === "open" || c.status === "upcoming") && (
               <div className="space-y-1 text-sm">
                 <p>下一屆：{d.next_cycle_note}</p>
-                <Quote text={d.next_cycle_evidence} open={false} />
               </div>
             )}
             {/* 已截止的收起來（docs/ui-review-2.md C1）：只在對照往年時間時有用，不該排在最前面 */}
             {d.cycles.some((c) => c.status === "closed") && (
-              <details className="group border-t pt-3 text-sm">
-                <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-                  過去的申請期（{d.cycles.filter((c) => c.status === "closed").length}）
-                </summary>
-                <div className="pt-3">
-                  <CycleList cycles={d.cycles.filter((c) => c.status === "closed")} />
-                </div>
-              </details>
+              <Fold title={`過去的申請期（${d.cycles.filter((c) => c.status === "closed").length}）`}>
+                <CycleList cycles={d.cycles.filter((c) => c.status === "closed")} />
+              </Fold>
             )}
             {/* ADR-105：補件、繳費、只有入學的日期不算申請期，另外列出來；分類錯了也看得到 */}
             {d.other_dates.length > 0 && (
@@ -205,7 +201,6 @@ export default function ScholarshipDetail() {
                       <p className="font-medium">
                         {[o.closes ?? "官網沒寫完整日期", nameOf(OTHER_DATE_NAMES, o.kind), o.label].filter(Boolean).join("｜")}
                       </p>
-                      <Quote text={o.evidence} />
                     </li>
                   ))}
                 </ul>
@@ -213,7 +208,7 @@ export default function ScholarshipDetail() {
             )}
           </SectionCard>
           <SectionCard id="money" title={d.offered === "no" ? "補助內容（過去的資訊）" : "補助內容"}>
-            <Fact label="補助內容">{d.coverage ?? "—"}</Fact>
+            <Fact label="包含">{d.coverage ?? "—"}</Fact>
             {d.amounts.length > 0 ? (
               // 11-07：原本是表格，手機上要左右捲動；改成一筆一塊，和申請期一樣
               <ul className="divide-y">
@@ -228,7 +223,7 @@ export default function ScholarshipDetail() {
                     {/* 段 9：核對通過的不標；沒通過的寫一句話，原文直接展開 */}
                     {a.status && a.status !== "supported" && <Warning>{AMOUNT_MISMATCH}</Warning>}
                     {a.applies_to && <p className="text-muted-foreground">適用：{a.applies_to}</p>}
-                    <Quote text={a.evidence} open={Boolean(a.status) && a.status !== "supported"} />
+                    {a.status && a.status !== "supported" && a.evidence && <Quote text={a.evidence} />}
                   </li>
                 ))}
               </ul>
@@ -293,8 +288,6 @@ export default function ScholarshipDetail() {
                   </p>
                   {r.category && <p className="text-muted-foreground">只限：{r.category}</p>}
                   {r.details && <p className="max-w-prose">{r.details}</p>}
-                  {/* 約三成的「要求」和原文引用一字不差，一樣時只顯示一次 */}
-                  {r.evidence?.trim() !== r.details?.trim() && <Quote text={r.evidence} />}
                 </li>
               ))}
             </ul>
@@ -330,6 +323,7 @@ export default function ScholarshipDetail() {
         ) : (
           <p className="text-sm text-muted-foreground">沒有記下官方網址。</p>
         )}
+        <SourceQuotes detail={d} />
         {/* 2026-12-14 使用者選 4C-1（修改 ADR-108）：同頁其他獎學金不另外抽取，只列出名稱與原文 */}
         {d.other_scholarships.length > 0 && (
           <div className="space-y-3 border-t pt-4">
@@ -362,7 +356,7 @@ function BackToList() {
         event.preventDefault();
         navigate(-1);
       }}
-      className="text-sm text-muted-foreground hover:underline"
+      className="-mb-2 flex h-11 w-fit items-center text-sm font-bold hover:text-highlight"
     >
       ← 回列表
     </Link>
@@ -503,13 +497,13 @@ function Fact({
     <div className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
       <p className="text-xs text-muted-foreground">{label}</p>
       <div className="max-w-prose text-[15px]">{children}</div>
-      {/* 段 9：核對通過的不標；依目錄的寫小字；沒通過的寫一句話，原文直接展開 */}
+      {/* 核對通過的不標；依目錄的寫小字；沒通過的寫一句話，原文直接放在下面（其餘的原文在「原文出處」） */}
       {check === "catalogue" ? (
         <p className="text-xs text-muted-foreground">{verificationNote(check)}</p>
       ) : (
         verificationNote(check) && <Warning>{verificationNote(check)}</Warning>
       )}
-      <Quote text={quote} open={Boolean(verificationNote(check)) && check !== "catalogue"} />
+      {quote && needsReading(check) && <Quote text={quote} />}
     </div>
   );
 }
@@ -545,7 +539,7 @@ function CycleList({ cycles }: { cycles: Cycle[] }) {
           {c.estimated ? (
             c.evidence && <p className="text-muted-foreground">{c.evidence}</p>
           ) : (
-            <Quote text={c.evidence} open={Boolean(verificationNote(c.verification))} />
+            c.evidence && needsReading(c.verification) && <Quote text={c.evidence} />
           )}
         </li>
       ))}
@@ -553,18 +547,52 @@ function CycleList({ cycles }: { cycles: Cycle[] }) {
   );
 }
 
-// 原文引用（ADR-106）：核對沒通過的直接顯示，最需要你看原文；已核對或沒有核對結果的收起成「原文 ▸」，點了才展開。
-// 用原生的 <details>：鍵盤和螢幕閱讀器都能用，Chrome 的 ⌘F 也會自動展開找到的段落
-function Quote({ text, open = false }: { text: string | null | undefined; open?: boolean }) {
-  if (!text) return null;
-  if (open) return <p className="max-w-prose text-sm text-muted-foreground">「{text}」</p>;
+// 核對沒通過，要使用者自己讀原文（依歐盟目錄填的不算沒通過）
+const needsReading = (check: string | null | undefined) => check !== "catalogue" && verificationNote(check) !== null;
+
+// 「原文出處」要列的原文：核對沒通過的已經放在那一項旁邊，這裡列其餘的。
+// 同一句話支持好幾項時合成一段，例如「已核對 · 可讀學位、申請方式」
+function sourceQuotes(d: Detail) {
+  const all = [
+    ...d.cycles.filter((c) => !c.estimated).map((c) => ({ name: "申請時間", text: c.evidence, check: c.verification })),
+    { name: "下一屆", text: d.next_cycle_evidence, check: null },
+    ...d.other_dates.map((o) => ({ name: `其他日期：${nameOf(OTHER_DATE_NAMES, o.kind)}`, text: o.evidence, check: null })),
+    ...d.amounts.map((a) => ({ name: `金額：${nameOf(AMOUNT_KIND_NAMES, a.kind)}`, text: a.evidence, check: a.status })),
+    { name: "國籍", text: d.nationality_evidence, check: d.nationality_check },
+    { name: "可讀學位", text: d.degrees_evidence, check: d.degrees_check },
+    { name: "申請方式", text: d.how_to_apply_evidence, check: d.how_to_apply_check },
+    // 約三成的文件說明和原文一字不差，上面已經看得到，不重複列
+    ...d.requirements
+      .filter((r) => r.evidence?.trim() !== r.details?.trim())
+      .map((r) => ({ name: `文件：${nameOf(DOC_NAMES, r.doc_type)}`, text: r.evidence, check: null })),
+  ];
+  const byText = new Map<string, { names: Set<string>; verified: boolean }>();
+  for (const { name, text, check } of all) {
+    if (!text || needsReading(check)) continue;
+    const quote = byText.get(text) ?? { names: new Set(), verified: true };
+    quote.names.add(name);
+    quote.verified &&= check === "supported";
+    byText.set(text, quote);
+  }
+  return [...byText].map(([text, { names, verified }]) => ({ text, label: `${verified ? "已核對 · " : ""}${[...names].join("、")}` }));
+}
+
+function SourceQuotes({ detail }: { detail: Detail }) {
+  const [first, ...rest] = sourceQuotes(detail);
+  if (!first) return null;
   return (
-    <details className="group max-w-prose text-sm text-muted-foreground">
-      <summary className="w-fit cursor-pointer list-none text-xs hover:text-foreground [&::-webkit-details-marker]:hidden">
-        原文 <span className="inline-block transition-transform group-open:rotate-90">▸</span>
-      </summary>
-      <p className="mt-1">「{text}」</p>
-    </details>
+    <>
+      <Quote {...first} />
+      {rest.length > 0 && (
+        <Fold title={`其他 ${rest.length} 段原文`}>
+          <div className="space-y-3">
+            {rest.map((quote) => (
+              <Quote key={quote.text} {...quote} />
+            ))}
+          </div>
+        </Fold>
+      )}
+    </>
   );
 }
 
@@ -613,10 +641,9 @@ function Nationality({ detail }: { detail: Detail }) {
         (names.length <= 5 && !groups ? (
           `：${list}`
         ) : (
-          <details className="mt-1 text-muted-foreground">
-            <summary className="w-fit cursor-pointer text-xs hover:text-foreground">看 {names.length} 個國家</summary>
-            <p className="mt-1">{list}</p>
-          </details>
+          <Fold title={`看 ${names.length} 個國家`}>
+            <p>{list}</p>
+          </Fold>
         ))}
     </>
   );

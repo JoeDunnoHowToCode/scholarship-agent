@@ -367,9 +367,25 @@ issue #64。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 
 ### 段 8：關於頁（`pages/About.tsx`）
 
-- [ ] `/about` 訪客可以開，有三段：這個網站是什麼、資料從哪裡來、怎麼核對 -> verify: `npm test`（`pages/About.test`）
-- [ ] 文字由使用者審過（PR 內文貼全文） -> verify: PR 內文的「做了什麼」
-- [ ] 頁面沒有個人資料，也不寫「誰」做的以外的私人資訊 -> verify: 同上
+- [x] `/about` 訪客可以開，有三段：這個網站是什麼、資料從哪裡來、怎麼核對 -> verify: `npm test`（`pages/About.test`）
+  ```
+  紅燈：Unable to find role="link" and name "關於"；Unable to find role="heading" and name "關於這個網站"
+  綠燈：✓ 訪客從導覽打開「關於」，看到三段說明
+        ✓ 「關於」沒有登入字樣，也不呼叫需要登入的 API
+        npm test 全部：Tests 28 passed (28)
+  ```
+- [x] 四種寬度沒有水平捲軸，手機導覽連結至少 44px -> verify: `npm run build && npm run test:scripts`（`scripts/about.test.mjs`）
+  ```
+  ℹ tests 20  ℹ pass 20  ℹ fail 0
+  ```
+- [ ] 文字由使用者審過（PR 內文貼全文） -> verify: PR 內文的「頁面全文」；合併代表審過
+- [x] 頁面沒有個人資料，也不寫「誰」做的以外的私人資訊 -> 全文只講網站、資料來源與核對方式，沒有寫是誰做的
+
+這一段的「Claude 自行決定」：
+
+- 「大約每週看一次」照程式寫（`pipeline/due.py`，2026-12-14 改過）；`docs/spec.md` 還寫每天，那份文件過時了，這個 PR 不改。
+- 三關核對照 `scholarships/verify.py` 寫；之後做法改變時這頁也要改，所以在程式註解裡寫了對照的檔案。
+- 用一欄文章的排版，不用卡片：這頁是拿來讀的，一行約 40 個字比較好讀。
 
 ### 段 9：文字與總檢查
 

@@ -30,6 +30,7 @@ import {
   taipeiTime,
   verificationNote,
 } from "@/lib/labels";
+import { destination, parseDeadline, taipeiDate } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 
 type Detail = Schemas["ScholarshipDetail"];
@@ -94,45 +95,29 @@ export default function ScholarshipDetail() {
   return (
     <div className="space-y-4">
       <BackToList />
-      {/* 頁首（ADR-090）：左邊名稱，右邊同一列放「前往官方網站」；窄螢幕時按鈕換到名稱下方 */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          <h1 className="text-xl font-semibold">{d.name}</h1>
-          <p className="text-muted-foreground">{[d.name_zh, d.provider].filter(Boolean).join("｜")}</p>
-          {(d.stale || d.status === "archived" || d.offered === "no" || d.has_unseen_changes) && (
-            <div className="flex flex-wrap gap-2">
-              {d.has_unseen_changes && (
-                <Badge variant="destructive" aria-label="有未讀變更" className="gap-1">
-                  <Bell className="size-3" aria-hidden="true" />
-                  有更新
-                </Badge>
-              )}
-              {d.stale && <Badge variant="destructive">{STALE}</Badge>}
-              {d.status === "archived" && <Badge variant="secondary">已封存</Badge>}
-              {/* ADR-105：原文寫明這次不提供 */}
-              {d.offered === "no" && <Badge variant="destructive">這次不提供</Badge>}
-            </div>
-          )}
-          {d.offered === "no" && d.offered_evidence && (
-            <p className="max-w-prose text-sm text-muted-foreground">「{d.offered_evidence}」</p>
-          )}
-        </div>
-        {d.official_url && (
-          <div className="space-y-1 sm:text-right">
-            <a
-              href={d.official_url}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto")}
-            >
-              前往官方網站 ↗
-            </a>
-            {/* ADR-113：連到的是哪一頁（學程首頁或申請頁），點之前就看得出來 */}
-            <p className="wrap-anywhere text-xs text-muted-foreground">{shortUrl(d.official_url)}</p>
+      <header className="space-y-3">
+        <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>
+        <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black wrap-anywhere">{d.name}</h1>
+        <p className="text-muted-foreground">
+          {[d.name_zh, [d.provider, d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、")].filter(Boolean).join(" · ")].filter(Boolean).join("｜")}
+        </p>
+        {(d.stale || d.status === "archived" || d.offered === "no" || (isAdmin && d.has_unseen_changes)) && (
+          <div className="flex flex-wrap gap-2">
+            {isAdmin && d.has_unseen_changes && (
+              <span className="flex items-center gap-1 text-sm font-bold text-highlight">
+                <Bell className="size-4" aria-hidden="true" />
+                有變更
+              </span>
+            )}
+            {d.stale && <Badge variant="destructive">{STALE}</Badge>}
+            {d.status === "archived" && <Badge variant="secondary">已封存</Badge>}
+            {/* ADR-105：原文寫明這次不提供 */}
+            {d.offered === "no" && <Badge variant="destructive">這次不提供</Badge>}
           </div>
         )}
-      </div>
-      <Summary detail={d} isAdmin={isAdmin} />
+        {d.offered === "no" && d.offered_evidence && <p className="max-w-prose text-sm text-muted-foreground">「{d.offered_evidence}」</p>}
+      </header>
+      <Summary detail={d} />
       {/* 獎學金說明（docs/summary-plan.md）：每句中文附原文引用；只顯示通過核對的句子，一句都沒有就不顯示 */}
       {d.summary.length > 0 && (
         <Card>
@@ -394,30 +379,54 @@ function BackToList() {
   );
 }
 
-// 頁首的重點摘要（UI 計畫 B2）：管理員顯示含「你的分數」的 4 欄；公開訪客只顯示 3 欄（ADR-154）
-function Summary({ detail, isAdmin }: { detail: Detail; isAdmin: boolean }) {
-  const best = detail.scores[0];
-  const items = [
-    { label: "申請日期", value: detail.deadline_line ?? detail.no_date_text ?? "官網沒寫" },
-    { label: "補助", value: detail.amount_headline ?? "原文沒寫" },
-    ...(isAdmin ? [{ label: "你的分數", value: best ? `${Math.round(best.total)} 分` : "未評分" }] : []),
-    // 決定要先申請學校還是先申請獎學金，從「資格」頁籤提到這裡（docs/ui-review-2.md C6）；段 9 改成申請方式（ADR-119）
-    { label: "申請方式", value: howToApply(detail) },
-  ];
+// 摘要卡（ADR-158）：左邊是金額、截止、怎麼申請；右邊（登機證的票根）是下一步「前往官方網站」
+function Summary({ detail }: { detail: Detail }) {
+  const deadline = parseDeadline(detail.deadline_line);
   return (
-    <dl
-      className={cn(
-        "grid gap-3 rounded-xl bg-muted/50 p-4 text-sm",
-        isAdmin ? "sm:grid-cols-[2fr_1fr_auto_1.5fr]" : "sm:grid-cols-[2fr_1fr_1.5fr]",
-      )}
-    >
-      {items.map((item) => (
-        <div key={item.label} className="space-y-1">
-          <dt className="text-muted-foreground">{item.label}</dt>
-          <dd className="font-medium tabular-nums">{item.value}</dd>
+    <section aria-label="重點" className="flex flex-col gap-5 rounded-2xl bg-card p-6 sm:flex-row sm:items-center sm:gap-6">
+      <dl className="grid min-w-0 flex-1 gap-5 sm:grid-cols-3">
+        <Highlight label="金額">{detail.amount_headline ?? "原文沒寫"}</Highlight>
+        <Highlight label={deadline?.label ?? "申請截止"}>
+          {deadline ? (
+            <>
+              <span className="font-mono tabular-nums">{deadline.date}</span>
+              {deadline.left && <span className="block text-sm text-highlight">{deadline.left}</span>}
+              {deadline.notes.map((note) => (
+                <span key={note} className="block text-xs font-normal text-muted-foreground">
+                  {note}
+                </span>
+              ))}
+            </>
+          ) : (
+            (detail.deadline_line ?? detail.no_date_text ?? "官網沒寫")
+          )}
+        </Highlight>
+        <Highlight label="怎麼申請">{howToApply(detail)}</Highlight>
+      </dl>
+      {(detail.official_url || detail.last_verified_at) && (
+        <div className="flex shrink-0 flex-col gap-2 border-t-2 border-dashed pt-5 sm:max-w-56 sm:border-t-0 sm:border-l-2 sm:pt-0 sm:pl-6">
+          {detail.official_url && (
+            <>
+              <a href={detail.official_url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto")}>
+                前往官方網站 ↗
+              </a>
+              {/* ADR-113：連到的是哪一頁（學程首頁或申請頁），點之前就看得出來 */}
+              <p className="wrap-anywhere text-xs text-muted-foreground">{shortUrl(detail.official_url)}</p>
+            </>
+          )}
+          {detail.last_verified_at && <p className="text-xs text-muted-foreground">上次核對 {taipeiDate(new Date(detail.last_verified_at))}</p>}
         </div>
-      ))}
-    </dl>
+      )}
+    </section>
+  );
+}
+
+function Highlight({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-[17px] leading-snug font-bold">{children}</dd>
+    </div>
   );
 }
 

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.fetch.base import FetchResult
 from app.core.storage import gcs
-from app.features.scholarships import extract
+from app.features.scholarships import extract, pdfs
 from app.features.scholarships.models import main_of
 from app.features.scholarships.schemas import Outline
 from app.features.sources import catalogue, fetch
@@ -158,3 +158,12 @@ def test_extract_reads_the_old_and_new_page_from_the_store(session: Session, buc
     row = session.scalars(main_of(source.id)).one()
     assert row.extracted["meta"]["snapshots"] == ["b" * 64]
     assert llm.calls == 0
+
+
+def test_pdfs_finds_links_on_pages_in_the_store(session: Session, bucket: FakeBucket) -> None:
+    source = new_source(session)
+    add_snapshot(session, source, "web/page.html")
+    bucket.objects["web/page.html"] = b'<html><body><a href="/guide.pdf">Guide</a></body></html>'
+    with without_local_files():
+        links = pdfs.pdf_links(session, source)
+    assert [link.url for link in links] == [f"{URL}guide.pdf"]

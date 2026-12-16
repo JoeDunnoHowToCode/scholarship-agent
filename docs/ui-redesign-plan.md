@@ -269,7 +269,14 @@ issue #62。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
   修正後：ok 9 - 手機寬度：捲到最底時，底部分頁沒有蓋住頁面最後的內容
   ```
 
-全部：`npm test` 8 個通過、`npm run test:scripts` 12 個通過。
+- [x] 訪客搜尋時畫面上不提到登入或管理員 -> verify: `npm test`
+  ```
+  紅燈：expected '留學獎學金獎學金獎學金搜尋清除…' not to contain '登入'
+  綠燈：✓ 訪客搜尋時，畫面上也不會提到登入或管理員
+  建置結果：grep -o '登入' dist/assets/*.js 為 0 筆；grep -o 'auth/login' 為 0 筆
+  ```
+
+全部：`npm test` 9 個通過、`npm run test:scripts` 12 個通過。
 
 ### 段 3：登機證卡片、首頁、列表（`components/boarding-pass.tsx`、`route-map.tsx`、`pages/Home.tsx`、`pages/ScholarshipList.tsx`）
 
@@ -361,6 +368,7 @@ issue #62。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 | 14 | （段 2）導覽的「今天」與「管理員開 `/` 轉到 `/today`」移到段 5；訪客導覽的「關於」移到段 8；`/` 在段 3 之前仍是獎學金列表 | 那兩頁還不存在，先放連結會連到找不到的頁面 |
 | 15 | （段 2）拿掉 `RequireAdmin`，改成工作台的路由只在管理員登入後才註冊 | 沒登入時自然落到「找不到這個頁面」，頁面不會被畫出來、不會呼叫受保護的 API；比保留一個守門元件少程式 |
 | 16 | （段 2）手機與桌機的導覽用 `lib/use-is-phone.ts`（看視窗寬度）決定畫哪一個，不是兩個都畫再用樣式藏起來 | 畫面上同一時間只有一組導覽連結，螢幕閱讀器與測試都不會看到重複的「問答」「通知」 |
+| 17 | （段 2）訪客搜尋後不再顯示「語意搜尋與個人化評分僅供管理員登入使用」那段說明 | 使用者 12-16：不要在前端留下讓人知道有管理員登入的痕跡。建置出來的檔案裡已沒有「登入」兩個字，也沒有 `/api/auth/login` |
 
 ## 8. 還沒查證的事
 

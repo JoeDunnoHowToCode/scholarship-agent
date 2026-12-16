@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
 import { ShellFooter } from "@/components/layout/VisitorShell";
+import { useIsPhone } from "@/lib/use-is-phone";
 
 // 工作台的主要頁面（ADR-157）。isCurrent 判斷「現在是不是在這一頁」：獎學金包含列表與每一筆的詳細頁
 const MAIN_LINKS: { to: string; label: string; icon: LucideIcon; isCurrent: (pathname: string) => boolean }[] = [
@@ -51,9 +52,11 @@ function AccountMenu({ showLogout, onLogout }: { showLogout: boolean; onLogout: 
   );
 }
 
-// 管理員登入後的外框（ADR-157）：深綠的頂端導覽列、帳號選單、內容、頁尾
+// 管理員登入後的外框（ADR-157）：深綠的頂端列、帳號選單、內容、頁尾。
+// 主要導覽在桌機放頂端；手機放底部（拇指按得到），兩者只會畫出其中一個
 export function WorkspaceShell({ showLogout, onLogout, children }: { showLogout: boolean; onLogout: () => void; children: ReactNode }) {
   const { pathname } = useLocation();
+  const isPhone = useIsPhone();
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="bg-primary text-primary-foreground">
@@ -61,22 +64,24 @@ export function WorkspaceShell({ showLogout, onLogout, children }: { showLogout:
           <Link to="/" className="font-heading text-lg font-black whitespace-nowrap">
             留學獎學金
           </Link>
-          <nav aria-label="主要導覽" className="flex h-full items-stretch gap-6">
-            {MAIN_LINKS.map((link) => {
-              const current = link.isCurrent(pathname);
-              return (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  aria-current={current ? "page" : undefined}
-                  // 目前頁：粗體加亮橘底線（MASTER.md 第 5 節）；其他頁的底線是透明的，字才不會上下跳
-                  className={`flex items-center border-b-2 text-sm whitespace-nowrap ${current ? "border-route font-bold" : "border-transparent text-primary-foreground/80 hover:text-primary-foreground"}`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </nav>
+          {!isPhone && (
+            <nav aria-label="主要導覽" className="flex h-full items-stretch gap-6">
+              {MAIN_LINKS.map((link) => {
+                const current = link.isCurrent(pathname);
+                return (
+                  <Link
+                    key={link.to}
+                    to={link.to}
+                    aria-current={current ? "page" : undefined}
+                    // 目前頁：粗體加亮橘底線（MASTER.md 第 5 節）；其他頁的底線是透明的，字才不會上下跳
+                    className={`flex items-center border-b-2 text-sm whitespace-nowrap ${current ? "border-route font-bold" : "border-transparent text-primary-foreground/80 hover:text-primary-foreground"}`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
           <div className="ml-auto">
             <AccountMenu showLogout={showLogout} onLogout={onLogout} />
           </div>
@@ -84,6 +89,29 @@ export function WorkspaceShell({ showLogout, onLogout, children }: { showLogout:
       </header>
       <main className="mx-auto max-w-[1040px] px-6 py-6">{children}</main>
       <ShellFooter />
+      {isPhone && (
+        <>
+          {/* 底部分頁固定在畫面上，會蓋住它後面的東西；這一塊空白和它一樣高（64px 加上邊的 1px 線），頁面最後的內容才不會被蓋住 */}
+          <div className="h-[calc(4rem+1px)]" aria-hidden="true" />
+          <nav aria-label="底部分頁" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t bg-card">
+            {MAIN_LINKS.map((link) => {
+              const current = link.isCurrent(pathname);
+              return (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  aria-current={current ? "page" : undefined}
+                  // 目前頁：重點色加粗體（不只靠顏色分辨）
+                  className={`flex h-16 flex-col items-center justify-center gap-1 text-xs ${current ? "font-bold text-highlight" : "text-muted-foreground"}`}
+                >
+                  <link.icon className="size-5" aria-hidden="true" />
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </>
+      )}
     </div>
   );
 }

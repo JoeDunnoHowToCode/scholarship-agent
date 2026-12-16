@@ -45,6 +45,13 @@ test("依台灣日期分組，每則有變更內容與時間，點標題到詳�
   expect(within(screen.getByRole("region", { name: "2026/12/01" })).getByRole("link", { name: "範例獎學金 4" })).toBeTruthy();
 });
 
+test("點通知的內容也會到詳細頁，不用對準標題", async () => {
+  fakeBackend({ "/api/auth/me": owner, "/api/events": [event(1, "2026-12-16T00:12:00Z")] });
+  await openApp("/notifications");
+  await userEvent.click(await screen.findByText("截止日 2027-01-10 → 2027-01-15"));
+  expect(currentUrl()).toBe("/scholarships/1");
+});
+
 test("可以只看系統通知，選到的記在網址", async () => {
   fakeBackend({ "/api/auth/me": owner, "/api/events": [event(1, "2026-12-16T00:12:00Z"), system] });
   await openApp("/notifications");

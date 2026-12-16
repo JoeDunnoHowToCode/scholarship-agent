@@ -69,13 +69,13 @@
 
 ### 待決定 2：訪客登入與「登入」的位置
 
-**使用者 2026-12-16 選定：這次不做訪客登入；「登入」放頁尾，寫「管理員登入」。**
+**使用者 2026-12-16 選定：這次不做訪客登入；畫面上完全不出現「登入」**（原本選放頁尾，同日改為不讓訪客看到）。
 
 查到的現況（`origin/main`）：只有一種登入。`auth_callback` 只放行 `ALLOWED_ADMIN_EMAILS` 白名單裡的 Google 帳號，其他人回 403 且不建立帳號；`users.role` 註解寫「admin 或 user」，但程式只會建立 `admin`。一般使用者帳號屬於 ADR-154 延後的 v2 多人版。
 
 比過的選項：A 這次不做（選定）；B 只做收藏（要新資料表、開放一般人建立帳號）；C 完整多人版（每人評分與問答的 AI 費用、Telegram 綁定、隱私）。
 
-後果：訪客導覽列只有「獎學金」「關於」；頁尾有「管理員登入」連到 `/api/auth/login`。之後若做訪客登入，訪客會用同一套工作台外框，只是能看到的頁面較少，視覺不用重來。
+後果：訪客導覽列只有「獎學金」「關於」，頁尾也沒有登入連結。管理員自己開 `/api/auth/login`（存成書籤）登入，登入後會回到 `/` 再轉到 `/today`。沒登入的人開 `/today`、`/ask` 這類工作台網址，看到的是和打錯網址一樣的「找不到這個頁面」，沒有登入按鈕（取代現在 `RequireAdmin` 的「需要管理員登入」卡片）。隱藏入口只是不讓訪客看到，不是防護；真正擋住別人的仍是白名單與後端的 `require_admin`，`/api/auth/login` 這個網址本身還是公開的。之後若做訪客登入，訪客會用同一套工作台外框，只是能看到的頁面較少，視覺不用重來。
 
 ## 4. 設計草圖
 
@@ -97,7 +97,7 @@
 
 - `components/layout/VisitorShell.tsx`（新）：訪客導覽列＋頁尾。
 - `components/layout/WorkspaceShell.tsx`（新）：深綠頂端導覽列（桌機顯示四個連結）、帳號選單、手機底部分頁。
-- `App.tsx` 只留路由：依 `useAuth().isAdmin` 決定用哪個外框；`RequireAdmin` 保留，畫面照新樣式重做。
+- `App.tsx` 只留路由：依 `useAuth().isAdmin` 決定用哪個外框；`RequireAdmin` 保留守門的邏輯，沒通過時改顯示「找不到這個頁面」。
 - 斷點一個：640px（Tailwind 的 `sm`）。以下是手機版面。
 
 ### 4.3 共用元件（新）
@@ -170,7 +170,7 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 | --- | --- | --- | --- |
 | 0 | 測試工具：Vitest＋Testing Library 與 `check:ui` 腳本，接進 CI | — | 3 小時 |
 | 1 | 顏色變數、字體、`components/ui` 樣式 | 0 | 3 小時 |
-| 2 | 兩個外框、路由、導覽、`RequireAdmin` 畫面 | 1 | 4 小時 |
+| 2 | 兩個外框、路由、導覽、找不到頁面的畫面 | 1 | 4 小時 |
 | 3 | 登機證卡片＋訪客首頁（大圖）＋列表頁 | 2 | 6 小時 |
 | 4 | 詳細頁改成單頁捲動 | 2 | 5 小時 |
 | 5 | 今天頁 | 3 | 4 小時 |
@@ -201,12 +201,12 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 
 ### 段 2：外框與導覽（`App.tsx`、`components/layout/*`）
 
-- [ ] 訪客的導覽列只有「獎學金」「關於」；頁尾有「管理員登入」連到 `/api/auth/login` -> verify: `npm test`（`components/layout/VisitorShell.test`）
+- [ ] 訪客的導覽列只有「獎學金」「關於」；整頁（含頁尾）沒有任何連到 `/api/auth/login` 的連結或「登入」字樣 -> verify: `npm test`（`components/layout/VisitorShell.test`）
 - [ ] 管理員的導覽有今天、獎學金、問答、通知，目前頁有 `aria-current="page"` -> verify: `npm test`（`WorkspaceShell.test`）
 - [ ] 帳號選單有個人資料、設定、紀錄、登出；按鈕有 `aria-label` -> verify: `npm test`（`WorkspaceShell.test`）
 - [ ] 寬度 < 640px 時顯示底部分頁、隱藏頂端連結；≥ 640px 相反 -> verify: `npm test`（`WorkspaceShell.test`；選 B 時用真的視窗寬度）
 - [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> verify: `npm test`（`App.test`）
-- [ ] 訪客開 `/today` 看到「需要管理員登入」，且沒有呼叫受保護的 API -> verify: `npm test`（`App.test`）
+- [ ] 沒登入的人開 `/today` 看到「找不到這個頁面」（和打錯網址相同、沒有登入按鈕），且沒有呼叫受保護的 API -> verify: `npm test`（`App.test`）
 - [ ] 登入狀態載入中顯示骨架，不先顯示訪客版 -> verify: `npm test`（`App.test`）
 - [ ] 手機底部分頁不蓋住頁面最後一項 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/today`
 
@@ -292,6 +292,7 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 | 6 | 移除 `@fontsource-variable/geist` | 新設計沒有用到，少一個依賴 |
 | 7 | 詳細頁舊的 `?tab=` 網址轉成錨點 | Telegram 舊通知裡的連結不能壞 |
 | 8 | 「今天」先用現有三支 API 組合，不先加後端 | 現有資料足夠；真的太慢再另開 issue |
+| 10 | 沒登入的人開工作台網址時顯示「找不到這個頁面」，不顯示登入按鈕；已登入但不在白名單的情況不會發生（後端不會幫他建立登入狀態） | 使用者 12-16 要求不讓訪客看到管理員登入；三種做法裡這個最簡單，不用新增網址或設定 |
 | 9 | 範例圖留在畫布連結，不把畫布原始檔放進 repo | 那是畫布專用格式，放進 repo 沒有人能直接打開；數值以 MASTER.md 為準 |
 
 ## 8. 還沒查證的事

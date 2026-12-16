@@ -14,10 +14,15 @@ def open_bucket(name: str) -> Any:
     return import_module("google.cloud.storage").Client().bucket(name)
 
 
+def object_prefix(prefix: str) -> str:
+    """設定的 prefix 補成資料夾的樣子：snapshots → snapshots/；空白就是沒有 prefix。"""
+    return f"{prefix.strip('/')}/" if prefix.strip("/") else ""
+
+
 class GcsSnapshotStore:
     def __init__(self, bucket: Any, prefix: str = "") -> None:
         self._bucket = bucket
-        self._prefix = f"{prefix.strip('/')}/" if prefix.strip("/") else ""
+        self._prefix = object_prefix(prefix)
 
     def _blob(self, key: str) -> Any:
         return self._bucket.blob(self._prefix + key)

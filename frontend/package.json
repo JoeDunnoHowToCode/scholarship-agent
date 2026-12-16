@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "check:ui": "node scripts/check-ui.mjs",
+    "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "gen:api": "uv run --directory ../backend python -m app.export_openapi > openapi.json && openapi-typescript openapi.json -o src/api/schema.d.ts && rm openapi.json"
   },
   "dependencies": {

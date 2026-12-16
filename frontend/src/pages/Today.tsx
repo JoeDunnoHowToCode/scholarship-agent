@@ -24,17 +24,21 @@ function closingSoon(rows: Row[]) {
     .slice(0, 3);
 }
 
-// 最適合你：時間上還能申請（group 是 pass）、沒有不符合的條件，分數高的在前，取 3 筆
+// 最適合你：時間上還能申請（group 是 pass）、沒有不符合的條件，分數高的在前，取 3 筆。
+// group 每天評分時才算一次，申請日期那一行是當下算的；剛截止的以日期那一行為準，不列
 function bestMatches(rows: Row[]) {
   return rows
-    .filter((row) => row.group === "pass" && row.failed.length === 0 && row.score !== null)
+    .filter((row) => row.group === "pass" && row.failed.length === 0 && row.score !== null && !row.deadline_line?.includes("（已截止"))
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
     .slice(0, 3);
 }
 
 // 一句理由，例如 unclear 是 ["nationality"] 時寫「國籍待確認」
 function reason(row: Row) {
-  if (row.unclear.length === 0) return "國籍與學位都符合，現在還能申請";
+  if (row.unclear.length === 0) {
+    const opens = parseDeadline(row.deadline_line)?.notes.find((note) => note.endsWith("開放申請")); // 「2027-01-05 開放申請」
+    return `國籍與學位都符合，${opens ?? "現在還能申請"}`;
+  }
   return `${row.unclear.map((check) => nameOf(CHECK_NAMES, check)).join("、")}待確認`;
 }
 

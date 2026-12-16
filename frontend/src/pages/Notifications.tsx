@@ -98,7 +98,7 @@ export default function Notifications() {
                   target="_blank"
                   rel="noreferrer"
                   onClick={(event) => event.stopPropagation()}
-                  className="wrap-anywhere text-primary hover:underline"
+                  className="wrap-anywhere text-brand-text hover:underline"
                 >
                   {e.url}
                 </a>

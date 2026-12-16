@@ -78,6 +78,6 @@
 
 - 架構瘦身第二層（2026-12-14，issue #30，PR #31 已合併，ADR-151–152）：自動 `retry` 限新來源首次抽取（3C）、重抽時若舊 `summary` 引用仍在新版原文中則直接沿用、停止同頁其他獎學金 `focus` 另抽並改於詳情頁直接列出 `other_scholarships` 名稱／原文／官網連結（4C-1，附 desktop＋mobile UI 截圖）。流程更新：以精簡版 `AGENTS.md` 取代 `CLAUDE.md`（PR #27）、雙 AI 審查並行（PR #23、#37）、合併後 `post-merge` hook 自動清理乾淨 worktree（PR #35），並已清理未使用的 `docs/learning/`
 
-- 上雲階段 2 的程式（2026-12-16，issue #51，計畫 `docs/cloud-stage2-plan.md`，ADR-155）：讀寫原文快照與 PDF 轉錄稿的 7 支模組改走 `SnapshotStore` 插座（本機資料夾或 GCS，由設定 `SNAPSHOT_BACKEND` 決定，預設仍是本機）；擋下跑出快照資料夾的路徑；新增增量上傳與全檔雜湊核對腳本 `scripts/sync_snapshots.py`；真實快照唯讀比對，改動前後讀到的內容完全相同。實際上傳等使用者提供 GCP 專案與 bucket
+- 上雲階段 2（2026-12-16，issue #51，計畫 `docs/cloud-stage2-plan.md`，ADR-155）：讀寫原文快照與 PDF 轉錄稿的 7 支模組改走 `SnapshotStore` 插座（本機資料夾或 GCS，由設定 `SNAPSHOT_BACKEND` 決定，預設仍是本機）；擋下跑出快照資料夾的路徑；新增增量上傳與全檔雜湊核對腳本 `scripts/sync_snapshots.py`；真實快照唯讀比對，改動前後讀到的內容完全相同。5,993 個快照（995.6 MB）已上傳到 `scholarship-agent-tw-snapshots`（台灣區、禁止公開存取），雜湊全部一致；每天的檢查仍寫在本機，切到 GCS 前要再補傳一次
 
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

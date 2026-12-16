@@ -138,17 +138,51 @@ class SnapshotStore(Protocol):
   ```text
    docs/cloud-deploy-plan.md、docs/cloud-stage2-plan.md、docs/progress.md 已更新，AGENTS.md 的 core 目錄清單加上 storage
   ```
-- [ ] 開 draft PR（`Closes #51`），CI 全綠 -> verify: `gh pr checks`
-- [ ] **（需使用者提供 GCP 資訊並再次確認）** 建立 `asia-east1` 私有 bucket 並上傳 -> verify: `cd backend && uv run python scripts/sync_snapshots.py --verify`
+- [x] 開 draft PR（`Closes #51`），CI 全綠 -> verify: `gh pr checks`
+  ```text
+  PR #57（8d832e9）：3 項檢查通過、0 項失敗
+  ```
+- [x] **（需使用者提供 GCP 資訊並再次確認）** 建立 `asia-east1` 私有 bucket 並上傳 -> verify: `cd backend && uv run python scripts/sync_snapshots.py --verify`
+  ```text
+  $ gcloud storage buckets describe gs://scholarship-agent-tw-snapshots
+  default_storage_class: STANDARD
+  location: ASIA-EAST1
+  public_access_prevention: enforced
+  uniform_bucket_level_access: true
+
+  $ uv run python scripts/sync_snapshots.py            # 3 分 5 秒
+  上傳 5993 個
+  本機 5993 個檔案：一致 5993、缺少 0、不同 0
+  $ uv run python scripts/sync_snapshots.py --verify   # exit 0
+  本機 5993 個檔案：一致 5993、缺少 0、不同 0
+  $ gcloud storage du -s gs://scholarship-agent-tw-snapshots
+  995576815
+
+  SNAPSHOT_BACKEND=gcs 讀回 58 個檔案（含全部 PDF 與轉錄稿）：58 個與本機相同；缺檔丟 FileNotFoundError
+  未登入直接讀檔案或列清單：403
+  ```
 - [ ] 上傳驗證通過後才把 PR 標成 ready -> verify: `gh pr view --json isDraft`
 
-## 六、上傳前需要使用者做的事
+## 六、上傳前需要使用者做的事（2026-12-16 全部完成）
 
 1. 提供 GCP 專案 ID 與 bucket 名稱（不是秘密，可以貼在對話）。
 2. 自己執行 `gcloud auth application-default login`，讓程式有上傳權限。
 3. 看過建立 bucket 的指令後再確認一次（門檻 5：付費服務）。
 
-費用：一次性上傳約 US$0.03（5,993 次 × 每千次 US$0.005，官方價目表的單一區域價）；儲存約 US$0.02／月是上層計畫的數字，台灣區單價這次沒有查到，建立前再核對。
+費用：一次性上傳約 US$0.03（5,993 次 × 每千次 US$0.005，官方價目表的單一區域價）；儲存約 US$0.02／月（官方價目表選 `asia-east1`：Standard 每 GiB 每月 US$0.02 × 0.927 GiB）。
+
+### 使用者選定
+
+- **GCP 專案**：開獎學金專用的新專案 `scholarship-agent-tw`，不放進現有的個人專案；專案 ID 不含日期。帳單由使用者綁定。
+- **bucket**：`scholarship-agent-tw-snapshots`，`asia-east1`、Standard、禁止公開存取。
+
+### 再次上傳的指令
+
+每天的檢查仍寫在本機，所以切到 GCS 前要再補傳一次。要指定 `GOOGLE_CLOUD_PROJECT`，否則 Google 套件找不到專案會報錯：
+
+```bash
+cd backend && GOOGLE_CLOUD_PROJECT=scholarship-agent-tw GCS_SNAPSHOT_BUCKET=scholarship-agent-tw-snapshots uv run python scripts/sync_snapshots.py
+```
 
 ## 七、Agent 自行決定
 

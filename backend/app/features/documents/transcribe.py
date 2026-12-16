@@ -45,11 +45,6 @@ def cache_key(key: str) -> str:
     return f"{key}.{PROMPT_VERSION}.json"
 
 
-def cache_path(pdf_path: Path) -> Path:
-    # 轉錄稿存在快照旁邊；檔名含提示詞版本，改提示詞就會重轉
-    return pdf_path.with_name(f"{pdf_path.name}.{PROMPT_VERSION}.json")
-
-
 def transcribe(reader: PdfReader, store: SnapshotStore, key: str) -> tuple[str, list[str]]:
     """key 是 PDF 快照。回傳（轉錄稿, 在同一批原文裡找不到的數字）。有快取就不呼叫模型。"""
     cache = cache_key(key)

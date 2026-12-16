@@ -19,13 +19,13 @@ from app.core.llm.gemini import GeminiEmbedder, GeminiLLM, LLMError, MissingApiK
 from app.features.costs.llm import gemini
 from app.features.documents.chunking import Chunk as Piece
 from app.features.documents.chunking import chunk_html, chunk_transcript
-from app.features.documents.transcribe import cache_path
+from app.features.documents.transcribe import cache_key
 from app.features.scholarships import countries
 from app.features.scholarships.extract import documents
 from app.features.scholarships.models import EMBEDDING_DIMENSIONS, Scholarship
 from app.features.search import plan, text
 from app.features.search.models import Chunk
-from app.features.sources.fetch import SNAPSHOT_DIR, in_shard
+from app.features.sources.fetch import in_shard, snapshot_store
 from app.features.sources.models import Source
 from app.shared.db import SessionLocal
 from app.shared.settings import settings
@@ -67,16 +67,16 @@ class TopicLabels(BaseModel):
 def pieces_of(session: Session, source: Source) -> list[tuple[int, Piece]]:
     """這個來源每份快照切出來的段落：（快照 id, 段落）。PDF 用第 3 天的轉錄稿。"""
     found: list[tuple[int, Piece]] = []
+    store = snapshot_store()
     for snapshot in documents(session, source):
-        path = SNAPSHOT_DIR / snapshot.file_path
-        if path.suffix == ".pdf":
-            cache = cache_path(path)
-            if not cache.exists():
+        if snapshot.file_path.endswith(".pdf"):
+            cache = cache_key(snapshot.file_path)
+            if not store.exists(cache):
                 print(f"skip       沒有轉錄稿：{snapshot.url}")
                 continue
-            pieces = chunk_transcript("\n\n".join(json.loads(cache.read_text(encoding="utf-8"))))
+            pieces = chunk_transcript("\n\n".join(json.loads(store.read_bytes(cache))))
         else:
-            pieces = chunk_html(decode_snapshot(path.read_bytes()))
+            pieces = chunk_html(decode_snapshot(store.read_bytes(snapshot.file_path)))
         found += [(snapshot.id, piece) for piece in pieces]
     return found
 

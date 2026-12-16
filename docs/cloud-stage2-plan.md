@@ -161,7 +161,10 @@ class SnapshotStore(Protocol):
   SNAPSHOT_BACKEND=gcs 讀回 58 個檔案（含全部 PDF 與轉錄稿）：58 個與本機相同；缺檔丟 FileNotFoundError
   未登入直接讀檔案或列清單：403
   ```
-- [ ] 上傳驗證通過後才把 PR 標成 ready -> verify: `gh pr view --json isDraft`
+- [x] 上傳驗證通過後才把 PR 標成 ready -> verify: `gh pr view --json isDraft`
+  ```text
+  isDraft=false（99f7a29）；Claude 與 Gemini 審查都是 PASS
+  ```
 
 ## 六、上傳前需要使用者做的事（2026-12-16 全部完成）
 

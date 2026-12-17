@@ -80,10 +80,12 @@
 
 - 上雲階段 2（2026-12-16，issue #51，計畫 `docs/cloud-stage2-plan.md`，ADR-155）：讀寫原文快照與 PDF 轉錄稿的 7 支模組改走 `SnapshotStore` 插座（本機資料夾或 GCS，由設定 `SNAPSHOT_BACKEND` 決定，預設仍是本機）；擋下跑出快照資料夾的路徑；新增增量上傳與全檔雜湊核對腳本 `scripts/sync_snapshots.py`；真實快照唯讀比對，改動前後讀到的內容完全相同。5,993 個快照（995.6 MB）已上傳到 `scholarship-agent-tw-snapshots`（台灣區、禁止公開存取），雜湊全部一致；每天的檢查仍寫在本機，切到 GCS 前要再補傳一次
 
-- 全站 UI/UX 重新設計（2026-12-16，計畫 `docs/ui-redesign-plan.md`，ADR-156–159，計畫 12-16 核准；段 0 測試工具 PR #56、段 1 配色字體與主要按鈕 PR #61、段 2 訪客區與工作台外框 PR #63、段 3 登機證卡片與訪客首頁與列表頁 issue #64 已完成，段 4–9 未做）：選定視覺方向 C1「航線圖」，設計系統寫在 `design-system/scholarship-agent/MASTER.md`；訪客區與工作台分開、新增「今天」與「關於」頁、詳細頁改單頁捲動；前端測試用 Vitest＋Testing Library（`npm test`）與 playwright-core 腳本（`npm run check:ui`）兩種；這次不做訪客登入，畫面上不出現任何登入連結。
+- 全站 UI/UX 重新設計（2026-12-16，計畫 `docs/ui-redesign-plan.md`，ADR-156–159，計畫 12-16 核准；段 0 測試工具 PR #56、段 1 配色字體與主要按鈕 PR #61、段 2 訪客區與工作台外框 PR #63、段 3 登機證卡片與訪客首頁與列表頁 PR #65、段 4 詳細頁一頁捲動 PR #67、段 5「今天」頁 PR #69、段 6 問答與通知 PR #73、段 7 個人資料與設定與紀錄 PR #75、段 8 關於頁 PR #77、段 9 總檢查 issue #78，全部做完）：選定視覺方向 C1「航線圖」，設計系統寫在 `design-system/scholarship-agent/MASTER.md`；訪客區與工作台分開、新增「今天」與「關於」頁、詳細頁改單頁捲動；前端測試用 Vitest＋Testing Library（`npm test`）與 playwright-core 腳本（`npm run test:scripts`）兩種；這次不做訪客登入，畫面上不出現任何登入連結。
 
 - 審查接在測試之後自動執行（2026-12-16，issue #58，PR #59，ADR-160，計畫 `docs/review-after-ci-plan.md`）：兩個審查搬進 `ci.yml`，測試通過且不是 draft 才審；ready 的 PR 再推會自動重審，不必再手動退回 draft。
 
 - 詳細頁跳轉測試改穩定（2026-12-17，issue #80）：`frontend/scripts/detail.test.mjs` 按「文件」後改成最多等 2 秒、等「要交的文件」那一區進到畫面再判斷（原本按完立刻量，電腦忙時量到捲動前的 1650px 而誤判失敗）；只改測試，網頁沒變。
+
+- 拿掉 `approved` 標籤（2026-12-17，issue #81，ADR-161）：agent 自己發現的 issue 改成在對話問使用者，同意後記下原話並把標籤換成 `from-plan` 就能動工；`pr-policy` 的 R2 只認 `from-plan`。
 
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

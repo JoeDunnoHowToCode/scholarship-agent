@@ -230,3 +230,15 @@ test('滑到台北的點或名稱，四條同時重飛', async () => {
   }
   await page.close()
 })
+
+test('手機寬度：手指點城市，那一條重飛；搜尋框仍然點得到', async () => {
+  const page = await openHome({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+  await finishFlights(page)
+  await page.touchscreen.tap(...(await dotOf(page, BERLIN)))
+  assert.deepEqual(await flightsAfterMove(page), [{ route: BERLIN, delay: '0s' }])
+  // tap() 會先確認點下去的位置真的是搜尋框，被別的東西蓋住就會失敗
+  const search = page.getByRole('searchbox', { name: '搜尋獎學金' })
+  await search.tap({ timeout: 5000 })
+  assert.ok(await search.evaluate((input) => input === document.activeElement), '點了搜尋框，游標應該在裡面')
+  await page.close()
+})

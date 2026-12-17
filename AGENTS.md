@@ -20,7 +20,7 @@
 
 - **Issue**（`.github/ISSUE_TEMPLATE/task.md`）：核准計畫產生的標 `from-plan`；agent 自發發現的標 `needs-approval`，先在對話問我；我同意後，把我的原話記在 issue、標籤換成 `from-plan` 才動工（我沒同意前禁止動工或換標籤）。門檻項寫「需要核准的項目」，檢查異動寫「檢查變更」。
 - **PR**（`.github/pull_request_template.md`）：在目前 worktree 的分支上開發 → 開 draft PR（含 `Closes #N`）→ CI 全綠後 `gh pr ready`；審查接在測試之後自動跑（ADR-160，準則見 `.github/REVIEW_RULES.md`）：draft 不審、測試沒過不審、ready 且測試通過才審，之後每推一次且測試通過就重審一次 → 審查失敗就修正後直接推；要連推多個 commit 時先 `gh pr ready --undo`，推完再 `gh pr ready`，只審一次。
-- **PR 標題與 Commit**：PR 標題一律使用「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`，例如 `feat: 新增更新鈴鐺`），由 `scripts/pr_policy.py` R6 把關；分支內的 commit 訊息維持英文 Conventional Commits（例如 `test: ... (red)`、`feat: ...`）。
+- **PR 標題與 Commit**：PR 標題一律使用「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`，例如 `feat: 新增更新鈴鐺`），由 `scripts/pr_policy.py` R6 把關；分支內的 commit 訊息也用同一格式：英文 type 前綴＋繁體中文說明（例如 `test: 更新鈴鐺顯示未讀數 (red)`、`feat: 新增更新鈴鐺`），程式識別字與檔名保留英文。
 - **UI 變更**（`frontend/src/pages`、`components`、`.css`）：啟動網頁後跑 `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址>`，截圖存 `.screenshots/pr-<PR編號>/` 並填寫 PR 的「## 截圖」。
 
 ## Worktree 規範

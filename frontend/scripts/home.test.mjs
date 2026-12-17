@@ -248,3 +248,52 @@ test('手機寬度：手指點城市，那一條重飛；搜尋框仍然點得�
   assert.ok(await search.evaluate((input) => input === document.activeElement), '點了搜尋框，游標應該在裡面')
   await page.close()
 })
+
+// 把動畫停在「打開首頁後第幾秒」，回傳飛機那一層的不透明度，以及每架飛機的中心離自己的航線（虛線）有多遠（畫面上的 px）。
+// 和 opacityAt 一樣：先重新顯示讓動畫從頭開始，再暫停並指定時間，所以不必真的等
+const planesAt = (page, seconds) =>
+  page.locator('section svg:visible').evaluate((svg, time) => {
+    svg.style.display = 'none'
+    svg.getBoundingClientRect()
+    svg.style.display = ''
+    for (const animation of svg.getAnimations({ subtree: true })) {
+      animation.pause()
+      animation.currentTime = time * 1000
+    }
+    const tracks = [...svg.querySelectorAll('g[stroke-dasharray] path')]
+    const planes = [...svg.querySelectorAll('.route-plane')].map((plane, route) => {
+      const box = plane.getBoundingClientRect()
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+      // 沿著航線取 400 個點，找最近的那一個
+      const track = tracks[route]
+      const length = track.getTotalLength()
+      let distance = Infinity
+      for (let step = 0; step <= 400; step++) {
+        const point = track.getPointAtLength((length * step) / 400).matrixTransform(track.getScreenCTM())
+        distance = Math.min(distance, Math.hypot(point.x - x, point.y - y))
+      }
+      return { x, y, distance }
+    })
+    const layer = svg.querySelector('.route-planes')
+    return { shown: layer ? Number(getComputedStyle(layer).opacity) : null, planes }
+  }, seconds)
+
+test('四架飛機各在自己的航線上，2.4 秒後出現，之後位置會變（寬螢幕與手機）', async () => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+    const page = await openHome({ viewport })
+    const before = await planesAt(page, 2.3)
+    assert.equal(before.shown, 0, `${viewport.width}px：2.3 秒時飛機還沒出現`)
+    const shown = await planesAt(page, 3.5)
+    assert.equal(shown.shown, 1, `${viewport.width}px：3.5 秒時飛機已經淡入`)
+    assert.equal(shown.planes.length, 4, `${viewport.width}px：四架飛機`)
+    const later = await planesAt(page, 6)
+    for (const [route, plane] of [...shown.planes, ...later.planes].entries()) {
+      assert.ok(plane.distance < 4, `${viewport.width}px：第 ${route % 4} 架離航線 ${plane.distance.toFixed(1)}px`)
+    }
+    for (const [route, plane] of later.planes.entries()) {
+      const moved = Math.hypot(plane.x - shown.planes[route].x, plane.y - shown.planes[route].y)
+      assert.ok(moved > 5, `${viewport.width}px：第 ${route} 架 2.5 秒只移動了 ${moved.toFixed(1)}px`)
+    }
+    await page.close()
+  }
+})

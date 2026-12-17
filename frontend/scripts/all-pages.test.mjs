@@ -84,3 +84,16 @@ test('首頁的搜尋框：點白色框的上緣也能開始打字', async () =>
   assert.equal(await box.evaluate((item) => document.activeElement === item), true)
   await page.close()
 })
+
+test('分頁小圖示：首頁指定的圖示網址真的回傳 SVG 圖片', async () => {
+  const page = await browser.newPage()
+  await page.goto(visitorApp.url, { waitUntil: 'networkidle' })
+  const icons = await page.locator('link[rel="icon"]').evaluateAll((all) => all.map((item) => item.getAttribute('href')))
+  assert.equal(icons.length, 1, '首頁要有一個 <link rel="icon">')
+  const [href] = icons
+  // 只看 200 不夠：找不到的檔案伺服器會回首頁（text/html），所以要確認內容類型
+  const response = await fetch(new URL(href, visitorApp.url))
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('content-type'), 'image/svg+xml')
+  await page.close()
+})

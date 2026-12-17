@@ -18,9 +18,18 @@
 ## 專案 Issue 與 PR 細則（詳見 `docs/agent-workflow-plan.md`）
 
 - **Issue**（`.github/ISSUE_TEMPLATE/task.md`）：核准計畫產生的標 `from-plan`；agent 自發發現的標 `needs-approval`，等使用者手動加 `approved` 才動工（禁止自加 `approved`）。門檻項寫「需要核准的項目」，檢查異動寫「檢查變更」。
-- **PR**（`.github/pull_request_template.md`）：在獨立 worktree 開分支 → 開 draft PR（含 `Closes #N`）→ CI 全綠後 `gh pr ready`；審查接在測試之後自動跑（ADR-160，準則見 `.github/REVIEW_RULES.md`）：draft 不審、測試沒過不審、ready 且測試通過才審，之後每推一次且測試通過就重審一次 → 審查失敗就修正後直接推；要連推多個 commit 時先 `gh pr ready --undo`，推完再 `gh pr ready`，只審一次。
+- **PR**（`.github/pull_request_template.md`）：在目前 worktree 的分支上開發 → 開 draft PR（含 `Closes #N`）→ CI 全綠後 `gh pr ready`；審查接在測試之後自動跑（ADR-160，準則見 `.github/REVIEW_RULES.md`）：draft 不審、測試沒過不審、ready 且測試通過才審，之後每推一次且測試通過就重審一次 → 審查失敗就修正後直接推；要連推多個 commit 時先 `gh pr ready --undo`，推完再 `gh pr ready`，只審一次。
 - **PR 標題與 Commit**：PR 標題一律使用「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`，例如 `feat: 新增更新鈴鐺`），由 `scripts/pr_policy.py` R6 把關；分支內的 commit 訊息維持英文 Conventional Commits（例如 `test: ... (red)`、`feat: ...`）。
 - **UI 變更**（`frontend/src/pages`、`components`、`.css`）：啟動網頁後跑 `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址>`，截圖存 `.screenshots/pr-<PR編號>/` 並填寫 PR 的「## 截圖」。
+
+## Worktree 規範
+
+- 一個任務＝一個 worktree＝一個分支＝一個 PR＝自己的 chat。
+- 我要求開工時，用 `orca worktree create --name <任務名稱> --agent claude --prompt "<完整任務說明>"` 開 worktree 並交給裡面的新 chat；不要用 `git worktree add`，也不要從 main checkout 跨目錄開發。
+- 開 worktree 時預設不指定模型；只有任務明顯很簡單或特別困難時，先列出模型選項與理由讓我選，我沒選之前不要開。
+- 開 PR 後，用 `orca worktree set --worktree active --display-name "#<PR編號> <任務名稱>"` 把 PR 編號加到 worktree 名稱最前面。
+- main checkout 固定停在 `main`（背景 worker 直接跑這裡的程式），只做規劃、查資料與清理。
+- 若需開新功能分支，僅在當前 worktree 內作業；PR 合併後提醒我刪除該 worktree 並執行 `git worktree prune`。
 
 ## 程式規範
 

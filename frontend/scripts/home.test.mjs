@@ -297,3 +297,16 @@ test('四架飛機各在自己的航線上，2.4 秒後出現，之後位置會�
     await page.close()
   }
 })
+
+// 讀的是動畫設定，不是量時間
+test('每架飛機一趟的時間與起點錯開：巴黎 20 秒、阿姆斯特丹 23 秒、柏林 26 秒、斯德哥爾摩 18 秒', async () => {
+  const page = await openHome()
+  const planes = await page.locator('section svg:visible .route-plane').evaluateAll((planes) =>
+    planes.map((plane) => {
+      const style = getComputedStyle(plane)
+      return [style.animationDuration, style.animationDelay, style.animationIterationCount]
+    }),
+  )
+  assert.deepEqual(planes, [['20s', '-6s', 'infinite'], ['23s', '-16s', 'infinite'], ['26s', '-12s', 'infinite'], ['18s', '-3s', 'infinite']])
+  await page.close()
+})

@@ -163,9 +163,15 @@ test('減少動態效果時不播動畫，四條亮橘線與城市點直接看�
 // 發射的順序
 const BERLIN = 2
 
-// 讓正在播的航線立刻播完，之後再出現的動畫就一定是互動觸發的
+// 讓正在播的航線立刻播完，之後再出現的動畫就一定是互動觸發的。
+// 只處理亮橘線與城市點：一直循環的動畫（例如巡航的飛機）沒有終點，呼叫 finish() 會丟錯誤
 const finishFlights = (page) =>
-  page.locator('section svg:visible').evaluate((svg) => svg.getAnimations({ subtree: true }).forEach((animation) => animation.finish()))
+  page.locator('section svg:visible').evaluate((svg) =>
+    svg
+      .getAnimations({ subtree: true })
+      .filter((animation) => animation.effect.target.matches('.route-line, .route-dot'))
+      .forEach((animation) => animation.finish()),
+  )
 
 // 等到有航線在飛，回傳是哪幾條（0 是巴黎）、各自等幾秒才出發；等了 5 秒都沒有就回傳空的清單
 const flightsAfterMove = async (page) => {

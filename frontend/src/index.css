@@ -186,9 +186,11 @@
     opacity: 0;
   }
 }
-/* 系統設定「減少動態效果」的人：直接顯示畫好的線 */
+/* 系統設定「減少動態效果」的人：不播動畫，直接顯示畫好的線與亮橘的城市點 */
 @media (prefers-reduced-motion: reduce) {
-  .route-line {
+  .route-line,
+  .route-dot {
+    opacity: 1;
     animation: none;
   }
 }

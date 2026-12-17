@@ -21,6 +21,13 @@ def test_r2_fails_when_issue_has_no_approval_label() -> None:
     assert any(f.startswith("R2") for f in check(pr, issue))
 
 
+def test_r2_fails_when_issue_only_has_the_retired_approved_label() -> None:
+    # approved 標籤 2026-12-17 停用（ADR-161）：使用者在對話同意後，標籤要換成 from-plan
+    pr = PullRequest(body="Closes #7")
+    issue = Issue(number=7, body="", labels=["approved"])
+    assert any(f.startswith("R2") for f in check(pr, issue))
+
+
 def test_r2_passes_for_approved_or_from_plan_issue() -> None:
     pr = PullRequest(body="Closes #7")
     for label in ("approved", "from-plan"):

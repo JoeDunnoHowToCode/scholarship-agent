@@ -149,3 +149,13 @@ test('飛到之後亮橘線停 1 秒，再淡回虛線；城市點飛到時變�
   assert.deepEqual(tracks, ['1', '1', '1', '1'])
   await page.close()
 })
+
+test('減少動態效果時不播動畫，四條亮橘線與城市點直接看得到', async () => {
+  const page = await openHome({ reducedMotion: 'reduce' })
+  const shown = await page.locator('section svg:visible').evaluate((svg) => ({
+    opacity: [...svg.querySelectorAll('.route-line, .route-dot')].map((shape) => getComputedStyle(shape).opacity),
+    animations: svg.getAnimations({ subtree: true }).length,
+  }))
+  assert.deepEqual(shown, { opacity: Array(8).fill('1'), animations: 0 })
+  await page.close()
+})

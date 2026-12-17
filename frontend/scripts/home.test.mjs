@@ -118,3 +118,34 @@ test('打開首頁，四條航線依序出發，每 0.4 秒一條，每條飛 1.
   assert.deepEqual(flights, [['0s', '1.2s'], ['0.4s', '1.2s'], ['0.8s', '1.2s'], ['1.2s', '1.2s']])
   await page.close()
 })
+
+// 把動畫停在「開始後第幾秒」，回傳四條亮橘線與四個亮橘城市點的不透明度（0 看不見，1 看得見）。
+// 先把圖藏起來再顯示，動畫就從頭開始；接著在同一段程式裡暫停並指定時間，所以不必真的等，也不受電腦忙不忙影響
+const opacityAt = (page, seconds) =>
+  page.locator('section svg:visible').evaluate((svg, time) => {
+    svg.style.display = 'none'
+    svg.getBoundingClientRect()
+    svg.style.display = ''
+    for (const animation of svg.getAnimations({ subtree: true })) {
+      animation.pause()
+      animation.currentTime = time * 1000
+    }
+    const read = (selector) => [...svg.querySelectorAll(selector)].map((shape) => Number(getComputedStyle(shape).opacity))
+    return { lines: read('.route-line'), dots: read('.route-dot') }
+  }, seconds)
+
+test('飛到之後亮橘線停 1 秒，再淡回虛線；城市點飛到時變亮橘，最後變回米白', async () => {
+  const page = await openHome()
+  // 巴黎（第一條）：0 秒出發，1.2 秒飛到，2.2 秒開始淡，2.8 秒看不見。斯德哥爾摩（第四條）1.2 秒才出發
+  const flying = await opacityAt(page, 1.1)
+  assert.deepEqual([flying.lines[0], flying.dots[0], flying.lines[3]], [1, 0, 0], '1.1 秒：巴黎還在飛，斯德哥爾摩還沒出發')
+  const arrived = await opacityAt(page, 2.1)
+  assert.deepEqual([arrived.lines[0], arrived.dots[0]], [1, 1], '2.1 秒：巴黎飛到了，還沒開始淡')
+  const fading = await opacityAt(page, 2.5)
+  assert.ok(fading.lines[0] > 0 && fading.lines[0] < 1, `2.5 秒：巴黎正在淡，不透明度是 ${fading.lines[0]}`)
+  assert.deepEqual(await opacityAt(page, 10), { lines: [0, 0, 0, 0], dots: [0, 0, 0, 0] }, '全部播完')
+  // 虛線還在
+  const tracks = await page.locator('section svg:visible g[stroke-dasharray] path').evaluateAll((lines) => lines.map((line) => getComputedStyle(line).opacity))
+  assert.deepEqual(tracks, ['1', '1', '1', '1'])
+  await page.close()
+})

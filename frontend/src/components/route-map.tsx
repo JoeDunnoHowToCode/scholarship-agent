@@ -4,6 +4,11 @@
 // （overflow-visible），所以大圖區再寬再高，背景的線都鋪得滿。
 // 顏色用樣式變數：--primary-foreground 是米白、--route 是亮橘；大圖在淺色與深色模式下相同。
 
+import type { CSSProperties } from "react";
+
+// 打開首頁時，每隔幾秒發射一條
+const LAUNCH_GAP = 0.4;
+
 const LINES = { fill: "none", stroke: "var(--primary-foreground)" } as const;
 const LABELS = { fill: "var(--primary-foreground)", fontFamily: "var(--font-mono)", fontWeight: 500 } as const;
 
@@ -93,8 +98,18 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
         ))}
       </g>
       {/* 亮橘航線：疊在虛線上面。pathLength=1 讓「畫出來」的動畫不用知道線有多長（見 index.css 的 .route-line） */}
-      {cities.map((city) => (
-        <path key={city.label} className="route-line" pathLength="1" d={city.path} fill="none" stroke="var(--route)" strokeWidth="2.5" strokeLinecap="round" />
+      {cities.map((city, index) => (
+        <path
+          key={city.label}
+          className="route-line"
+          style={{ "--route-delay": `${index * LAUNCH_GAP}s` } as CSSProperties}
+          pathLength="1"
+          d={city.path}
+          fill="none"
+          stroke="var(--route)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
       ))}
       <g fill="var(--primary-foreground)">
         {cities.map((city) => (

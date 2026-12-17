@@ -149,11 +149,11 @@
     }
 }
 
-/* 訪客首頁的主航線：載入時從台北「畫」到巴黎一次（MASTER.md 第 7 節）。
+/* 訪客首頁的航線：從台北「畫」到城市一次（MASTER.md 第 7 節）。--route-delay 是等幾秒才出發，由 route-map.tsx 給。
    線上設了 pathLength=1，所以整條線的長度當成 1：虛線間隔 1、位移從 1 變 0，看起來就是線慢慢長出來 */
 .route-line {
   stroke-dasharray: 1;
-  animation: draw-route 1.2s ease-out both;
+  animation: draw-route 1.2s ease-out var(--route-delay) both;
 }
 @keyframes draw-route {
   from {

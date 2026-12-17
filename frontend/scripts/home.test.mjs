@@ -310,3 +310,24 @@ test('每架飛機一趟的時間與起點錯開：巴黎 20 秒、阿姆斯特�
   assert.deepEqual(planes, [['20s', '-6s', 'infinite'], ['23s', '-16s', 'infinite'], ['26s', '-12s', 'infinite'], ['18s', '-3s', 'infinite']])
   await page.close()
 })
+
+// 每架飛機的動畫是在播（running）還是停住（paused）
+const planeStates = (page) =>
+  page.locator('section svg:visible .route-plane').evaluateAll((planes) => planes.flatMap((plane) => plane.getAnimations().map((animation) => animation.playState)))
+
+test('按暫停鈕飛機停住、按鈕變「繼續飛機動畫」，再按一次恢復；用鍵盤也按得到', async () => {
+  const page = await openHome()
+  await page.getByRole('button', { name: '暫停飛機動畫' }).click({ timeout: 5000 })
+  assert.deepEqual(await planeStates(page), Array(4).fill('paused'))
+  await page.getByRole('button', { name: '繼續飛機動畫' }).click({ timeout: 5000 })
+  assert.deepEqual(await planeStates(page), Array(4).fill('running'))
+  // 鍵盤：一直按 Tab，直到焦點落在暫停鈕上（最多 30 次），再按空白鍵
+  for (let press = 0; press < 30; press++) {
+    await page.keyboard.press('Tab')
+    if (await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === '暫停飛機動畫')) break
+  }
+  await page.keyboard.press('Space')
+  assert.deepEqual(await planeStates(page), Array(4).fill('paused'), '用鍵盤按了暫停')
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '繼續飛機動畫')
+  await page.close()
+})

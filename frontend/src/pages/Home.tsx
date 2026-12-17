@@ -47,7 +47,7 @@ export default function Home() {
               onChange={(event) => setDraft(event.target.value)}
               aria-label="搜尋獎學金"
               placeholder="想去哪個國家？讀什麼？"
-              className="min-w-0 flex-1 bg-transparent text-base text-primary outline-none placeholder:text-primary/70"
+              className="min-w-0 flex-1 self-stretch bg-transparent text-base text-primary outline-none placeholder:text-primary/70"
             />
             <Button type="submit" className="shrink-0 focus-visible:ring-primary">
               找獎學金

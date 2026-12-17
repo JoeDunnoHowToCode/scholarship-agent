@@ -127,7 +127,6 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
         {cities.map((city) => (
           <circle key={city.label} cx={city.x} cy={city.y} r={layout.dotRadius} />
         ))}
-        <circle cx={home.x} cy={home.y} r={home.radius} />
       </g>
       {/* 飛行：亮橘線疊在虛線上面，亮橘點疊在城市點上面，平常都看不見，播動畫時才出現（見 index.css 的 .route-line）。
           pathLength=1 讓「畫出來」的動畫不用知道線有多長。
@@ -138,6 +137,8 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
           <circle className="route-dot" cx={city.x} cy={city.y} r={layout.dotRadius} fill="var(--route)" />
         </g>
       ))}
+      {/* 台北的點畫在飛行線後面（＝疊在上面），線才不會壓到它 */}
+      <circle cx={home.x} cy={home.y} r={home.radius} fill="var(--primary-foreground)" />
       <circle cx={home.x} cy={home.y} r={home.ring} {...LINES} strokeOpacity="0.5" strokeWidth="1.5" />
       <g {...LABELS} fontSize={layout.fontSize} letterSpacing={layout.letterSpacing}>
         {[...cities, home].map((place) => (

@@ -17,7 +17,7 @@ export function VisitorShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-background text-foreground">
       <header className={overHero ? "absolute inset-x-0 top-0 z-10 text-primary-foreground" : "border-b"}>
         <nav aria-label="主要導覽" className="mx-auto flex h-16 max-w-[1040px] items-center justify-between gap-6 px-6">
-          <Link to="/" className="font-heading text-lg font-black whitespace-nowrap">
+          <Link to="/" className="flex h-11 items-center font-heading text-lg font-black whitespace-nowrap">
             留學獎學金
           </Link>
           <div className="flex gap-6">

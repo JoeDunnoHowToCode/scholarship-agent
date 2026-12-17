@@ -4,7 +4,7 @@
 // （overflow-visible），所以大圖區再寬再高，背景的線都鋪得滿。
 // 顏色用樣式變數：--primary-foreground 是米白、--route 是亮橘；大圖在淺色與深色模式下相同。
 
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties, type PointerEvent } from "react";
 
 // 打開首頁時，每隔幾秒發射一條
 const LAUNCH_GAP = 0.4;
@@ -21,6 +21,7 @@ type Layout = {
   meridians: string;
   dash: string;
   dotRadius: number;
+  hitRadius: number; // 城市點的感應範圍（半徑）
   fontSize: number;
   letterSpacing: number;
   home: Place & { radius: number; ring: number };
@@ -38,6 +39,7 @@ const WIDE: Layout = {
   meridians: "M600 -640V1280M180 -640L540 1280M1020 -640L660 1280M-170 -640L460 1280M1370 -640L740 1280",
   dash: "1 9",
   dotRadius: 5,
+  hitRadius: 16,
   fontSize: 13,
   letterSpacing: 1.5,
   home: { label: "TAIPEI", x: 1090, y: 520, labelX: 1040, labelY: 562, radius: 7, ring: 16 },
@@ -60,6 +62,7 @@ const PHONE: Layout = {
   meridians: "M195 -656V1312M20 -656L170 1312M370 -656L220 1312",
   dash: "1 8",
   dotRadius: 4.5,
+  hitRadius: 23,
   fontSize: 12,
   letterSpacing: 1.2,
   home: { label: "TAIPEI", x: 338, y: 286, labelX: 254, labelY: 290, radius: 6.5, ring: 15 },
@@ -80,8 +83,27 @@ export function RouteMap() {
   );
 }
 
+// 城市名稱外圍的方框，四邊各多留 8。等寬字每個字寬是字級的 0.6 倍，所以用字數就算得出寬度
+const labelBox = (place: Place, { fontSize, letterSpacing }: Layout) => ({
+  x: place.labelX - 8,
+  y: place.labelY - fontSize - 8,
+  width: place.label.length * (fontSize * 0.6 + letterSpacing) + 16,
+  height: fontSize + 16,
+});
+
+// 這個感應範圍屬於哪條航線；不是感應範圍就回傳 undefined
+const routeOf = (target: EventTarget | null) => (target instanceof SVGElement ? target.dataset.route : undefined);
+
 function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layout; preserveAspectRatio: string; className: string }) {
   const { home, cities } = layout;
+  // 每條航線重飛過幾次。0 是剛打開首頁的那一次，要依序出發；之後都是馬上出發
+  const [replays, setReplays] = useState(() => cities.map(() => 0));
+
+  // 滑鼠移進（或手指點到）感應範圍時重飛
+  const replay = (event: PointerEvent<SVGGElement>) => {
+    const route = routeOf(event.target);
+    setReplays((all) => all.map((count, index) => (String(index) === route ? count + 1 : count)));
+  };
   return (
     <svg aria-hidden="true" viewBox={layout.viewBox} preserveAspectRatio={preserveAspectRatio} className={className}>
       {/* 淡色的經緯線 */}
@@ -104,9 +126,10 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
         <circle cx={home.x} cy={home.y} r={home.radius} />
       </g>
       {/* 飛行：亮橘線疊在虛線上面，亮橘點疊在城市點上面，平常都看不見，播動畫時才出現（見 index.css 的 .route-line）。
-          pathLength=1 讓「畫出來」的動畫不用知道線有多長 */}
+          pathLength=1 讓「畫出來」的動畫不用知道線有多長。
+          key 換了，React 會丟掉舊的、畫一個新的，CSS 動畫就從頭播一次 */}
       {cities.map((city, index) => (
-        <g key={city.label} style={{ "--route-delay": `${index * LAUNCH_GAP}s` } as CSSProperties}>
+        <g key={`${city.label} ${replays[index]}`} style={{ "--route-delay": `${replays[index] ? 0 : index * LAUNCH_GAP}s` } as CSSProperties}>
           <path className="route-line" pathLength="1" d={city.path} fill="none" stroke="var(--route)" strokeWidth="2.5" strokeLinecap="round" />
           <circle className="route-dot" cx={city.x} cy={city.y} r={layout.dotRadius} fill="var(--route)" />
         </g>
@@ -117,6 +140,18 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
           <text key={place.label} x={place.labelX} y={place.labelY}>
             {place.label}
           </text>
+        ))}
+      </g>
+      {/* 感應範圍：看不見，但滑鼠碰得到，比線和點大才好碰。城市排在所有航線後面（＝疊在上面），才不會被隔壁的線蓋住 */}
+      <g fill="none" onPointerOver={replay}>
+        {cities.map((city, index) => (
+          <path key={city.label} data-route={index} d={city.path} stroke="transparent" strokeWidth="26" strokeLinecap="round" pointerEvents="stroke" />
+        ))}
+        {cities.map((city, index) => (
+          <g key={city.label} pointerEvents="all">
+            <circle data-route={index} cx={city.x} cy={city.y} r={layout.hitRadius} />
+            <rect data-route={index} {...labelBox(city, layout)} />
+          </g>
         ))}
       </g>
     </svg>

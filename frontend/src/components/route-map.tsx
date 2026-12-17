@@ -8,6 +8,8 @@ import { useState, type CSSProperties, type PointerEvent } from "react";
 
 // 打開首頁時，每隔幾秒發射一條
 const LAUNCH_GAP = 0.4;
+// 台北的感應範圍用的代號：四條一起飛（城市的代號是它在 cities 裡排第幾個）
+const ALL_ROUTES = "all";
 
 const LINES = { fill: "none", stroke: "var(--primary-foreground)" } as const;
 const LABELS = { fill: "var(--primary-foreground)", fontFamily: "var(--font-mono)", fontWeight: 500 } as const;
@@ -104,7 +106,7 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
   const replay = (event: PointerEvent<SVGGElement>) => {
     const route = routeOf(event.target);
     if (route === routeOf(event.relatedTarget)) return;
-    setReplays((all) => all.map((count, index) => (String(index) === route ? count + 1 : count)));
+    setReplays((all) => all.map((count, index) => (route === ALL_ROUTES || route === String(index) ? count + 1 : count)));
   };
   return (
     <svg aria-hidden="true" viewBox={layout.viewBox} preserveAspectRatio={preserveAspectRatio} className={className}>
@@ -155,6 +157,10 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
             <rect data-route={index} {...labelBox(city, layout)} />
           </g>
         ))}
+        <g pointerEvents="all">
+          <circle data-route={ALL_ROUTES} cx={home.x} cy={home.y} r="32" />
+          <rect data-route={ALL_ROUTES} {...labelBox(home, layout)} />
+        </g>
       </g>
     </svg>
   );

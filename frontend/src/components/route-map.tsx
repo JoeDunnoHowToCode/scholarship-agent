@@ -4,75 +4,165 @@
 // （overflow-visible），所以大圖區再寬再高，背景的線都鋪得滿。
 // 顏色用樣式變數：--primary-foreground 是米白、--route 是亮橘；大圖在淺色與深色模式下相同。
 
+import { useState, type CSSProperties, type PointerEvent } from "react";
+
+// 打開首頁時，每隔幾秒發射一條
+const LAUNCH_GAP = 0.4;
+// 台北的感應範圍用的代號：四條一起飛（城市的代號是它在 cities 裡排第幾個）
+const ALL_ROUTES = "all";
+
 const LINES = { fill: "none", stroke: "var(--primary-foreground)" } as const;
 const LABELS = { fill: "var(--primary-foreground)", fontFamily: "var(--font-mono)", fontWeight: 500 } as const;
+
+// 一個點：圓心的位置，加上名稱與名稱的位置
+type Place = { label: string; x: number; y: number; labelX: number; labelY: number };
+// 一張構圖。cities 的順序就是發射的順序；path 是從台北飛到那個城市的弧線
+type Layout = {
+  viewBox: string;
+  ellipses: { cx: number; cy: number; rx: number; ry: number }[];
+  meridians: string;
+  dash: string;
+  dotRadius: number;
+  hitRadius: number; // 城市點的感應範圍（半徑）
+  fontSize: number;
+  letterSpacing: number;
+  home: Place & { radius: number; ring: number };
+  cities: (Place & { path: string })[];
+};
+
+// 寬螢幕：橫式
+const WIDE: Layout = {
+  viewBox: "0 -24 1200 664",
+  ellipses: [
+    { cx: 600, cy: 760, rx: 980, ry: 620 },
+    { cx: 600, cy: 760, rx: 820, ry: 500 },
+    { cx: 600, cy: 760, rx: 660, ry: 380 },
+  ],
+  meridians: "M600 -640V1280M180 -640L540 1280M1020 -640L660 1280M-170 -640L460 1280M1370 -640L740 1280",
+  dash: "1 9",
+  dotRadius: 5,
+  hitRadius: 16,
+  fontSize: 13,
+  letterSpacing: 1.5,
+  home: { label: "TAIPEI", x: 1090, y: 520, labelX: 1040, labelY: 562, radius: 7, ring: 16 },
+  cities: [
+    { label: "PARIS", x: 330, y: 205, labelX: 296, labelY: 186, path: "M1090 520Q700 110 330 205" },
+    { label: "AMSTERDAM", x: 450, y: 145, labelX: 412, labelY: 127, path: "M1090 520Q735 112 450 145" },
+    { label: "BERLIN", x: 560, y: 130, labelX: 574, labelY: 118, path: "M1090 520Q840 90 560 130" },
+    { label: "STOCKHOLM", x: 640, y: 78, labelX: 656, labelY: 70, path: "M1090 520Q900 20 640 78" },
+  ],
+};
+
+// 手機：直式，五個城市都在畫面上半部，下半部留給標題
+const PHONE: Layout = {
+  viewBox: "0 0 390 656",
+  ellipses: [
+    { cx: 195, cy: 700, rx: 520, ry: 640 },
+    { cx: 195, cy: 700, rx: 400, ry: 520 },
+    { cx: 195, cy: 700, rx: 280, ry: 400 },
+  ],
+  meridians: "M195 -656V1312M20 -656L170 1312M370 -656L220 1312",
+  dash: "1 8",
+  dotRadius: 4.5,
+  hitRadius: 23,
+  fontSize: 12,
+  letterSpacing: 1.2,
+  home: { label: "TAIPEI", x: 338, y: 286, labelX: 254, labelY: 290, radius: 6.5, ring: 15 },
+  cities: [
+    { label: "PARIS", x: 56, y: 196, labelX: 34, labelY: 222, path: "M338 286Q170 120 56 196" },
+    { label: "AMSTERDAM", x: 120, y: 150, labelX: 56, labelY: 136, path: "M338 286Q238 112 120 150" },
+    { label: "BERLIN", x: 196, y: 140, labelX: 186, labelY: 126, path: "M338 286Q290 130 196 140" },
+    { label: "STOCKHOLM", x: 270, y: 112, labelX: 282, labelY: 106, path: "M338 286Q330 150 270 112" },
+  ],
+};
 
 export function RouteMap() {
   return (
     <>
-      {/* 寬螢幕：橫式 */}
-      <svg aria-hidden="true" viewBox="0 -24 1200 664" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 hidden size-full overflow-visible sm:block">
-        {/* 淡色的經緯線 */}
-        <g {...LINES} strokeOpacity="0.1" strokeWidth="1">
-          <ellipse cx="600" cy="760" rx="980" ry="620" />
-          <ellipse cx="600" cy="760" rx="820" ry="500" />
-          <ellipse cx="600" cy="760" rx="660" ry="380" />
-          <path d="M600 -640V1280M180 -640L540 1280M1020 -640L660 1280M-170 -640L460 1280M1370 -640L740 1280" />
-        </g>
-        {/* 三條虛線航線：阿姆斯特丹、柏林、斯德哥爾摩 */}
-        <g {...LINES} strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" strokeDasharray="1 9">
-          <path d="M1090 520Q760 70 450 145" />
-          <path d="M1090 520Q840 90 560 130" />
-          <path d="M1090 520Q900 20 640 78" />
-        </g>
-        {/* 主航線：台北到巴黎。pathLength=1 讓「畫出來」的動畫不用知道線有多長（見 index.css 的 .route-line） */}
-        <path className="route-line" pathLength="1" d="M1090 520Q700 110 330 205" fill="none" stroke="var(--route)" strokeWidth="2.5" strokeLinecap="round" />
-        <g fill="var(--primary-foreground)">
-          <circle cx="450" cy="145" r="5" />
-          <circle cx="560" cy="130" r="5" />
-          <circle cx="640" cy="78" r="5" />
-          <circle cx="1090" cy="520" r="7" />
-        </g>
-        <circle cx="330" cy="205" r="7" fill="var(--route)" />
-        <circle cx="1090" cy="520" r="16" {...LINES} strokeOpacity="0.5" strokeWidth="1.5" />
-        <g {...LABELS} fontSize="13" letterSpacing="1.5">
-          <text x="296" y="186">PARIS</text>
-          <text x="412" y="127">AMSTERDAM</text>
-          <text x="574" y="118">BERLIN</text>
-          <text x="656" y="70">STOCKHOLM</text>
-          <text x="1040" y="562">TAIPEI</text>
-        </g>
-      </svg>
-      {/* 手機：直式，五個城市都在畫面上半部，下半部留給標題 */}
-      <svg aria-hidden="true" viewBox="0 0 390 656" preserveAspectRatio="xMidYMin meet" className="absolute inset-0 size-full overflow-visible sm:hidden">
-        <g {...LINES} strokeOpacity="0.1" strokeWidth="1">
-          <ellipse cx="195" cy="700" rx="520" ry="640" />
-          <ellipse cx="195" cy="700" rx="400" ry="520" />
-          <ellipse cx="195" cy="700" rx="280" ry="400" />
-          <path d="M195 -656V1312M20 -656L170 1312M370 -656L220 1312" />
-        </g>
-        <g {...LINES} strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" strokeDasharray="1 8">
-          <path d="M338 286Q250 70 120 150" />
-          <path d="M338 286Q290 130 196 140" />
-          <path d="M338 286Q330 150 270 112" />
-        </g>
-        <path className="route-line" pathLength="1" d="M338 286Q170 120 56 196" fill="none" stroke="var(--route)" strokeWidth="2.5" strokeLinecap="round" />
-        <g fill="var(--primary-foreground)">
-          <circle cx="120" cy="150" r="4.5" />
-          <circle cx="196" cy="140" r="4.5" />
-          <circle cx="270" cy="112" r="4.5" />
-          <circle cx="338" cy="286" r="6.5" />
-        </g>
-        <circle cx="56" cy="196" r="6.5" fill="var(--route)" />
-        <circle cx="338" cy="286" r="15" {...LINES} strokeOpacity="0.5" strokeWidth="1.5" />
-        <g {...LABELS} fontSize="12" letterSpacing="1.2">
-          <text x="34" y="222">PARIS</text>
-          <text x="56" y="136">AMSTERDAM</text>
-          <text x="186" y="126">BERLIN</text>
-          <text x="282" y="106">STOCKHOLM</text>
-          <text x="254" y="290">TAIPEI</text>
-        </g>
-      </svg>
+      <RouteMapSvg layout={WIDE} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 hidden size-full overflow-visible sm:block" />
+      <RouteMapSvg layout={PHONE} preserveAspectRatio="xMidYMin meet" className="absolute inset-0 size-full overflow-visible sm:hidden" />
     </>
+  );
+}
+
+// 城市名稱外圍的方框，四邊各多留 8。等寬字每個字寬是字級的 0.6 倍，所以用字數就算得出寬度
+const labelBox = (place: Place, { fontSize, letterSpacing }: Layout) => ({
+  x: place.labelX - 8,
+  y: place.labelY - fontSize - 8,
+  width: place.label.length * (fontSize * 0.6 + letterSpacing) + 16,
+  height: fontSize + 16,
+});
+
+// 這個感應範圍屬於哪條航線；不是感應範圍就回傳 undefined
+const routeOf = (target: EventTarget | null) => (target instanceof SVGElement ? target.dataset.route : undefined);
+
+function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layout; preserveAspectRatio: string; className: string }) {
+  const { home, cities } = layout;
+  // 每條航線重飛過幾次。0 是剛打開首頁的那一次，要依序出發；之後都是馬上出發
+  const [replays, setReplays] = useState(() => cities.map(() => 0));
+
+  // 滑鼠移進（或手指點到）感應範圍時重飛。relatedTarget 是滑鼠剛離開的東西：
+  // 從城市點移到同一條線上，兩邊的 data-route 一樣，就不重播
+  const replay = (event: PointerEvent<SVGGElement>) => {
+    const route = routeOf(event.target);
+    if (route === routeOf(event.relatedTarget)) return;
+    setReplays((all) => all.map((count, index) => (route === ALL_ROUTES || route === String(index) ? count + 1 : count)));
+  };
+  return (
+    <svg aria-hidden="true" viewBox={layout.viewBox} preserveAspectRatio={preserveAspectRatio} className={className}>
+      {/* 淡色的經緯線 */}
+      <g {...LINES} strokeOpacity="0.1" strokeWidth="1">
+        {layout.ellipses.map((ellipse) => (
+          <ellipse key={ellipse.rx} {...ellipse} />
+        ))}
+        <path d={layout.meridians} />
+      </g>
+      {/* 虛線航線：一直都在 */}
+      <g {...LINES} strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" strokeDasharray={layout.dash}>
+        {cities.map((city) => (
+          <path key={city.label} d={city.path} />
+        ))}
+      </g>
+      <g fill="var(--primary-foreground)">
+        {cities.map((city) => (
+          <circle key={city.label} cx={city.x} cy={city.y} r={layout.dotRadius} />
+        ))}
+      </g>
+      {/* 飛行：亮橘線疊在虛線上面，亮橘點疊在城市點上面，平常都看不見，播動畫時才出現（見 index.css 的 .route-line）。
+          pathLength=1 讓「畫出來」的動畫不用知道線有多長。
+          key 換了，React 會丟掉舊的、畫一個新的，CSS 動畫就從頭播一次 */}
+      {cities.map((city, index) => (
+        <g key={`${city.label} ${replays[index]}`} style={{ "--route-delay": `${replays[index] ? 0 : index * LAUNCH_GAP}s` } as CSSProperties}>
+          <path className="route-line" pathLength="1" d={city.path} fill="none" stroke="var(--route)" strokeWidth="2.5" strokeLinecap="round" />
+          <circle className="route-dot" cx={city.x} cy={city.y} r={layout.dotRadius} fill="var(--route)" />
+        </g>
+      ))}
+      {/* 台北的點畫在飛行線後面（＝疊在上面），線才不會壓到它 */}
+      <circle cx={home.x} cy={home.y} r={home.radius} fill="var(--primary-foreground)" />
+      <circle cx={home.x} cy={home.y} r={home.ring} {...LINES} strokeOpacity="0.5" strokeWidth="1.5" />
+      <g {...LABELS} fontSize={layout.fontSize} letterSpacing={layout.letterSpacing}>
+        {[...cities, home].map((place) => (
+          <text key={place.label} x={place.labelX} y={place.labelY}>
+            {place.label}
+          </text>
+        ))}
+      </g>
+      {/* 感應範圍：看不見，但滑鼠碰得到，比線和點大才好碰。城市排在所有航線後面（＝疊在上面），才不會被隔壁的線蓋住 */}
+      <g fill="none" onPointerOver={replay}>
+        {cities.map((city, index) => (
+          <path key={city.label} data-route={index} d={city.path} stroke="transparent" strokeWidth="26" strokeLinecap="round" pointerEvents="stroke" />
+        ))}
+        {cities.map((city, index) => (
+          <g key={city.label} pointerEvents="all">
+            <circle data-route={index} cx={city.x} cy={city.y} r={layout.hitRadius} />
+            <rect data-route={index} {...labelBox(city, layout)} />
+          </g>
+        ))}
+        <g pointerEvents="all">
+          <circle data-route={ALL_ROUTES} cx={home.x} cy={home.y} r="32" />
+          <rect data-route={ALL_ROUTES} {...labelBox(home, layout)} />
+        </g>
+      </g>
+    </svg>
   );
 }

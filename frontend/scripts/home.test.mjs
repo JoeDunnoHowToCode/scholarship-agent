@@ -56,18 +56,18 @@ test('手機寬度：票根移到卡片下方', async () => {
   assert.ok(stub.top >= main.bottom, `票根上邊在 ${stub.top}px，內容下邊在 ${main.bottom}px`)
 })
 
-// 主航線現在有沒有在播動畫（只看畫面上顯示的那一張圖）
-const routeAnimation = async (reducedMotion) => {
+// 四條航線各自有沒有設定飛行動畫（只看畫面上顯示的那一張圖）
+const routeAnimations = async (reducedMotion) => {
   const page = await browser.newPage({ viewport: { width: 1024, height: 900 }, reducedMotion })
   await page.goto(app.url, { waitUntil: 'networkidle' })
-  const name = await page.locator('svg:visible .route-line').evaluate((line) => getComputedStyle(line).animationName)
+  const names = await page.locator('section svg:visible .route-line').evaluateAll((lines) => lines.map((line) => getComputedStyle(line).animationName.split(', ')[0]))
   await page.close()
-  return name
+  return names
 }
 
-test('航線載入時會畫出來；系統設定減少動態效果時不播', async () => {
-  assert.equal(await routeAnimation('no-preference'), 'draw-route')
-  assert.equal(await routeAnimation('reduce'), 'none')
+test('航線載入時四條都會畫出來；系統設定減少動態效果時不播', async () => {
+  assert.deepEqual(await routeAnimations('no-preference'), Array(4).fill('draw-route'))
+  assert.deepEqual(await routeAnimations('reduce'), Array(4).fill('none'))
 })
 
 test('首頁的大圖：寬螢幕顯示橫式那一張，手機顯示直式那一張', async () => {
@@ -97,4 +97,148 @@ test('首頁的大圖不裁切：手機與桌機寬度，五個城市名都在�
     assert.deepEqual(outside, [], `寬度 ${width}px 時這些城市名超出大圖區`)
     await page.close()
   }
+})
+
+// 開首頁，回傳分頁。下面幾個測試都從這裡開始
+const openHome = async (options = {}) => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 900 }, ...options })
+  await page.goto(app.url, { waitUntil: 'networkidle' })
+  return page
+}
+
+// 讀的是動畫設定好的延遲，不是量時間，所以電腦再忙結果都一樣
+test('打開首頁，四條航線依序出發，每 0.4 秒一條，每條飛 1.2 秒', async () => {
+  const page = await openHome()
+  const flights = await page.locator('section svg:visible .route-line').evaluateAll((lines) =>
+    lines.map((line) => {
+      const style = getComputedStyle(line)
+      return [style.animationDelay, style.animationDuration].map((value) => value.split(', ')[0])
+    }),
+  )
+  assert.deepEqual(flights, [['0s', '1.2s'], ['0.4s', '1.2s'], ['0.8s', '1.2s'], ['1.2s', '1.2s']])
+  await page.close()
+})
+
+// 把動畫停在「開始後第幾秒」，回傳四條亮橘線與四個亮橘城市點的不透明度（0 看不見，1 看得見）。
+// 先把圖藏起來再顯示，動畫就從頭開始；接著在同一段程式裡暫停並指定時間，所以不必真的等，也不受電腦忙不忙影響
+const opacityAt = (page, seconds) =>
+  page.locator('section svg:visible').evaluate((svg, time) => {
+    svg.style.display = 'none'
+    svg.getBoundingClientRect()
+    svg.style.display = ''
+    for (const animation of svg.getAnimations({ subtree: true })) {
+      animation.pause()
+      animation.currentTime = time * 1000
+    }
+    const read = (selector) => [...svg.querySelectorAll(selector)].map((shape) => Number(getComputedStyle(shape).opacity))
+    return { lines: read('.route-line'), dots: read('.route-dot') }
+  }, seconds)
+
+test('飛到之後亮橘線停 1 秒，再淡回虛線；城市點飛到時變亮橘，最後變回米白', async () => {
+  const page = await openHome()
+  // 巴黎（第一條）：0 秒出發，1.2 秒飛到，2.2 秒開始淡，2.8 秒看不見。斯德哥爾摩（第四條）1.2 秒才出發
+  const flying = await opacityAt(page, 1.1)
+  assert.deepEqual([flying.lines[0], flying.dots[0], flying.lines[3]], [1, 0, 0], '1.1 秒：巴黎還在飛，斯德哥爾摩還沒出發')
+  const arrived = await opacityAt(page, 2.1)
+  assert.deepEqual([arrived.lines[0], arrived.dots[0]], [1, 1], '2.1 秒：巴黎飛到了，還沒開始淡')
+  const fading = await opacityAt(page, 2.5)
+  assert.ok(fading.lines[0] > 0 && fading.lines[0] < 1, `2.5 秒：巴黎正在淡，不透明度是 ${fading.lines[0]}`)
+  assert.deepEqual(await opacityAt(page, 10), { lines: [0, 0, 0, 0], dots: [0, 0, 0, 0] }, '全部播完')
+  // 虛線還在
+  const tracks = await page.locator('section svg:visible g[stroke-dasharray] path').evaluateAll((lines) => lines.map((line) => getComputedStyle(line).opacity))
+  assert.deepEqual(tracks, ['1', '1', '1', '1'])
+  await page.close()
+})
+
+test('減少動態效果時不播動畫，四條亮橘線與城市點直接看得到', async () => {
+  const page = await openHome({ reducedMotion: 'reduce' })
+  const shown = await page.locator('section svg:visible').evaluate((svg) => ({
+    opacity: [...svg.querySelectorAll('.route-line, .route-dot')].map((shape) => getComputedStyle(shape).opacity),
+    animations: svg.getAnimations({ subtree: true }).length,
+  }))
+  assert.deepEqual(shown, { opacity: Array(8).fill('1'), animations: 0 })
+  await page.close()
+})
+
+// 發射的順序
+const BERLIN = 2
+
+// 讓正在播的航線立刻播完，之後再出現的動畫就一定是互動觸發的
+const finishFlights = (page) =>
+  page.locator('section svg:visible').evaluate((svg) => svg.getAnimations({ subtree: true }).forEach((animation) => animation.finish()))
+
+// 等到有航線在飛，回傳是哪幾條（0 是巴黎）、各自等幾秒才出發；等了 5 秒都沒有就回傳空的清單
+const flightsAfterMove = async (page) => {
+  const found = await page.waitForFunction(() => {
+    const svg = [...document.querySelectorAll('section svg')].find((each) => each.checkVisibility())
+    const flights = [...svg.querySelectorAll('.route-line')].flatMap((line, route) =>
+      line.getAnimations().length > 0 ? [{ route, delay: getComputedStyle(line).animationDelay.split(', ')[0] }] : [],
+    )
+    return flights.length > 0 && flights
+  }, undefined, { timeout: 5000 }).catch((error) => {
+    if (error.name !== 'TimeoutError') throw error
+  })
+  return found ? found.jsonValue() : []
+}
+
+// 畫面上的座標：城市點的中心、城市名稱的中心、航線的正中間
+const centerOf = async (locator) => {
+  const box = await locator.boundingBox()
+  return [box.x + box.width / 2, box.y + box.height / 2]
+}
+const dotOf = (page, route) => centerOf(page.locator('section svg:visible .route-dot').nth(route))
+const labelOf = (page, name) => centerOf(page.locator('section svg:visible text', { hasText: name }))
+const middleOf = (page, route) =>
+  page.locator('section svg:visible .route-line').nth(route).evaluate((line) => {
+    const { x, y } = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM())
+    return [x, y]
+  })
+
+test('滑到城市點、城市名稱或航線，只有那一條重飛', async () => {
+  const page = await openHome()
+  for (const [what, [x, y]] of [['城市點', await dotOf(page, BERLIN)], ['名稱', await labelOf(page, 'BERLIN')], ['航線', await middleOf(page, BERLIN)]]) {
+    await page.mouse.move(0, 899) // 先移到圖外面
+    await finishFlights(page)
+    await page.mouse.move(x, y)
+    assert.deepEqual(await flightsAfterMove(page), [{ route: BERLIN, delay: '0s' }], `滑到柏林的${what}`)
+  }
+  await page.close()
+})
+
+// 「沒有重播」不能靠等一段時間來確認。做法是接著滑到另一條線：要是剛才有重播，這時在飛的就會多出柏林
+test('從城市點移到同一條線上，不重播', async () => {
+  const page = await openHome()
+  await finishFlights(page)
+  await page.mouse.move(...(await dotOf(page, BERLIN)))
+  await flightsAfterMove(page)
+  await finishFlights(page)
+  await page.mouse.move(...(await middleOf(page, BERLIN)))
+  await page.mouse.move(...(await labelOf(page, 'STOCKHOLM')))
+  const flights = await flightsAfterMove(page)
+  assert.deepEqual(flights.map((flight) => flight.route), [3])
+  await page.close()
+})
+
+test('滑到台北的點或名稱，四條同時重飛', async () => {
+  const page = await openHome()
+  const home = page.locator('section svg:visible circle[stroke-width="1.5"]') // 台北外圍的圓圈
+  for (const [what, [x, y]] of [['點', await centerOf(home)], ['名稱', await labelOf(page, 'TAIPEI')]]) {
+    await page.mouse.move(0, 899)
+    await finishFlights(page)
+    await page.mouse.move(x, y)
+    assert.deepEqual(await flightsAfterMove(page), [0, 1, 2, 3].map((route) => ({ route, delay: '0s' })), `滑到台北的${what}`)
+  }
+  await page.close()
+})
+
+test('手機寬度：手指點城市，那一條重飛；搜尋框仍然點得到', async () => {
+  const page = await openHome({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+  await finishFlights(page)
+  await page.touchscreen.tap(...(await dotOf(page, BERLIN)))
+  assert.deepEqual(await flightsAfterMove(page), [{ route: BERLIN, delay: '0s' }])
+  // tap() 會先確認點下去的位置真的是搜尋框，被別的東西蓋住就會失敗
+  const search = page.getByRole('searchbox', { name: '搜尋獎學金' })
+  await search.tap({ timeout: 5000 })
+  assert.ok(await search.evaluate((input) => input === document.activeElement), '點了搜尋框，游標應該在裡面')
+  await page.close()
 })

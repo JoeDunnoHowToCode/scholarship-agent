@@ -149,23 +149,48 @@
     }
 }
 
-/* 訪客首頁的主航線：載入時從台北「畫」到巴黎一次（MASTER.md 第 7 節）。
+/* 訪客首頁的航線（MASTER.md 第 7 節）：從台北「畫」到城市 1.2 秒，停 1 秒，再用 0.6 秒淡掉，露出底下的虛線。
+   平常（還沒出發、播完之後）看不見。--route-delay 是等幾秒才出發，由 route-map.tsx 給。
    線上設了 pathLength=1，所以整條線的長度當成 1：虛線間隔 1、位移從 1 變 0，看起來就是線慢慢長出來 */
+.route-line,
+.route-dot {
+  opacity: 0;
+}
 .route-line {
   stroke-dasharray: 1;
-  animation: draw-route 1.2s ease-out both;
+  animation:
+    draw-route 1.2s ease-out var(--route-delay),
+    fade-route 1.6s calc(var(--route-delay) + 1.2s);
+}
+/* 城市點飛到時才變亮橘，跟著線一起淡掉 */
+.route-dot {
+  animation: fade-route 1.6s calc(var(--route-delay) + 1.2s);
 }
 @keyframes draw-route {
   from {
+    opacity: 1;
     stroke-dashoffset: 1;
   }
   to {
+    opacity: 1;
     stroke-dashoffset: 0;
   }
 }
-/* 系統設定「減少動態效果」的人：直接顯示畫好的線 */
+/* 1.6 秒裡前 1 秒（62.5%）停著，後 0.6 秒淡掉 */
+@keyframes fade-route {
+  from,
+  62.5% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* 系統設定「減少動態效果」的人：不播動畫，直接顯示畫好的線與亮橘的城市點 */
 @media (prefers-reduced-motion: reduce) {
-  .route-line {
+  .route-line,
+  .route-dot {
+    opacity: 1;
     animation: none;
   }
 }

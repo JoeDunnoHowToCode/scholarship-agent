@@ -99,9 +99,11 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
   // 每條航線重飛過幾次。0 是剛打開首頁的那一次，要依序出發；之後都是馬上出發
   const [replays, setReplays] = useState(() => cities.map(() => 0));
 
-  // 滑鼠移進（或手指點到）感應範圍時重飛
+  // 滑鼠移進（或手指點到）感應範圍時重飛。relatedTarget 是滑鼠剛離開的東西：
+  // 從城市點移到同一條線上，兩邊的 data-route 一樣，就不重播
   const replay = (event: PointerEvent<SVGGElement>) => {
     const route = routeOf(event.target);
+    if (route === routeOf(event.relatedTarget)) return;
     setReplays((all) => all.map((count, index) => (String(index) === route ? count + 1 : count)));
   };
   return (

@@ -72,3 +72,15 @@ test('首頁的搜尋框用鍵盤選到時，外框看得出來', async () => {
   assert.notEqual(await shadow(), before)
   await page.close()
 })
+
+test('首頁的搜尋框：點白色框的上緣也能開始打字', async () => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
+  await page.goto(visitorApp.url, { waitUntil: 'networkidle' })
+  const box = page.getByRole('searchbox', { name: '搜尋獎學金' })
+  const form = await page.locator('form', { has: box }).boundingBox()
+  const input = await box.boundingBox()
+  // 白色框有 60px 高；點在框的最上面 6px 處（文字的正上方），也要能選到輸入框
+  await page.mouse.click(input.x + 20, form.y + 6)
+  assert.equal(await box.evaluate((item) => document.activeElement === item), true)
+  await page.close()
+})

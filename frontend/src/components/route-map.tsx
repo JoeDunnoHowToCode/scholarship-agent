@@ -97,26 +97,20 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
           <path key={city.label} d={city.path} />
         ))}
       </g>
-      {/* 亮橘航線：疊在虛線上面。pathLength=1 讓「畫出來」的動畫不用知道線有多長（見 index.css 的 .route-line） */}
-      {cities.map((city, index) => (
-        <path
-          key={city.label}
-          className="route-line"
-          style={{ "--route-delay": `${index * LAUNCH_GAP}s` } as CSSProperties}
-          pathLength="1"
-          d={city.path}
-          fill="none"
-          stroke="var(--route)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-      ))}
       <g fill="var(--primary-foreground)">
         {cities.map((city) => (
           <circle key={city.label} cx={city.x} cy={city.y} r={layout.dotRadius} />
         ))}
         <circle cx={home.x} cy={home.y} r={home.radius} />
       </g>
+      {/* 飛行：亮橘線疊在虛線上面，亮橘點疊在城市點上面，平常都看不見，播動畫時才出現（見 index.css 的 .route-line）。
+          pathLength=1 讓「畫出來」的動畫不用知道線有多長 */}
+      {cities.map((city, index) => (
+        <g key={city.label} style={{ "--route-delay": `${index * LAUNCH_GAP}s` } as CSSProperties}>
+          <path className="route-line" pathLength="1" d={city.path} fill="none" stroke="var(--route)" strokeWidth="2.5" strokeLinecap="round" />
+          <circle className="route-dot" cx={city.x} cy={city.y} r={layout.dotRadius} fill="var(--route)" />
+        </g>
+      ))}
       <circle cx={home.x} cy={home.y} r={home.ring} {...LINES} strokeOpacity="0.5" strokeWidth="1.5" />
       <g {...LABELS} fontSize={layout.fontSize} letterSpacing={layout.letterSpacing}>
         {[...cities, home].map((place) => (

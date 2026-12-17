@@ -48,7 +48,15 @@ test('手機寬度：可以按的東西至少 44px 高；按跳轉鈕會捲到�
   )
   assert.deepEqual(small, [])
   await page.getByRole('navigation', { name: '本頁內容' }).getByRole('link', { name: '文件' }).click()
-  const top = await page.locator('#docs').evaluate((section) => section.getBoundingClientRect().top)
-  assert.ok(top >= 0 && top < 812, `「要交的文件」的上邊在 ${top}px，不在畫面裡`)
+  // 網頁先換網址、重畫，畫完才捲動；電腦忙時按完立刻量會量到捲動前的位置，所以最多等 2 秒
+  await page
+    .waitForFunction(() => {
+      const top = document.getElementById('docs').getBoundingClientRect().top
+      return top >= 0 && top < 812
+    }, null, { timeout: 2000 })
+    .catch(async (error) => {
+      const top = await page.locator('#docs').evaluate((section) => section.getBoundingClientRect().top)
+      assert.fail(`「要交的文件」那一區 2 秒內沒有進到畫面裡（上邊在 ${top}px）：${error.message}`)
+    })
   await page.close()
 })

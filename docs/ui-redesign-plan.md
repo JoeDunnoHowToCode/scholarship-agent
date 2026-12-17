@@ -510,8 +510,13 @@ issue #66。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 
 ### 段 9：文字與總檢查
 
-- [x] 畫面上沒有開發用語（ADR 編號、功能代號） -> verify: `grep -rnE "ADR-[0-9]+" src/pages src/components --include="*.tsx"`，排除註解後 0 行
-- [x] 元件裡沒有寫死的色碼 -> verify: `grep -rnE "#[0-9A-Fa-f]{6}\b" src/pages src/components --include="*.tsx" | grep -v route-map`，0 行
+- [x] 畫面上沒有開發用語（ADR 編號）；頁面與元件裡沒有寫死的顏色 -> verify: `npm test`（`src/design-rules.test.ts`，掃 `src/pages` 與 `src/components` 註解以外的地方）
+  ```
+  現在的程式本來就符合，所以這個測試一寫好就通過，沒有紅燈的提交。為了確認它真的會擋，暫時在 chip.tsx 加一行寫死色碼與 ADR 編號（沒有提交）：
+  × 頁面與元件裡，註解以外的地方沒有 ADR 編號（訪客看不懂）
+  × 頁面與元件裡沒有寫死的顏色，顏色一律用 index.css 的變數
+  拿掉那一行後：Test Files  12 passed (12)　Tests  63 passed (63)
+  ```
 - [x] 每一頁手機上的連結與按鈕至少 44px；首頁搜尋框看得到焦點 -> verify: `npm run build && npm run test:scripts`（`scripts/all-pages.test.mjs`，訪客 5 頁、管理員 8 頁）
   ```
   紅燈：✖ 每一頁的站名連結（28px）、詳細頁「以上內容整理自」的連結（20px）；✖ 首頁的搜尋框用鍵盤選到時，外框看得出來
@@ -525,7 +530,7 @@ issue #66。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 - [x] 段 4–8 合在一起後全部測試、型別、建置通過 -> verify: `npm run build && npm test && npm run test:scripts`；後端由 CI 執行（沒有改後端）
   ```
   12-17 段 4–8 合併進 main、再併進這個分支後重跑：
-  Tests  60 passed (60)
+  Tests  63 passed (63)
   ℹ tests 35  ℹ pass 35  ℹ fail 0
   ```
 - [x] MASTER.md 第 10 節的清單逐頁過一次，結果寫進 PR -> verify: PR 內文
@@ -537,6 +542,7 @@ issue #66。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 - 刪掉 `ui/card.tsx`、`ui/tabs.tsx`：改版後沒人用。`ui/table.tsx`、`ui/separator.tsx` 在改版前就沒人用，這次不動。
 - 逐頁檢查做成可以重跑的測試，之後新增頁面時把網址加進清單就會一起檢查。
 - 12-17 合併後再檢查一次，補了兩件：首頁搜尋的輸入框只有 24px 高（白色框 60px），改成撐滿；`README.md` 的「網頁」那一行還是改版前的頁面清單，改成現在的。
+- 12-17 Claude 審查指出：issue #78 寫「沒有 ADR 編號、沒有寫死色碼」要由 `npm test` 檢查，我原本只手動 `grep` 一次。補成 `src/design-rules.test.ts`。航線圖目前也沒有寫死色碼，所以測試沒有設例外。
 - 12-17 發現但沒有改：`scripts/detail.test.mjs` 的「按跳轉鈕會捲到那一區」在 4 次完整執行裡失敗 1 次。頁面是在畫面更新後才捲動，測試按完立刻量位置，有時量得太早。改測試要使用者同意，所以只回報。
 
 ## 7. Claude 自行決定

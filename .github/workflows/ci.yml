@@ -60,6 +60,8 @@ jobs:
           uv run python scripts/ci_sample_data.py
       - name: 測試
         run: uv run pytest -q
+      - name: scripts/tests 測試（PR 規則檢查等小工具；它們出錯時 PR 檢查會悄悄放行，所以也要測）
+        run: uv run pytest -q ../scripts/tests
       - name: ruff
         run: uv run ruff check .
       - name: mypy

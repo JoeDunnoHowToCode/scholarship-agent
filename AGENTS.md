@@ -14,6 +14,7 @@
 - 實作前先讀 `docs/adr.md` 的「已決定」；遇新架構選擇依 `docs/decision-format.md` 說明，使用者選定後追加成 ADR；若選擇與品質屬性或既有 ADR 衝突須指出後果（架構審查）。
 - 程式碼附初學者看得懂的簡短註解；每完成一個階段更新 `docs/progress.md`。
 - 不寫目前無法測試的程式；不要要求使用者把 API 金鑰貼進對話（請自行寫入 `backend/.env`）。
+- 需要我選擇時，一律用 A、B、C 選項列出，每項寫一句說明與代價，讓我回一個字母就能決定。
 
 ## 專案 Issue 與 PR 細則（詳見 `docs/agent-workflow-plan.md`）
 

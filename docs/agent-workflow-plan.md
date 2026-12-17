@@ -19,8 +19,8 @@
 | 9 + 12 降低檢查標準 | 禁止；只有功能改變使舊檢查不適用時，在 issue 寫明哪個檢查、為什麼，審查核對 |
 | 10 超出範圍 | 每個修改先有 issue（像 TDD 先紅燈）；審查核對 PR 是否照 issue |
 | 11 UI 改變 | PR 時看，**必須附截圖** |
-| issue 來源 | B：agent 自己發現的（bug、漏洞等）→ 開 issue、通知使用者、使用者加 `approved` 才動工。C：使用者叫它做的 → 從核准的計畫產生 issue，計畫核准即授權 |
-| 決定 1：`approved` 怎麼保證是使用者加的 | A 規則禁止（CLAUDE.md + settings.json deny），接受 agent 可能繞過的風險 |
+| issue 來源 | B：agent 自己發現的（bug、漏洞等）→ 開 issue、~~通知使用者、使用者加 `approved` 才動工~~ → 2026-12-17 改為「在對話問使用者，同意後把原話記在 issue、標籤換成 `from-plan` 才動工」（ADR-161）。C：使用者叫它做的 → 從核准的計畫產生 issue，計畫核准即授權 |
+| 決定 1：`approved` 怎麼保證是使用者加的 | ~~A 規則禁止（CLAUDE.md + settings.json deny），接受 agent 可能繞過的風險~~ → 2026-12-17 取消 `approved` 標籤，對話同意就算授權（ADR-161，見「2026-12-17 修改」） |
 | 決定 2：截圖放哪 | 截圖存本機，傳到 Claude Code session；PR 內文寫清楚「截圖在哪、怎麼看」 |
 | 決定 3：審查何時跑 | ~~B 開 PR 與標記 ready for review 時，不是每次 push~~ → 2026-12-16 改為「測試通過且不是 draft 時自動審」（ADR-160，`docs/review-after-ci-plan.md`） |
 
@@ -37,7 +37,7 @@
 
 ```
 C：使用者 → Grill me → 計畫（docs/<x>-plan.md）核准 → 每條 checklist 開一個 issue（標 from-plan）
-B：agent 發現問題 → 開 issue（標 needs-approval）→ 通知 → 使用者加 approved
+B：agent 發現問題 → 開 issue（標 needs-approval）→ 在對話問使用者 → 同意後記下原話、標籤換成 from-plan
                                    ↓
 agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
   → CI：backend、frontend、pr-policy（不用 AI 的規則檢查）
@@ -52,9 +52,9 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | --- | --- | --- |
 | 門檻規則（跨專案） | `~/.claude/CLAUDE.md` | 列出 6 個要問的門檻、降低檢查標準的禁令、Decisions 格式只用在門檻題目、Gate 3 改成永遠走 PR、CI 失敗最多修 3 輪 |
 | 專案流程 | 專案 `CLAUDE.md` | 取代「直接 commit 到 main、不開 PR」那行；寫 issue 流程（B/C、標籤）、PR 內文格式、截圖規則；沿用既有的「Claude 自行決定」段落當小決定紀錄 |
-| 硬性擋住的指令 | `~/.claude/settings.json` 的 `permissions.deny` | `git push` 到 main、`gh pr merge`、加 `approved` 標籤（決定 1A：擋常見寫法，`gh api` 之類仍可能繞過） |
+| 硬性擋住的指令 | `~/.claude/settings.json` 的 `permissions.deny` | `git push` 到 main、`gh pr merge`、加 `approved` 標籤（決定 1A：擋常見寫法，`gh api` 之類仍可能繞過；2026-12-17 起標籤停用，這條 deny 已無作用，設定檔未改） |
 | 分支保護 | GitHub ruleset（main） | 只能透過 PR 合併；必須通過的檢查：`backend`、`frontend`、`pr-policy`、`claude-review`；不設任何人可以繞過 |
-| 標籤 | GitHub labels | `needs-approval`、`approved`、`from-plan` |
+| 標籤 | GitHub labels | `needs-approval`（還沒得到同意）、`from-plan`（使用者已同意，可以動工）；`approved` 於 2026-12-17 停用 |
 | issue / PR 範本 | `.github/ISSUE_TEMPLATE/task.md`、`.github/pull_request_template.md` | issue 段落：目標、驗收、需要核准的項目、檢查變更；PR 段落：Closes #N、驗證輸出、截圖 |
 | 規則檢查（不用 AI） | `scripts/pr_policy.py` + `.github/workflows/pr-policy.yml` | 見下表；純函式加一層讀 GitHub 的薄包裝，純函式有 pytest 測試 |
 | Claude 審查 | `.github/workflows/ci.yml` 的 `claude-review` 工作（2026-12-16 起，ADR-160；原本是獨立的 `claude-review.yml`） | `anthropics/claude-code-action`（固定到 commit SHA）；觸發：`backend`、`frontend`、`ui` 通過後，是 PR 且不是 draft 才跑；權限只讀；`--max-turns`、`timeout-minutes`、`concurrency` 限制費用；Claude 把結論寫成 PASS / FAIL，下一步讀結論決定 job 成敗 |
@@ -65,7 +65,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | 規則 | 條件 | 不符合時 |
 | --- | --- | --- |
 | R1 連到 issue | PR 內文有 `Closes #N`（或 Fixes / Resolves） | 失敗 |
-| R2 issue 已授權 | issue 有 `approved` 或 `from-plan` 標籤 | 失敗 |
+| R2 issue 已授權 | issue 有 `from-plan` 標籤（2026-12-17 起不再認 `approved`） | 失敗 |
 | R3 門檻項目有宣告 | 改到 `backend/migrations/versions/`、`backend/uv.lock`、`frontend/package-lock.json` 時，issue 的「需要核准的項目」段落要提到 | 失敗 |
 | R4 降低檢查有宣告 | diff 新增 `# type: ignore`、`# noqa`、`pytest.mark.skip`、`@ts-ignore`、`eslint-disable`，或改到 `.github/workflows/`、`pyproject.toml` 的 `[tool.ruff]` / `[tool.mypy]`、`.importlinter`、`.dependency-cruiser*` 時，issue 的「檢查變更」段落要寫理由 | 失敗 |
 | R5 UI 有截圖提示 | 改到 `frontend/src/pages/`、`frontend/src/components/`、`*.css` 時，PR 內文要有「## 截圖」段落，且寫了位置 | 失敗 |
@@ -97,7 +97,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 - **review 之後又 push** → 新的 commit 沒有 `claude-review` 結果，required check 缺席，不能 merge；agent 要改回 draft 再標 ready，重新審。這是刻意的。
 - **審查 API 出錯或逾時** → `claude-review` 失敗，擋 merge；使用者可以在 GitHub 按 re-run。
 - **fork 來的 PR** → GitHub 不給 secret，審查跑不了 → 擋 merge。單人 repo，可接受。
-- **agent 自己加 `approved`** → 決定 1A 接受的風險；deny 規則擋常見寫法。
+- **agent 沒得到同意就自己換成 `from-plan`** → 規則禁止，但 CI 分辨不出來；靠 issue 裡的使用者原話事後查（ADR-161 接受的代價）。
 - **審查被 PR 內容誘導（prompt injection）** → 只審同 repo 分支、工具只讀、權限 `contents: read`。
 - **agent 修 3 輪仍失敗** → 停下，在 session 通知使用者並說明懷疑的原因（沿用全域規則）。
 - **費用失控** → `--max-turns`、`timeout-minutes`、`concurrency: cancel-in-progress`、Console workspace 花費上限四層。
@@ -274,3 +274,38 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
   scripts/tests：17 passed
   ```
 - [x] ~~`feat/architecture-docs` 合併後，把 `architecture` 加進 required checks~~ **不適用（2026-12-12）**：PR #2 已關閉，改由 PR #10（ADR-144）取代且不加 CI 檢查，無需修改 ruleset
+
+## 2026-12-17 修改：拿掉 `approved` 標籤（issue #81，ADR-161）
+
+上面 checklist 裡提到 `approved` 的已打勾項目是當時的驗證紀錄，保留原樣；現行規則以這一段為準。
+
+### 設計
+
+- 授權：使用者 2026-12-17 在對話裡決定，原話記在 issue #81。
+- 標籤只剩兩個：`needs-approval`（agent 自己發現、還沒得到同意）、`from-plan`（使用者已同意，可以動工）。
+- 狀態變化：`needs-approval` → 在對話問 → 使用者同意 → 原話記在 issue、標籤換成 `from-plan` → 動工。沒同意就停在 `needs-approval`，不動工、不換標籤。
+- 介面：`scripts/pr_policy.py` 的 R2 只認 `from-plan`。例：`["from-plan"]` 通過；`["approved"]`、`["needs-approval"]` 失敗；`["approved", "from-plan"]` 通過（舊 issue 不受影響）。
+- 不在範圍：資料庫來源狀態 `sources.status` 的 `approved`；刪除 GitHub 上的 `approved` 標籤（合併後另外做）；`~/.claude/settings.json`。
+
+### Checklist
+
+- [x] R2：issue 只有 `approved` 標籤時判定失敗 -> verify: `cd backend && uv run pytest ../scripts/tests/test_pr_policy.py -q -k r2`
+  ```
+  紅燈（commit eae55f9）：AssertionError: assert False …… 1 failed, 2 passed, 20 deselected
+  綠燈（commit feaa933）：3 passed, 20 deselected in 0.01s
+  ```
+- [x] 既有測試的「已授權」假資料改成 `from-plan`，其他斷言不動 -> verify: `cd backend && uv run pytest ../scripts/tests -q`
+  ```
+  47 passed in 7.14s
+  （CI 沒有跑 scripts/tests，這是本機的結果）
+  ```
+- [x] 現行規則、範本與程式不再提到 `approved` -> verify: `grep -rn approved AGENTS.md .github scripts/pr_policy.py`
+  ```
+  （沒有結果）
+  ```
+- [x] 後端檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```
+  536 passed, 2 warnings in 18.33s
+  All checks passed!
+  Success: no issues found in 139 source files
+  ```

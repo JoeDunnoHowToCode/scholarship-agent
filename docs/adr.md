@@ -784,6 +784,11 @@
 - 理由：合併的 commit 一定要審過，這件事應該由 GitHub 執行而不是靠人記得下指令（PR #53 審查後再推 commit，漏了手動重審而被擋）；測試沒過就不該花 AI 費用審查。沒選的是維持手動（費用最低但會漏）、只重審 Claude（Gemini 的留言會停在舊 commit）、`workflow_run`（執行掛在預設分支的 commit 上，結果回不到 PR）
 - 後果：架構審查——和「每月 AI 費用上限」有關：ready 之後每推一次且測試通過，就多一次 Claude 與一次 Gemini 審查，所以修正要一次推上去，或先退回 draft 再推；`pr-policy` 仍是獨立的工作流程，它沒過時審查仍可能執行；檢查名稱 `claude-review` 被分支規則引用，不可改名
 
+### ADR-161 拿掉 `approved` 標籤，使用者在對話裡同意就算授權（使用者 2026-12-17 決定，取代 `docs/agent-workflow-plan.md` 決定 1A）
+- 決定：issue 只用兩個標籤：`needs-approval`（agent 自己發現、還沒得到同意）與 `from-plan`（使用者已同意，可以動工）。agent 發現問題先開 issue 並在對話問使用者；同意後 agent 把使用者原話記在 issue、標籤換成 `from-plan` 才動工，沒同意前不得動工或換標籤。`scripts/pr_policy.py` 的 R2 只認 `from-plan`
+- 理由：agent 與使用者共用同一個 GitHub 帳號，標籤本來就無法證明是誰加的；使用者已經在對話裡同意，還要再到 GitHub 加一次標籤是重複
+- 後果：CI 無法確認使用者真的同意過，只能靠 issue 裡記下的原話事後查；只有 `approved` 標籤的舊 issue 若再開 PR，R2 會失敗，要換成 `from-plan`
+
 ## 待決定
 
 | # | 題目 | 什麼時候決定 |

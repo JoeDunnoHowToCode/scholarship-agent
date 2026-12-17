@@ -223,9 +223,9 @@
   ```
 
 ### 階段 2：926 MB 快照插座與 GCS 上傳
-- [ ] 新增 `google-cloud-storage` 並以 TDD 實作 `SnapshotStore`（`LocalSnapshotStore`、`GcsSnapshotStore`） -> verify: `cd backend && uv run pytest tests/test_storage.py`
-- [ ] 將 7 支快照模組（含 `documents/transcribe.py` sidecar 快取）改走 `SnapshotStore` -> verify: `cd backend && rg -n "SNAPSHOT_DIR" app/ && uv run pytest -q && uv run ruff check . && uv run mypy app`
-- [ ] 實作並執行 `backend/scripts/sync_snapshots.py` 上傳 926 MB（5,694 檔）至 `asia-east1` 私有 GCS bucket 並驗證檔案總數與抽樣雜湊 -> verify: `cd backend && uv run python scripts/sync_snapshots.py --verify`
+- [x] 新增 `google-cloud-storage` 並以 TDD 實作 `SnapshotStore`（`LocalSnapshotStore`、`GcsSnapshotStore`） -> verify: `cd backend && uv run pytest tests/test_storage.py`（輸出見 `docs/cloud-stage2-plan.md`）
+- [x] 將 7 支快照模組（含 `documents/transcribe.py` sidecar 快取）改走 `SnapshotStore` -> verify: `cd backend && rg -n "SNAPSHOT_DIR" app/ && uv run pytest -q && uv run ruff check . && uv run mypy app`（輸出見 `docs/cloud-stage2-plan.md`）
+- [x] 實作並執行 `backend/scripts/sync_snapshots.py` 上傳 926 MB（5,694 檔）至 `asia-east1` 私有 GCS bucket 並驗證檔案總數與抽樣雜湊 -> verify: `cd backend && uv run python scripts/sync_snapshots.py --verify`（實際 5,993 檔、995.6 MB，全部雜湊一致；輸出見 `docs/cloud-stage2-plan.md`）
 
 ### 階段 3：Cloud SQL PostgreSQL 17 與 pgvector 0.8.5 測試
 - [ ] 新增 `cloud-sql-python-connector[psycopg]` 並以 TDD 實作 `shared/db.py` 與 `migrations/env.py` 共用 `build_engine`（`RefreshStrategy.LAZY`、serverless 連線池） -> verify: `cd backend && uv run pytest tests/test_db_engine.py && uv run ruff check . && uv run mypy app`

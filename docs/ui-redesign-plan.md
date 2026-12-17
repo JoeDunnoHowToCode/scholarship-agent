@@ -187,9 +187,22 @@ UI 的 PR 都要跑 `node scripts/screenshot.mjs --pr <PR編號> <網址>`，截
 
 ### 段 0：測試工具
 
-- [ ] `npm test` 能跑前端行為測試，且有一個範例測試通過 -> verify: `npm test`
-- [ ] `npm run check:ui` 能開 Chrome 檢查一個頁面在 375 與 1440 寬度沒有水平捲軸 -> verify: `npm run check:ui`
-- [ ] CI 會跑這兩個指令 -> verify: `gh run view --log | grep -n -E "npm test|check:ui"`
+- [x] `npm test` 能跑前端行為測試，且有一個範例測試通過 -> verify: `npm test`
+  ```
+  2026-12-17 重跑（PR #92）：Test Files 12 passed (12)　Tests 63 passed (63)
+  ```
+- [x] `npm run check:ui` 能開 Chrome 檢查一個頁面在 375 與 1440 寬度沒有水平捲軸 -> verify: `npm run check:ui`
+  ```
+  2026-12-17 重跑：對 dist 用測試的假資料伺服器（自動選連接埠，沒碰 8000 的伺服器），`npm run check:ui -- <網址>`
+  check:ui：檢查 1 個網址、4 種寬度，0 個問題
+  ```
+- [x] CI 會跑這兩個指令 -> verify: `gh run view --log | grep -n -E "npm test|check:ui"`
+  ```
+  2026-12-17 main 上最近一次 CI（run 50031662404）：
+  Run npm test
+  Run npm run check:ui -- http://127.0.0.1:8000/
+  check:ui：檢查 1 個網址、4 種寬度，0 個問題
+  ```
 
 ### 段 1：顏色、字體、基礎元件（`index.css`、`index.html`、`components/ui/*`）
 
@@ -251,7 +264,11 @@ issue #62。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
   紅燈：not ok 7 - 手機寬度：導覽在底部分頁，頂端不顯示導覽連結（expected: true, actual: false）
   綠燈：ok 7、ok 8 - 桌機寬度：導覽在頂端，沒有底部分頁
   ```
-- [ ] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> 移到段 5（`/today` 那一頁在段 5 才做）
+- [x] 管理員開 `/` 會轉到 `/today`；訪客開 `/` 留在首頁 -> verify: `npx vitest run src/pages/Today.test.tsx src/App.test.tsx`
+  ```
+  ✓ Today.test.tsx > 管理員開首頁會到「今天」，標題上面是台灣時間的日期與星期（斷言 currentUrl() 是 /today）
+  ✓ App.test.tsx > 訪客開首頁看得到獎學金，但看不到分數與問答連結（訪客留在首頁）
+  ```
 - [x] 沒登入的人開工作台網址看到「找不到這個頁面」（和打錯網址相同、沒有登入按鈕），且沒有呼叫受保護的 API -> verify: `npm test`
   ```
   紅燈：Unable to find role="heading" and name "找不到這個頁面"（兩個測試）
@@ -499,7 +516,10 @@ issue #66。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
   ```
   ℹ tests 20  ℹ pass 20  ℹ fail 0
   ```
-- [ ] 文字由使用者審過（PR 內文貼全文） -> verify: PR 內文的「頁面全文」；合併代表審過
+- [x] 文字由使用者審過（PR 內文貼全文） -> verify: PR 內文的「頁面全文」；合併代表審過
+  ```
+  gh pr view 77：state MERGED（2026-12-17T02:31:17Z），內文含「頁面全文」，合併者是使用者本人
+  ```
 - [x] 頁面沒有個人資料，也不寫「誰」做的以外的私人資訊 -> 全文只講網站、資料來源與核對方式，沒有寫是誰做的
 
 這一段的「Claude 自行決定」：

@@ -517,10 +517,16 @@ issue #66。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
   紅燈：✖ 每一頁的站名連結（28px）、詳細頁「以上內容整理自」的連結（20px）；✖ 首頁的搜尋框用鍵盤選到時，外框看得出來
   綠燈：✔ 兩個都通過
   ```
+- [x] 首頁搜尋框：點白色框的上緣也能開始打字 -> verify: `npm run build && npm run test:scripts`（`scripts/all-pages.test.mjs`）
+  ```
+  紅燈：✖ 首頁的搜尋框：點白色框的上緣也能開始打字　false !== true
+  綠燈：ℹ tests 35  ℹ pass 35  ℹ fail 0
+  ```
 - [x] 段 4–8 合在一起後全部測試、型別、建置通過 -> verify: `npm run build && npm test && npm run test:scripts`；後端由 CI 執行（沒有改後端）
   ```
+  12-17 段 4–8 合併進 main、再併進這個分支後重跑：
   Tests  60 passed (60)
-  ℹ tests 34  ℹ pass 34  ℹ fail 0
+  ℹ tests 35  ℹ pass 35  ℹ fail 0
   ```
 - [x] MASTER.md 第 10 節的清單逐頁過一次，結果寫進 PR -> verify: PR 內文
 - [x] `docs/progress.md` 與 `docs/ui-review-2.md` 的狀態更新 -> verify: `git diff --stat origin/main -- docs/`
@@ -530,6 +536,8 @@ issue #66。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 - 分支先合進段 4–8 的五個 PR 再做，保持 draft；那五個合併後，這個 PR 的差異會只剩段 9 自己的部分。
 - 刪掉 `ui/card.tsx`、`ui/tabs.tsx`：改版後沒人用。`ui/table.tsx`、`ui/separator.tsx` 在改版前就沒人用，這次不動。
 - 逐頁檢查做成可以重跑的測試，之後新增頁面時把網址加進清單就會一起檢查。
+- 12-17 合併後再檢查一次，補了兩件：首頁搜尋的輸入框只有 24px 高（白色框 60px），改成撐滿；`README.md` 的「網頁」那一行還是改版前的頁面清單，改成現在的。
+- 12-17 發現但沒有改：`scripts/detail.test.mjs` 的「按跳轉鈕會捲到那一區」在 4 次完整執行裡失敗 1 次。頁面是在畫面更新後才捲動，測試按完立刻量位置，有時量得太早。改測試要使用者同意，所以只回報。
 
 ## 7. Claude 自行決定
 

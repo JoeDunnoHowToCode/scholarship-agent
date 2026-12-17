@@ -3,7 +3,7 @@ name: 任務
 about: agent 動工前要先有的 issue（流程見 docs/agent-workflow-plan.md）
 ---
 
-<!-- 來源：計畫產生的標 from-plan；agent 自己發現的標 needs-approval，等使用者加 approved 才動工 -->
+<!-- 來源：計畫產生的標 from-plan；agent 自己發現的標 needs-approval，先在對話問使用者，同意後把原話記在這裡、標籤換成 from-plan 才動工 -->
 
 ## 目標
 <!-- 要做什麼，一兩句 -->

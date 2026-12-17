@@ -2,7 +2,7 @@
 
 from pr_policy import Issue, PullRequest, check
 
-APPROVED = Issue(number=7, body="", labels=["approved"])
+AUTHORIZED = Issue(number=7, body="", labels=["from-plan"])
 
 
 def test_r1_fails_when_pr_body_has_no_closing_keyword() -> None:
@@ -12,7 +12,7 @@ def test_r1_fails_when_pr_body_has_no_closing_keyword() -> None:
 
 def test_r1_passes_when_pr_body_closes_an_issue() -> None:
     pr = PullRequest(body="修好列表頁的排序\n\nCloses #7")
-    assert not any(f.startswith("R1") for f in check(pr, APPROVED))
+    assert not any(f.startswith("R1") for f in check(pr, AUTHORIZED))
 
 
 def test_r2_fails_when_issue_has_no_approval_label() -> None:
@@ -21,16 +21,22 @@ def test_r2_fails_when_issue_has_no_approval_label() -> None:
     assert any(f.startswith("R2") for f in check(pr, issue))
 
 
-def test_r2_passes_for_approved_or_from_plan_issue() -> None:
+def test_r2_fails_when_issue_only_has_the_retired_approved_label() -> None:
+    # approved 標籤 2026-12-17 停用（ADR-161）：使用者在對話同意後，標籤要換成 from-plan
     pr = PullRequest(body="Closes #7")
-    for label in ("approved", "from-plan"):
-        issue = Issue(number=7, body="", labels=[label])
-        assert not any(f.startswith("R2") for f in check(pr, issue))
+    issue = Issue(number=7, body="", labels=["approved"])
+    assert any(f.startswith("R2") for f in check(pr, issue))
+
+
+def test_r2_passes_for_from_plan_issue() -> None:
+    pr = PullRequest(body="Closes #7")
+    issue = Issue(number=7, body="", labels=["from-plan"])
+    assert not any(f.startswith("R2") for f in check(pr, issue))
 
 
 def test_r3_fails_when_migration_changes_but_issue_declares_nothing() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/migrations/versions/0042_add_rank.py"])
-    issue = Issue(number=7, body="## 目標\n加排名欄位\n\n## 需要核准的項目\n無\n", labels=["approved"])
+    issue = Issue(number=7, body="## 目標\n加排名欄位\n\n## 需要核准的項目\n無\n", labels=["from-plan"])
     assert any(f.startswith("R3") for f in check(pr, issue))
 
 
@@ -42,31 +48,31 @@ def test_r3_fails_when_lockfile_changes_and_section_is_missing() -> None:
 
 def test_r3_passes_when_issue_declares_the_threshold_item() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/uv.lock"])
-    issue = Issue(number=7, body="## 需要核准的項目\n新增套件 httpx-retry\n", labels=["approved"])
+    issue = Issue(number=7, body="## 需要核准的項目\n新增套件 httpx-retry\n", labels=["from-plan"])
     assert not any(f.startswith("R3") for f in check(pr, issue))
 
 
 def test_r4_fails_when_a_suppression_comment_is_added_without_reason() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()  # type: ignore"])
-    issue = Issue(number=7, body="## 目標\n修 x\n", labels=["approved"])
+    issue = Issue(number=7, body="## 目標\n修 x\n", labels=["from-plan"])
     assert any(f.startswith("R4") for f in check(pr, issue))
 
 
 def test_r4_fails_when_ci_workflow_changes_without_reason() -> None:
     pr = PullRequest(body="Closes #7", changed_files=[".github/workflows/ci.yml"])
-    issue = Issue(number=7, body="## 檢查變更\n無\n", labels=["approved"])
+    issue = Issue(number=7, body="## 檢查變更\n無\n", labels=["from-plan"])
     assert any(f.startswith("R4") for f in check(pr, issue))
 
 
 def test_r4_fails_when_a_test_is_skipped_without_reason() -> None:
     pr = PullRequest(body="Closes #7", added_lines=['@pytest.mark.skip(reason="flaky")'])
-    issue = Issue(number=7, body="", labels=["approved"])
+    issue = Issue(number=7, body="", labels=["from-plan"])
     assert any(f.startswith("R4") for f in check(pr, issue))
 
 
 def test_r4_passes_when_issue_explains_the_check_change() -> None:
     pr = PullRequest(body="Closes #7", changed_files=[".importlinter"], added_lines=["    app.features.search"])
-    issue = Issue(number=7, body="## 檢查變更\nsearch 拆成新 feature，分層規則要加它\n", labels=["approved"])
+    issue = Issue(number=7, body="## 檢查變更\nsearch 拆成新 feature，分層規則要加它\n", labels=["from-plan"])
     assert not any(f.startswith("R4") for f in check(pr, issue))
 
 
@@ -79,7 +85,7 @@ def test_r4_fails_when_pyproject_loosens_a_check_without_reason() -> None:
         added_lines=[loosening],
         pyproject_added_lines=[loosening],
     )
-    assert any(f.startswith("R4") for f in check(pr, APPROVED))
+    assert any(f.startswith("R4") for f in check(pr, AUTHORIZED))
 
 
 def test_r4_passes_when_ignore_is_in_code_not_in_pyproject() -> None:
@@ -91,22 +97,22 @@ def test_r4_passes_when_ignore_is_in_code_not_in_pyproject() -> None:
         added_lines=[dependency, 'text.encode("ascii", errors="ignore")'],
         pyproject_added_lines=[dependency],
     )
-    assert not any(f.startswith("R4") for f in check(pr, APPROVED))
+    assert not any(f.startswith("R4") for f in check(pr, AUTHORIZED))
 
 
 def test_r4_passes_for_ordinary_code() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/app/x.py"], added_lines=["y = f()"])
-    assert not any(f.startswith("R4") for f in check(pr, APPROVED))
+    assert not any(f.startswith("R4") for f in check(pr, AUTHORIZED))
 
 
 def test_r5_fails_when_ui_changes_without_screenshot_section() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["frontend/src/pages/ScholarshipList.tsx"])
-    assert any(f.startswith("R5") for f in check(pr, APPROVED))
+    assert any(f.startswith("R5") for f in check(pr, AUTHORIZED))
 
 
 def test_r5_fails_when_screenshot_section_does_not_say_where() -> None:
     pr = PullRequest(body="Closes #7\n\n## 截圖\n有截圖\n", changed_files=["frontend/src/index.css"])
-    assert any(f.startswith("R5") for f in check(pr, APPROVED))
+    assert any(f.startswith("R5") for f in check(pr, AUTHORIZED))
 
 
 def test_r5_passes_when_pr_says_where_the_screenshots_are() -> None:
@@ -116,12 +122,12 @@ def test_r5_passes_when_pr_says_where_the_screenshots_are() -> None:
         "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
     )
     pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
-    assert not any(f.startswith("R5") for f in check(pr, APPROVED))
+    assert not any(f.startswith("R5") for f in check(pr, AUTHORIZED))
 
 
 def test_r5_ignores_backend_only_changes() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/app/main.py"])
-    assert not any(f.startswith("R5") for f in check(pr, APPROVED))
+    assert not any(f.startswith("R5") for f in check(pr, AUTHORIZED))
 
 
 def test_added_lines_come_from_plus_lines_of_the_patch() -> None:
@@ -134,13 +140,13 @@ def test_added_lines_come_from_plus_lines_of_the_patch() -> None:
 def test_r6_fails_when_pr_title_lacks_conventional_prefix() -> None:
     for title in ("", "Fix bug", "文件：RAG 決策"):
         pr = PullRequest(body="Closes #7", title=title)
-        assert any(f.startswith("R6") for f in check(pr, APPROVED))
+        assert any(f.startswith("R6") for f in check(pr, AUTHORIZED))
 
 
 def test_r6_fails_when_pr_title_description_is_english_only() -> None:
     for title in ("feat: add update bell", "docs: update AGENTS.md"):
         pr = PullRequest(body="Closes #7", title=title)
-        assert any(f.startswith("R6") for f in check(pr, APPROVED))
+        assert any(f.startswith("R6") for f in check(pr, AUTHORIZED))
 
 
 def test_r6_passes_for_english_prefix_with_chinese_description() -> None:
@@ -149,4 +155,4 @@ def test_r6_passes_for_english_prefix_with_chinese_description() -> None:
         "fix(pr-policy): 修正 R6 標題檢查",
     ):
         pr = PullRequest(body="Closes #7", title=title)
-        assert not any(f.startswith("R6") for f in check(pr, APPROVED))
+        assert not any(f.startswith("R6") for f in check(pr, AUTHORIZED))

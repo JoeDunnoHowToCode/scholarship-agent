@@ -38,9 +38,9 @@ def linked_issue_number(pr_body: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-# 有這兩個標籤之一，代表使用者授權過：approved＝使用者核准 agent 自己發現的 issue；
-# from-plan＝issue 來自使用者核准過的計畫
-AUTHORIZED_LABELS = {"approved", "from-plan"}
+# 有這個標籤，代表使用者已同意、可以動工（ADR-161）：issue 來自核准過的計畫，
+# 或是 agent 自己發現、使用者在對話裡同意後才換上的（同意的原話記在 issue）
+AUTHORIZED_LABEL = "from-plan"
 
 # 門檻 1（資料庫結構）與門檻 6（新增套件）會改到的檔案：改到就要在 issue 宣告
 THRESHOLD_PATHS = ("backend/migrations/versions/", "backend/uv.lock", "frontend/package-lock.json")
@@ -81,8 +81,8 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     failures: list[str] = []
     if linked_issue_number(pr.body) is None:
         failures.append("R1：PR 內文沒有連到 issue（要寫 Closes #編號）")
-    if issue is not None and not AUTHORIZED_LABELS & set(issue.labels):
-        failures.append(f"R2：issue #{issue.number} 沒有 approved 或 from-plan 標籤")
+    if issue is not None and AUTHORIZED_LABEL not in issue.labels:
+        failures.append(f"R2：issue #{issue.number} 沒有 from-plan 標籤（使用者在對話同意後才能換上）")
     touched = [f for f in pr.changed_files if f.startswith(THRESHOLD_PATHS)]
     if issue is not None and touched and not _declared(issue.body, "需要核准的項目"):
         failures.append(f"R3：改到 {', '.join(touched)}，但 issue 的「需要核准的項目」沒寫")

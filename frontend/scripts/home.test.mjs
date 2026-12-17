@@ -56,18 +56,18 @@ test('手機寬度：票根移到卡片下方', async () => {
   assert.ok(stub.top >= main.bottom, `票根上邊在 ${stub.top}px，內容下邊在 ${main.bottom}px`)
 })
 
-// 主航線現在有沒有在播動畫（只看畫面上顯示的那一張圖）
-const routeAnimation = async (reducedMotion) => {
+// 四條航線各自有沒有設定飛行動畫（只看畫面上顯示的那一張圖）
+const routeAnimations = async (reducedMotion) => {
   const page = await browser.newPage({ viewport: { width: 1024, height: 900 }, reducedMotion })
   await page.goto(app.url, { waitUntil: 'networkidle' })
-  const name = await page.locator('svg:visible .route-line').evaluate((line) => getComputedStyle(line).animationName)
+  const names = await page.locator('section svg:visible .route-line').evaluateAll((lines) => lines.map((line) => getComputedStyle(line).animationName.split(', ')[0]))
   await page.close()
-  return name
+  return names
 }
 
-test('航線載入時會畫出來；系統設定減少動態效果時不播', async () => {
-  assert.equal(await routeAnimation('no-preference'), 'draw-route')
-  assert.equal(await routeAnimation('reduce'), 'none')
+test('航線載入時四條都會畫出來；系統設定減少動態效果時不播', async () => {
+  assert.deepEqual(await routeAnimations('no-preference'), Array(4).fill('draw-route'))
+  assert.deepEqual(await routeAnimations('reduce'), Array(4).fill('none'))
 })
 
 test('首頁的大圖：寬螢幕顯示橫式那一張，手機顯示直式那一張', async () => {

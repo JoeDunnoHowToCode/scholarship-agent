@@ -325,20 +325,41 @@ issue #64。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run bui
 
 全部：`npm test` 26 個通過、`npm run test:scripts` 18 個通過。
 
-### 段 4：詳細頁（`pages/ScholarshipDetail.tsx`、`components/section-card.tsx`、`quote.tsx`）
+### 段 4：詳細頁（`pages/ScholarshipDetail.tsx`、`components/section-card.tsx`、`quote.tsx`、`fold.tsx`、`lib/trip.ts`）
 
-- [ ] 頁首有名稱、機構與學位、「台灣 → 國家」 -> verify: `npm test`（`pages/ScholarshipDetail.test`）
-- [ ] 摘要卡有金額、申請截止與剩幾天、怎麼申請、「前往官方網站」按鈕、上次核對日期 -> verify: `npm test`（同上）
-- [ ] 沒有頁籤；區塊依序是申請時間、補助內容、資格、要交的文件、原文出處 -> verify: `npm test`（同上）
-- [ ] 跳轉鈕點了會捲到對應區塊（`href="#time"` 等） -> verify: `npm test`（同上）
-- [ ] 管理員看得到「你的適合度」與變更紀錄；訪客看不到 -> verify: `npm test`（同上）
-- [ ] 適合度的每一項用文字寫「符合」或「待確認」，不只靠顏色 -> verify: `npm test`（同上）
-- [ ] 已截止的申請期收在「過去的申請期（N）」，點了才展開 -> verify: `npm test`（同上）
-- [ ] 原文引用預設只顯示核對沒通過的與第一段，其餘收起（沿用 ADR-106 的 4 丙與 ADR-100） -> verify: `npm test`（`quote.test`）
-- [ ] 沒有要交的文件時顯示「原文沒有列出要交的文件，請看官方網站」 -> verify: `npm test`（`pages/ScholarshipDetail.test`）
-- [ ] 舊網址 `?tab=score` 會捲到 `#fit` -> verify: `npm test`（同上）
-- [ ] 管理員打開有未讀變更的獎學金，仍會呼叫 `POST /api/scholarships/{id}/seen` 一次 -> verify: `npm test`（同上）
-- [ ] 手機上摘要卡與各區塊疊成一欄，沒有水平捲軸 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://localhost:8000/scholarships/<範例 id>`
+issue #66。指令在 `frontend/` 下執行；`test:scripts` 要先 `npm run build`。
+
+- [x] 頁首有「台灣 → 國家」、名稱、機構與學位 -> verify: `npm test`（`pages/ScholarshipDetail.test.tsx`）
+- [x] 摘要卡有金額、申請截止與剩幾天、怎麼申請、「前往官方網站」按鈕、上次核對日期；沒有日期時寫原因 -> verify: `npm test`
+  ```
+  紅燈：2 個失敗（Unable to find an element with the text: 台灣 → 法國）
+  ```
+- [x] 沒有頁籤；區塊依序是申請時間、補助內容、資格、要交的文件、原文出處 -> verify: `npm test`
+- [x] 跳轉鈕點了會捲到對應區塊；舊網址 `?tab=score` 會捲到 `#fit` -> verify: `npm test`
+- [x] 管理員看得到「你的適合度」與變更紀錄；訪客看不到；每一項用文字寫「符合」或「待確認」 -> verify: `npm test`
+- [x] 已截止的申請期收在「過去的申請期（N）」；沒有要交的文件時有說明 -> verify: `npm test`
+  ```
+  紅燈：5 個失敗（內容還在頁籤裡）
+  ```
+- [x] 管理員打開有未讀變更的獎學金，仍會呼叫 `POST /api/scholarships/{id}/seen` 一次（釘住原有行為，第一次就通過） -> verify: `npm test`
+- [x] 原文引用預設只顯示核對沒通過的與第一段，其餘收起 -> verify: `npm test`
+  ```
+  紅燈：2 個失敗（引用散在各項下面，各自收成「原文 ▸」）
+  ```
+- [x] 四種寬度都沒有水平捲軸；手機上可以按的東西至少 44px 高 -> verify: `npm run build && npm run test:scripts`（`scripts/detail.test.mjs`）
+  ```
+  紅燈：actual: [ '← 回列表' ]（「回列表」不到 44px）
+  ```
+
+全部：`npm test` 36 個通過、`npm run test:scripts` 20 個通過。
+
+這一段的「Claude 自行決定」：
+
+- 核對通過的原文集中到「原文出處」，不再跟在每一項下面；同一句支持好幾項時合成一段。核對沒通過的仍放在那一項旁邊（範例圖的做法；ADR-106 4 丙的「沒通過的直接顯示」不變）。缺點：想對照某一項的原文要往下捲。
+- 說明的原文仍一律顯示（ADR-100），區塊標題改成「這是什麼獎學金」。
+- 要交的文件不做範例圖上的勾選框：勾了不會存，重新整理就不見，會讓人誤會。
+- 適合度放在最上面、整個寬度一塊，手機上不用捲到最後才看到；範例圖是放在右欄。
+- `components/ui/tabs.tsx` 還有通知頁在用，先不移除。
 
 ### 段 5：今天頁（`pages/Today.tsx`）
 

@@ -98,3 +98,23 @@ test('首頁的大圖不裁切：手機與桌機寬度，五個城市名都在�
     await page.close()
   }
 })
+
+// 開首頁，回傳分頁。下面幾個測試都從這裡開始
+const openHome = async (options = {}) => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 900 }, ...options })
+  await page.goto(app.url, { waitUntil: 'networkidle' })
+  return page
+}
+
+// 讀的是動畫設定好的延遲，不是量時間，所以電腦再忙結果都一樣
+test('打開首頁，四條航線依序出發，每 0.4 秒一條，每條飛 1.2 秒', async () => {
+  const page = await openHome()
+  const flights = await page.locator('section svg:visible .route-line').evaluateAll((lines) =>
+    lines.map((line) => {
+      const style = getComputedStyle(line)
+      return [style.animationDelay, style.animationDuration].map((value) => value.split(', ')[0])
+    }),
+  )
+  assert.deepEqual(flights, [['0s', '1.2s'], ['0.4s', '1.2s'], ['0.8s', '1.2s'], ['1.2s', '1.2s']])
+  await page.close()
+})

@@ -159,3 +159,48 @@ test('減少動態效果時不播動畫，四條亮橘線與城市點直接看�
   assert.deepEqual(shown, { opacity: Array(8).fill('1'), animations: 0 })
   await page.close()
 })
+
+// 發射的順序
+const BERLIN = 2
+
+// 讓正在播的航線立刻播完，之後再出現的動畫就一定是互動觸發的
+const finishFlights = (page) =>
+  page.locator('section svg:visible').evaluate((svg) => svg.getAnimations({ subtree: true }).forEach((animation) => animation.finish()))
+
+// 等到有航線在飛，回傳是哪幾條（0 是巴黎）、各自等幾秒才出發；等了 5 秒都沒有就回傳空的清單
+const flightsAfterMove = async (page) => {
+  const found = await page.waitForFunction(() => {
+    const svg = [...document.querySelectorAll('section svg')].find((each) => each.checkVisibility())
+    const flights = [...svg.querySelectorAll('.route-line')].flatMap((line, route) =>
+      line.getAnimations().length > 0 ? [{ route, delay: getComputedStyle(line).animationDelay.split(', ')[0] }] : [],
+    )
+    return flights.length > 0 && flights
+  }, undefined, { timeout: 5000 }).catch((error) => {
+    if (error.name !== 'TimeoutError') throw error
+  })
+  return found ? found.jsonValue() : []
+}
+
+// 畫面上的座標：城市點的中心、城市名稱的中心、航線的正中間
+const centerOf = async (locator) => {
+  const box = await locator.boundingBox()
+  return [box.x + box.width / 2, box.y + box.height / 2]
+}
+const dotOf = (page, route) => centerOf(page.locator('section svg:visible .route-dot').nth(route))
+const labelOf = (page, name) => centerOf(page.locator('section svg:visible text', { hasText: name }))
+const middleOf = (page, route) =>
+  page.locator('section svg:visible .route-line').nth(route).evaluate((line) => {
+    const { x, y } = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM())
+    return [x, y]
+  })
+
+test('滑到城市點、城市名稱或航線，只有那一條重飛', async () => {
+  const page = await openHome()
+  for (const [what, [x, y]] of [['城市點', await dotOf(page, BERLIN)], ['名稱', await labelOf(page, 'BERLIN')], ['航線', await middleOf(page, BERLIN)]]) {
+    await page.mouse.move(0, 899) // 先移到圖外面
+    await finishFlights(page)
+    await page.mouse.move(x, y)
+    assert.deepEqual(await flightsAfterMove(page), [{ route: BERLIN, delay: '0s' }], `滑到柏林的${what}`)
+  }
+  await page.close()
+})

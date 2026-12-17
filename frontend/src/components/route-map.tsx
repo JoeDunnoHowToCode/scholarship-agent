@@ -14,6 +14,14 @@ const ALL_ROUTES = "all";
 const LINES = { fill: "none", stroke: "var(--primary-foreground)" } as const;
 // 俯視的飛機剪影，機頭朝右（x 正方向），中心在 (0, 0)；offset-rotate: auto 會把機頭轉向航線前進的方向
 const PLANE = "M11 0C11-1.1 9.6-1.7 8-1.7H3.2L-2.2-9.5H-4.6L-1.9-1.7H-6.4L-8.6-4.4H-10.4L-9 0L-10.4 4.4H-8.6L-6.4 1.7H-1.9L-4.6 9.5H-2.2L3.2 1.7H8C9.6 1.7 11 1.1 11 0Z";
+// 每架飛機（順序同 cities）：飛一趟幾秒、起點錯開幾秒。延遲是負的，表示一打開就已經飛了那麼久，
+// 所以淡入時四架散在航線上不同的位置，不會擠在台北
+const CRUISES = [
+  { time: 20, start: -6 },
+  { time: 23, start: -16 },
+  { time: 26, start: -12 },
+  { time: 18, start: -3 },
+];
 const LABELS = { fill: "var(--primary-foreground)", fontFamily: "var(--font-mono)", fontWeight: 500 } as const;
 
 // 一個點：圓心的位置，加上名稱與名稱的位置
@@ -145,8 +153,12 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
       {/* 巡航的飛機（見 index.css 的 .route-plane）：沿著同一條弧線（offset-path）從台北飛向城市，一直循環。
           整層不接收滑鼠，不會擋到下面的感應範圍 */}
       <g className="route-planes" pointerEvents="none">
-        {cities.map((city) => (
-          <g key={city.label} className="route-plane" style={{ offsetPath: `path("${city.path}")` }}>
+        {cities.map((city, index) => (
+          <g
+            key={city.label}
+            className="route-plane"
+            style={{ offsetPath: `path("${city.path}")`, "--plane-time": `${CRUISES[index].time}s`, "--plane-start": `${CRUISES[index].start}s` } as CSSProperties}
+          >
             <path d={PLANE} transform={`scale(${layout.planeScale})`} fill="var(--primary-foreground)" stroke="var(--primary)" strokeWidth="2.5" strokeLinejoin="round" paintOrder="stroke" />
           </g>
         ))}

@@ -187,13 +187,13 @@
   }
 }
 /* 巡航的飛機（MASTER.md 第 7 節）：亮橘線發射完（2.4 秒）才用 1 秒淡入，之後一直沿著航線飛。
-   offset-path 由 route-map.tsx 給（就是那條航線），offset-distance 從 0% 到 100% 就是從台北飛到城市 */
+   offset-path、--plane-time（一趟幾秒）、--plane-start（起點錯開幾秒）由 route-map.tsx 給；offset-path 就是那條航線，offset-distance 從 0% 到 100% 就是從台北飛到城市 */
 @media (prefers-reduced-motion: no-preference) {
   .route-planes {
     animation: show-planes 1s 2.4s both;
   }
   .route-plane {
-    animation: cruise 20s linear infinite;
+    animation: cruise var(--plane-time) linear var(--plane-start) infinite;
   }
 }
 .route-plane {

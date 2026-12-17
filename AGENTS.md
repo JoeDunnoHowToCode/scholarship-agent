@@ -33,7 +33,7 @@
 
 ## 程式規範
 
-- 目錄：`backend/app/features/<功能>/` 放路由、邏輯與資料表；`backend/app/core/{llm,notify,fetch}/` 放介面與轉接頭；`backend/app/shared/` 放 db 與 settings。
+- 目錄：`backend/app/features/<功能>/` 放路由、邏輯與資料表；`backend/app/core/{llm,notify,fetch,storage}/` 放介面與轉接頭；`backend/app/shared/` 放 db 與 settings。
 - 每個資料表另有 API 用 Pydantic 模型，API 不直接回傳 ORM 物件。
 - 存取個人資料的函式一律將 `user_id` 設為必要參數。
 - 覆寫獎學金資料與寫入變更紀錄必須在同一個交易內。

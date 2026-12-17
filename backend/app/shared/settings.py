@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # Tavily 搜尋（ADR-085）：金鑰由使用者寫進 .env；可以留空，用到搜尋時才檢查
     tavily_api_key: SecretStr | None = None
 
+    # 原文快照放哪裡（ADR-155）：local 是 backend/data/snapshots/；雲端用 gcs，並填 bucket 名稱
+    snapshot_backend: Literal["local", "gcs"] = "local"
+    gcs_snapshot_bucket: str | None = None
+    gcs_snapshot_prefix: str = ""
+
     # 網站登入驗證（ADR-154）：預設採 fail-closed Google OAuth 白名單；Vercel 禁用 local_owner
     auth_mode: Literal["google", "local_owner"] = "google"
     google_oauth_client_id: str | None = None

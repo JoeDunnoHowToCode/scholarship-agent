@@ -30,6 +30,8 @@ from app.core.fetch.base import (
 from app.core.fetch.http import HttpFetcher
 from app.core.fetch.text import content_hash, html_to_text, pdf_to_text
 from app.core.llm.gemini import GeminiLLM, LLMError, MissingApiKeyError
+from app.core.storage.base import SnapshotStore
+from app.core.storage.local import LocalSnapshotStore
 from app.features.costs.llm import gemini
 from app.features.costs.usage import TAIPEI
 from app.features.scholarships.models import MAIN_KEY, Scholarship
@@ -50,6 +52,18 @@ LinkPicker = Callable[[str, str, list[Link]], list[str]]
 
 RETRY_DAYS = {"429": 7, "403": 30}  # 被擋後幾天再試（ADR-116）；其他原因（robots.txt、captcha）等人工
 PAGINATION_INTERVAL_SECONDS = 15  # 翻頁來源每頁間隔（EACEA 11-18 在每 5 秒一頁時回 429）
+
+
+def snapshot_store() -> SnapshotStore:
+    """快照放在哪裡由設定決定（ADR-155）；讀寫快照一律從這裡拿，不直接碰 SNAPSHOT_DIR。"""
+    if settings.snapshot_backend == "local":
+        return LocalSnapshotStore(SNAPSHOT_DIR)
+    if not settings.gcs_snapshot_bucket:
+        # 不退回本機：雲端的硬碟每次重開就清空，快照會不見
+        raise RuntimeError("SNAPSHOT_BACKEND=gcs 時，要在設定裡填 GCS_SNAPSHOT_BUCKET")
+    from app.core.storage import gcs  # 用到才載入：只用本機時不需要 Google 的套件
+
+    return gcs.GcsSnapshotStore(gcs.open_bucket(settings.gcs_snapshot_bucket), settings.gcs_snapshot_prefix)
 
 
 def fetch_interval(source: Source) -> float:
@@ -133,13 +147,11 @@ def decode_html(result: FetchResult) -> str:
 
 
 def save_raw(source: Source, digest: str, result: FetchResult, is_pdf: bool) -> str:
-    """把原始檔存進 data/snapshots/<來源 id>/，回傳相對路徑。"""
+    """把原始檔存進快照插座的 <來源 id>/ 底下，回傳相對路徑（也是插座的 key）。"""
     extension = "pdf" if is_pdf else "html"
-    relative = Path(str(source.id)) / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}_{digest[:12]}.{extension}"
-    path = SNAPSHOT_DIR / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(result.content)
-    return str(relative)
+    key = f"{source.id}/{datetime.now(UTC):%Y%m%dT%H%M%SZ}_{digest[:12]}.{extension}"
+    snapshot_store().write_bytes(key, result.content, content_type=result.content_type)
+    return key
 
 
 def latest_snapshot(session: Session, source_id: int, url: str) -> Snapshot | None:

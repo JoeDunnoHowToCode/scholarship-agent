@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.dedup import normalize_url
-from app.features.sources.fetch import SNAPSHOT_DIR, latest_snapshot
+from app.features.sources.fetch import latest_snapshot, snapshot_store
 from app.features.sources.models import Discovery, Snapshot, Source, SourceKind
 from app.features.sources.seed import SEEDS
 from app.shared.db import SessionLocal
@@ -126,7 +126,7 @@ def import_programmes(session: Session) -> None:
         latest = latest_snapshot(session, catalogue.id, url)
         if latest is None:
             continue
-        html = (SNAPSHOT_DIR / latest.file_path).read_text(encoding="utf-8")
+        html = snapshot_store().read_bytes(latest.file_path).decode("utf-8")
         total = total or catalogue_total(html)
         for entry in parse_catalogue(html):
             entries.setdefault(entry.url, entry)

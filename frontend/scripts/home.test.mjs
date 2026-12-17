@@ -218,3 +218,15 @@ test('從城市點移到同一條線上，不重播', async () => {
   assert.deepEqual(flights.map((flight) => flight.route), [3])
   await page.close()
 })
+
+test('滑到台北的點或名稱，四條同時重飛', async () => {
+  const page = await openHome()
+  const home = page.locator('section svg:visible circle[stroke-width="1.5"]') // 台北外圍的圓圈
+  for (const [what, [x, y]] of [['點', await centerOf(home)], ['名稱', await labelOf(page, 'TAIPEI')]]) {
+    await page.mouse.move(0, 899)
+    await finishFlights(page)
+    await page.mouse.move(x, y)
+    assert.deepEqual(await flightsAfterMove(page), [0, 1, 2, 3].map((route) => ({ route, delay: '0s' })), `滑到台北的${what}`)
+  }
+  await page.close()
+})

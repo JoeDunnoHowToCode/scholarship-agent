@@ -12,6 +12,8 @@ const LAUNCH_GAP = 0.4;
 const ALL_ROUTES = "all";
 
 const LINES = { fill: "none", stroke: "var(--primary-foreground)" } as const;
+// 俯視的飛機剪影，機頭朝右（x 正方向），中心在 (0, 0)；offset-rotate: auto 會把機頭轉向航線前進的方向
+const PLANE = "M11 0C11-1.1 9.6-1.7 8-1.7H3.2L-2.2-9.5H-4.6L-1.9-1.7H-6.4L-8.6-4.4H-10.4L-9 0L-10.4 4.4H-8.6L-6.4 1.7H-1.9L-4.6 9.5H-2.2L3.2 1.7H8C9.6 1.7 11 1.1 11 0Z";
 const LABELS = { fill: "var(--primary-foreground)", fontFamily: "var(--font-mono)", fontWeight: 500 } as const;
 
 // 一個點：圓心的位置，加上名稱與名稱的位置
@@ -26,6 +28,7 @@ type Layout = {
   hitRadius: number; // 城市點的感應範圍（半徑）
   fontSize: number;
   letterSpacing: number;
+  planeScale: number; // 飛機放大幾倍（剪影本身約 22 個座標單位寬）
   home: Place & { radius: number; ring: number };
   cities: (Place & { path: string })[];
 };
@@ -44,6 +47,7 @@ const WIDE: Layout = {
   hitRadius: 16,
   fontSize: 13,
   letterSpacing: 1.5,
+  planeScale: 1.15,
   home: { label: "TAIPEI", x: 1090, y: 520, labelX: 1040, labelY: 562, radius: 7, ring: 16 },
   cities: [
     { label: "PARIS", x: 330, y: 205, labelX: 296, labelY: 186, path: "M1090 520Q700 110 330 205" },
@@ -67,6 +71,7 @@ const PHONE: Layout = {
   hitRadius: 23,
   fontSize: 12,
   letterSpacing: 1.2,
+  planeScale: 0.85,
   home: { label: "TAIPEI", x: 338, y: 286, labelX: 254, labelY: 290, radius: 6.5, ring: 15 },
   cities: [
     { label: "PARIS", x: 56, y: 196, labelX: 34, labelY: 222, path: "M338 286Q170 120 56 196" },
@@ -137,6 +142,15 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
           <circle className="route-dot" cx={city.x} cy={city.y} r={layout.dotRadius} fill="var(--route)" />
         </g>
       ))}
+      {/* 巡航的飛機（見 index.css 的 .route-plane）：沿著同一條弧線（offset-path）從台北飛向城市，一直循環。
+          整層不接收滑鼠，不會擋到下面的感應範圍 */}
+      <g className="route-planes" pointerEvents="none">
+        {cities.map((city) => (
+          <g key={city.label} className="route-plane" style={{ offsetPath: `path("${city.path}")` }}>
+            <path d={PLANE} transform={`scale(${layout.planeScale})`} fill="var(--primary-foreground)" stroke="var(--primary)" strokeWidth="2.5" strokeLinejoin="round" paintOrder="stroke" />
+          </g>
+        ))}
+      </g>
       {/* 台北的點畫在飛行線後面（＝疊在上面），線才不會壓到它 */}
       <circle cx={home.x} cy={home.y} r={home.radius} fill="var(--primary-foreground)" />
       <circle cx={home.x} cy={home.y} r={home.ring} {...LINES} strokeOpacity="0.5" strokeWidth="1.5" />

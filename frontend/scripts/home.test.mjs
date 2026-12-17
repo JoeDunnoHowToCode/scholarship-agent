@@ -204,3 +204,17 @@ test('滑到城市點、城市名稱或航線，只有那一條重飛', async ()
   }
   await page.close()
 })
+
+// 「沒有重播」不能靠等一段時間來確認。做法是接著滑到另一條線：要是剛才有重播，這時在飛的就會多出柏林
+test('從城市點移到同一條線上，不重播', async () => {
+  const page = await openHome()
+  await finishFlights(page)
+  await page.mouse.move(...(await dotOf(page, BERLIN)))
+  await flightsAfterMove(page)
+  await finishFlights(page)
+  await page.mouse.move(...(await middleOf(page, BERLIN)))
+  await page.mouse.move(...(await labelOf(page, 'STOCKHOLM')))
+  const flights = await flightsAfterMove(page)
+  assert.deepEqual(flights.map((flight) => flight.route), [3])
+  await page.close()
+})

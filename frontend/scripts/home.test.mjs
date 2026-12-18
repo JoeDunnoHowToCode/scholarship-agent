@@ -359,3 +359,28 @@ test('減少動態效果時，飛機看得到但不動，停在各自航線的 3
   assert.equal(await page.getByRole('button', { name: /飛機動畫/ }).count(), 0, '沒有東西可停，所以不顯示暫停鈕')
   await page.close()
 })
+
+test('暫停鈕在 375、768、1440 寬都不和搜尋框、標題、導覽列、城市名稱重疊，也沒有水平捲軸', async () => {
+  for (const width of [375, 768, 1440]) {
+    const page = await openHome({ viewport: { width, height: 900 } })
+    const found = await page.evaluate(() => {
+      const box = (element) => element.getBoundingClientRect()
+      const button = box(document.querySelector('button[aria-label="暫停飛機動畫"]'))
+      const others = [
+        ['搜尋框', document.querySelector('section form')],
+        ['標題', document.querySelector('section h1')],
+        ['導覽列', document.querySelector('nav[aria-label="主要導覽"]')],
+        ...[...[...document.querySelectorAll('section svg.route-map')].find((svg) => svg.checkVisibility()).querySelectorAll('text')].map((label) => [label.textContent, label]),
+      ]
+      const overlaps = others
+        .filter(([, element]) => {
+          const other = box(element)
+          return button.left < other.right && other.left < button.right && button.top < other.bottom && other.top < button.bottom
+        })
+        .map(([name]) => name)
+      return { size: [button.width, button.height], overlaps, scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth }
+    })
+    assert.deepEqual(found, { size: [44, 44], overlaps: [], scrolls: false }, `寬度 ${width}px`)
+    await page.close()
+  }
+})

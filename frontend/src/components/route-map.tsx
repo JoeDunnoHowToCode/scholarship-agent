@@ -2,6 +2,7 @@
 // 純裝飾，所以 aria-hidden（螢幕閱讀器會略過）。寬螢幕與手機各一張構圖，用 640px 斷點切換顯示哪一張。
 // 圖一律完整顯示（meet），不裁切：任何寬度五個城市都看得到；經緯線故意畫得比圖大，並讓它超出圖的範圍
 // （overflow-visible），所以大圖區再寬再高，背景的線都鋪得滿。
+// 兩張圖都有 route-map 這個 class，測試用它找到地圖（大圖區裡還有暫停鈕的小圖示，也是 svg）。
 // 顏色用樣式變數：--primary-foreground 是米白、--route 是亮橘；大圖在淺色與深色模式下相同。
 
 import { useState, type CSSProperties, type PointerEvent } from "react";
@@ -92,8 +93,8 @@ const PHONE: Layout = {
 export function RouteMap() {
   return (
     <>
-      <RouteMapSvg layout={WIDE} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 hidden size-full overflow-visible sm:block" />
-      <RouteMapSvg layout={PHONE} preserveAspectRatio="xMidYMin meet" className="absolute inset-0 size-full overflow-visible sm:hidden" />
+      <RouteMapSvg layout={WIDE} preserveAspectRatio="xMidYMid meet" className="route-map absolute inset-0 hidden size-full overflow-visible sm:block" />
+      <RouteMapSvg layout={PHONE} preserveAspectRatio="xMidYMin meet" className="route-map absolute inset-0 size-full overflow-visible sm:hidden" />
     </>
   );
 }

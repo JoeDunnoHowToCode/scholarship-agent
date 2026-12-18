@@ -16,13 +16,13 @@ const ALL_ROUTES = "all";
 const LINES = { fill: "none", stroke: "var(--primary-foreground)" } as const;
 // 俯視的飛機剪影，機頭朝右（x 正方向），中心在 (0, 0)；offset-rotate: auto 會把機頭轉向航線前進的方向
 const PLANE = "M11 0C11-1.1 9.6-1.7 8-1.7H3.2L-2.2-9.5H-4.6L-1.9-1.7H-6.4L-8.6-4.4H-10.4L-9 0L-10.4 4.4H-8.6L-6.4 1.7H-1.9L-4.6 9.5H-2.2L3.2 1.7H8C9.6 1.7 11 1.1 11 0Z";
-// 每架飛機（順序同 cities）：飛一趟幾秒、起點錯開幾秒。延遲是負的，表示一打開就已經飛了那麼久，
+// 每架飛機（順序同 cities）：飛一趟幾秒、起點錯開幾秒、減少動態效果時停在航線的百分之幾。延遲是負的，表示一打開就已經飛了那麼久，
 // 所以淡入時四架散在航線上不同的位置，不會擠在台北
 const CRUISES = [
-  { time: 20, start: -6 },
-  { time: 23, start: -16 },
-  { time: 26, start: -12 },
-  { time: 18, start: -3 },
+  { time: 20, start: -6, rest: "32%" },
+  { time: 23, start: -16, rest: "66%" },
+  { time: 26, start: -12, rest: "48%" },
+  { time: 18, start: -3, rest: "20%" },
 ];
 const LABELS = { fill: "var(--primary-foreground)", fontFamily: "var(--font-mono)", fontWeight: 500 } as const;
 
@@ -92,7 +92,8 @@ const PHONE: Layout = {
 };
 
 export function RouteMap() {
-  // 飛機一直巡航，所以要能暫停（WCAG 2.2.2）。只暫停飛機；不記住，重新整理後恢復飛行
+  // 飛機一直巡航，所以要能暫停（WCAG 2.2.2）。只暫停飛機；不記住，重新整理後恢復飛行。
+  // 減少動態效果時飛機本來就不動，沒有東西可停，所以按鈕不顯示（motion-reduce:hidden）
   const [paused, setPaused] = useState(false);
   // 和前面的 class 之間留空白：黏在一起（sm:block${...}）時 Tailwind 認不出 sm:block，不會產生那條樣式
   const pausedClass = paused ? "planes-paused" : "";
@@ -105,7 +106,7 @@ export function RouteMap() {
         type="button"
         aria-label={paused ? "繼續飛機動畫" : "暫停飛機動畫"}
         onClick={() => setPaused(!paused)}
-        className="absolute right-4 bottom-4 flex size-11 cursor-pointer items-center justify-center rounded-full border border-primary-foreground/45 bg-primary/70 text-primary-foreground outline-none hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-route"
+        className="absolute right-4 bottom-4 flex size-11 cursor-pointer items-center justify-center rounded-full border border-primary-foreground/45 bg-primary/70 text-primary-foreground outline-none hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-route motion-reduce:hidden"
       >
         {paused ? <Play className="size-4 fill-current" aria-hidden="true" /> : <Pause className="size-4 fill-current" aria-hidden="true" />}
       </button>
@@ -172,7 +173,7 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
           <g
             key={city.label}
             className="route-plane"
-            style={{ offsetPath: `path("${city.path}")`, "--plane-time": `${CRUISES[index].time}s`, "--plane-start": `${CRUISES[index].start}s` } as CSSProperties}
+            style={{ offsetPath: `path("${city.path}")`, "--plane-time": `${CRUISES[index].time}s`, "--plane-start": `${CRUISES[index].start}s`, offsetDistance: CRUISES[index].rest } as CSSProperties}
           >
             <path d={PLANE} transform={`scale(${layout.planeScale})`} fill="var(--primary-foreground)" stroke="var(--primary)" strokeWidth="2.5" strokeLinejoin="round" paintOrder="stroke" />
           </g>

@@ -713,6 +713,7 @@
 - 決定：資料庫放 Cloud SQL for PostgreSQL；程式照舊用 SQLAlchemy 與 Alembic，只換連線設定
 - 理由：用得到使用者的 Google 額度；Firebase Data Connect 底層也是它；有台灣機房（asia-east1）。沒選的是 Supabase（免費 500 MB、一週沒動靜會暫停）與 Neon（免費 1 GB、閒置 5 分鐘休眠、亞洲只有新加坡）。Firestore 不是 PostgreSQL，要重寫資料層，不列入
 - 後果：額度用完後每月約 US$9.37 起（最小規格，不在 SLA 內）；查到的 pgvector 是 0.8.1，比本機 0.8.7 舊，上線前要在 Cloud SQL 跑一次完整測試；從 Vercel 連過去要用 Google 的連線方式與服務帳號，金鑰放環境變數、不進 git
+- 更新（2026-12-18）：已由 ADR-162 取代，改用 Neon；以上保留當時的紀錄
 
 ### ADR-147 抽取模型維持 Gemini 3.5 Flash-Lite（ADR-015 的比較結果；原誤編為重複的 ADR-100，2026-12-12 補編）
 - 決定：抽取、評分與 agent 繼續用 Gemini 3.5 Flash-Lite，不換成 3.1 Flash-Lite
@@ -789,13 +790,18 @@
 - 理由：agent 與使用者共用同一個 GitHub 帳號，標籤本來就無法證明是誰加的；使用者已經在對話裡同意，還要再到 GitHub 加一次標籤是重複
 - 後果：CI 無法確認使用者真的同意過，只能靠 issue 裡記下的原話事後查；只有 `approved` 標籤的舊 issue 若再開 PR，R2 會失敗，要換成 `from-plan`
 
+### ADR-162 雲端資料庫改用 Neon 免費方案（新加坡），取代 ADR-146 的 Cloud SQL（#44，使用者 2026-12-18 選 B）
+- 決定：雲端 PostgreSQL 放 Neon 免費方案，機房 `aws-ap-southeast-1`（新加坡），PostgreSQL 17，運算固定最小的 0.25 CU；程式照舊用 SQLAlchemy、Alembic 與 psycopg，只換連線網址，不新增套件
+- 理由：想省錢。Cloud SQL 台灣區最小規格每月約 US$9.37（主機 US$7.665＋10 GB 硬碟 US$1.70），經 Firebase 開可以先免費 3 個月；暫停主機仍要付固定 IP 與硬碟，約 US$9.00。Neon 免費方案 US$0、沒有期限、不用信用卡：每個專案 1 GB 容量（12-17 本機 172 MB）、每月 100 CU-小時（0.25 CU 可開 400 小時；12-14 到 12-16 每天的檢查加總約 3–7 小時）；pgvector 0.8.7 和本機相同。沒選的是 A（Cloud SQL 經 Firebase 試用，3 個月後每月約 US$9.37，試用預設 PostgreSQL 18、不能自動備份）與 C（先用 Cloud SQL，3 個月後再搬 Neon，要搬兩次）。Firestore 要重寫資料層（19 張表、55 個程式檔），不列入
+- 後果：架構審查——(1) 機房從台灣改到新加坡：從台灣連線約 52 毫秒（台灣區約 12 毫秒），ADR-153 寫的「與 Cloud SQL 同區零跨區延遲」不再成立；Cloud Run Jobs 照舊放 `asia-east1`，階段 4 要量整輪檢查變慢多少，Vercel 函式區域改選新加坡；(2) 免費上限：容量滿 1 GB 後不能寫入（12-12 的 139 MB 到 12-17 的 172 MB，粗估約 4 個月），每月 CU-小時或 5 GB 流量用完會停到下個月；超過時改不改成 Launch（沒有月費，每 CU-小時 US$0.106、每 GB-月 US$0.35）屬付費門檻，要先問使用者；(3) 閒置 5 分鐘自動暫停，下一次查詢要等它醒來（官方說數百毫秒，未實測）；(4) 不能用 Google 額度；(5) 免費方案只能還原 6 小時內的狀態、只有 1 個手動快照、沒有排程備份，要自己定期 `pg_dump`；(6) 個人資料會存在 Google 以外的第三方（Neon），階段 6 改 ADR-001 時一併寫進限制條件；(7) 不再需要 `cloud-sql-python-connector` 與連資料庫用的 GCP 服務帳號
+
 ## 待決定
 
 | # | 題目 | 什麼時候決定 |
 | --- | --- | --- |
 | 29 | Telegram 接收方式：長輪詢或 Webhook | v1.1 前 |
 | 10 | 本地模型執行環境 | 加入本地模型時 |
-| 44 | 部署演進路線：v1 全部上雲已定案（ADR-145 Vercel、ADR-146 Cloud SQL、ADR-153 Cloud Run Jobs＋Scheduler、ADR-154 公開唯讀＋Google OAuth 白名單＋`users` 表、ADR-155 GCS 台灣快照）；剩下 v2 多人公開版的問答模型與配額（ADR-052） | v2 多人公開版前 |
+| 44 | 部署演進路線：v1 全部上雲已定案（ADR-145 Vercel、ADR-162 Neon（取代 ADR-146 Cloud SQL）、ADR-153 Cloud Run Jobs＋Scheduler、ADR-154 公開唯讀＋Google OAuth 白名單＋`users` 表、ADR-155 GCS 台灣快照）；剩下 v2 多人公開版的問答模型與配額（ADR-052） | v2 多人公開版前 |
 | 58 | RAG 剩下的題目（說明在 `docs/rag-decisions.md`，已決定的是 ADR-121–139）：C2 段落大小、R2 取幾段、R4 重排序、R6 問句改寫 | ADR-138 的評估數字出來後 |
 
 ## 待決定題目的筆記

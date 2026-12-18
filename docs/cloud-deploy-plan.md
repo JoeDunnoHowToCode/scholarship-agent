@@ -2,6 +2,8 @@
 
 狀態：**已核准**（2026-12-15，使用者於 Gate 1 核准）
 
+修訂：2026-12-18 使用者改選 Neon 免費方案（`ADR-162`，取代 `ADR-146` 的 Cloud SQL），階段 3、5、6 與相關門檻、測試、清單已跟著改。
+
 - **軌道**：一般功能（Gate 1–3，拆分為階段 0–6 共 7 個獨立 Issue／PR 推進）
 - **基準狀態**：遠端 `main` 為 `54c7951`（PR #39 `ADR-148`–`152`、PR #41 更新鈴鐺遷移 `e7b2c4d9a1f0`、PR #43 `auto-sync-main` hook 均已合併）；尚未修改任何程式碼、未更動雲端設定、未啟用任何付費服務
 - **預估總工時**：約 16–22 小時（可分批合併，每個階段獨立驗證）
@@ -11,7 +13,7 @@
 
 ## 一、已拍板架構與新增 ADR（階段 0 寫入 `docs/adr.md`）
 
-既有已提交決策：`ADR-145`（全部上雲，網頁與 API 放 Vercel）、`ADR-146`（資料庫用 Cloud SQL for PostgreSQL 台灣 `asia-east1`）、`ADR-147`（抽取模型維持 `gemini-3.5-flash-lite`）。階段 0 將追加下列 3 條 ADR 並更新待決定 `#44`：
+既有已提交決策：`ADR-145`（全部上雲，網頁與 API 放 Vercel）、`ADR-146`（資料庫用 Cloud SQL for PostgreSQL 台灣 `asia-east1`；2026-12-18 由 `ADR-162` 改為 Neon 新加坡）、`ADR-147`（抽取模型維持 `gemini-3.5-flash-lite`）。階段 0 將追加下列 3 條 ADR 並更新待決定 `#44`：
 
 ### ADR-153 雲端背景工作與排程改用 Cloud Run Jobs + Cloud Scheduler，移除雲端 Redis／RQ（#44，使用者選 1B，修改 ADR-004、006，定案 ADR-118）
 - **決定**：雲端背景抓取／抽取／評分／通知／發掘（`new_url`）改跑在 `asia-east1` 的 **GCP Cloud Run Jobs**，由 **Cloud Scheduler（`Asia/Taipei`）** 每日定時觸發；移除雲端 Redis 與 RQ，改用 PostgreSQL `run_sources` 表追蹤每輪各來源執行結果；網頁 `PUT /api/profile` 觸發的重評分由 Vercel API 呼叫 Cloud Run Jobs `:run` REST API 啟動單次評分 Job。
@@ -40,9 +42,9 @@
 | --- | --- | --- |
 | **1. 資料庫遷移** | 階段 1 | 新增 `users` 表（`id`, `google_sub`, `email`, `role`, `created_at`），預留 `id = 1`（sequence 從 `2` 起算，不硬寫佔位 Email） |
 | **1. 資料庫遷移** | 階段 4 | 新增 `run_sources` 表（`id`, `run_id`, `source_id`, `status`, `detail`, `error`, `attempts`, `finished_at`） |
-| **5. 付費雲端服務** | 階段 2–5 | GCS `asia-east1`（約 US$0.02／月）、Cloud SQL PG 17 `db-f1-micro`（額度用完後約 US$9.37／月；**建置前先設帳單預算警示**）、Cloud Run Jobs + Scheduler（預期免費層級內）、Vercel Hobby（US$0／月） |
+| **5. 付費雲端服務** | 階段 2–5 | GCS `asia-east1`（約 US$0.02／月）、Neon 免費方案 PG 17（US$0；超過 1 GB、每月 100 CU-小時或 5 GB 流量要改付費方案前先問使用者）、Cloud Run Jobs + Scheduler（預期免費層級內）、Vercel Hobby（US$0／月） |
 | **6. 依賴套件** | 階段 1 | 前端修補 6 漏洞（升 `react-router@8.5.4`、`shadcn@4.24.1`、`npm audit fix`）；後端將 `uv.lock` 既有 `google-auth` 明確列進 `pyproject.toml`（0 新下載） |
-| **6. 依賴套件** | 階段 2–3 | 後端新增 `google-cloud-storage`（階段 2）與 `cloud-sql-python-connector[psycopg]`（階段 3） |
+| **6. 依賴套件** | 階段 2–3 | 後端新增 `google-cloud-storage`（階段 2）；階段 3 改用 Neon 後不新增套件 |
 | **8. 全專案慣例** | 階段 0、6 | 追加 `ADR-153`–`155`（階段 0）；正式切入真實個資前更新 `ADR-001` 與 `AGENTS.md` 限制條件文字（階段 6） |
 
 ---
@@ -102,12 +104,18 @@
   7. `backend/app/features/scholarships/replay.py`（離線重播工具相容本機與插座）
 - 新增上傳與驗證腳本 `backend/scripts/sync_snapshots.py`：比對已存在物件雜湊增量上傳，完成後核對檔案總數（5,694 檔）與抽樣雜湊（待取得 GCP 專案後執行實際上傳）。
 
-#### 階段 3：Cloud SQL PostgreSQL 17 建置與 pgvector 0.8.5 相容性測試（約 2–3 小時，*需先提供 4 項 GCP 資訊並設帳單警示*）
-- 新增依賴 `cloud-sql-python-connector[psycopg]`。
+#### 階段 3：Neon PostgreSQL 17 建置與相容性測試（新加坡 `aws-ap-southeast-1`，約 2–3 小時，*使用者先建立 Neon 帳號與專案*）
+- 2026-12-18 改版：資料庫由 Cloud SQL 改為 Neon 免費方案（`ADR-162`），不新增 `cloud-sql-python-connector`，也不需要連資料庫用的 GCP 服務帳號。
+- 使用者自己做（帳號、密碼與連線網址都不經過對話）：
+  1. 建立 Neon 帳號與專案：機房 `aws-ap-southeast-1`、PostgreSQL 17、運算固定 0.25 CU（自動調整的最小值與最大值都設 0.25）。
+  2. 在專案裡建一個只放假資料的資料庫 `scholar_test`。
+  3. 把兩條連線網址寫進 `backend/.env`：主機名稱有 `-pooler` 的給網頁 API，直接連線的給 Alembic 與背景工作。
 - 更新 `backend/app/shared/settings.py`、`backend/app/shared/db.py` 與 `backend/migrations/env.py`：
-  - 抽出 `build_engine(poolclass=...)`：若設 `CLOUD_SQL_INSTANCE`，以 `Connector(refresh_strategy="lazy")` 建立連線；支援 `db_pool_mode="serverless"`（`NullPool` 或 `pool_size=1, max_overflow=1, pool_pre_ping=True`）避免 Vercel 冷啟動撐爆 `db-f1-micro` 連線數上限。
-- 於使用者指定 GCP 專案（`asia-east1`）建立測試用 Cloud SQL PG 17 實例（**密碼與服務帳號金鑰由使用者寫入 `backend/.env`／Secret Manager，絕不貼進對話**）。
-- 對 Cloud SQL 測試庫執行 `alembic upgrade head`、查詢 `pg_extension` 確認 `vector` 版本（預期 `0.8.5`）、執行種子資料與完整 `pytest`（驗證 `VECTOR(1536)` 寫入、`cosine_distance()` 搜尋與去重全綠）。
+  - 抽出 `build_engine()`：照舊用 `DATABASE_URL`；`db_pool_mode="serverless"` 時改用 `NullPool`，避免 Vercel 每個請求各開一組連線池。
+  - 新增可選的 `DATABASE_DIRECT_URL`：有設定時 Alembic 改用它，因為 Neon 的 pooled 連線（PgBouncer 交易模式）不適合跑遷移。
+  - 本機兩個新設定都不設時，行為和現在完全相同。
+- 對 `scholar_test` 執行 `alembic upgrade head`、查詢 `pg_extension` 確認 `vector` 版本（預期 `0.8.7`）、執行種子資料、`scripts/ci_sample_data.py` 與完整 `pytest`（驗證 `VECTOR(1536)` 寫入、`cosine_distance()` 搜尋與去重全綠）。
+- 量測並記錄：完整 `pytest` 的時間（本機與 Neon 各一次）、100 次 `SELECT 1` 的平均往返時間、閒置 5 分鐘後第一次查詢的等待時間，以及 Neon 主控台上的 CU-小時與容量用量。
 
 #### 階段 4：Cloud Run Jobs、Cloud Scheduler 與資料庫追蹤（約 4–5 小時）
 - 新增 `run_sources` 遷移與 ORM 模型，並新增 `backend/app/features/pipeline/cloud.py`：
@@ -115,31 +123,36 @@
   - `score` 子命令：單獨執行 `score_today` + `send_events`。
 - 更新 `backend/app/features/profiles/api.py` 的 `score_soon()`：依 `settings.worker_mode: Literal["rq", "cloud_run", "inline"]` 分派；`cloud_run` 模式直接以既有 `google-auth` + `httpx` 呼叫 Cloud Run Jobs v2 `:run` REST API（不額外安裝大型 `google-cloud-run` SDK）。
 - 解除 Mac 綁定：`online_check_url` 允許設空字串跳過 `captive.apple.com`；雲端模式調整 `backend/app/features/pipeline/jobs.py` 與 `backend/app/features/pipeline/report.py` 的斷路器／日誌提示文案；日誌輸出 `stdout` 給 Cloud Logging；另確認 `backend/app/main.py` 的 `GET /health` 僅回傳 `{"status": "ok"}`、未探測 Redis，移除雲端 Redis 後維持純活體檢查不中斷。
+- 背景工作用 Neon 的直接連線網址；端對端實跑時一併記錄整輪時間（和本機比，看新加坡機房的延遲影響多大）與 Neon 流量用量（免費每月 5 GB）。
 - 新增 `backend/Dockerfile` 建置並部署 Cloud Run Jobs（`daily`、`score`）與 Cloud Scheduler（`Asia/Taipei`）；以少數測試來源實測完整管線並量測雲端 IP 的 403/429 阻擋率（`#44` 風險驗證）。
 
 #### 階段 5：Vercel 部署網頁與 FastAPI（Staging 測試環境，約 2–3 小時）
 - 新增 `vercel.json` 與 FastAPI 入口設定，由 Vercel CDN 提供 `frontend/dist`（含 SPA fallback）、由 Python Function 承接 `/api/*` 與 `/health`（保留本機 `app.frontend()` 運作）；明確依 Vercel Python Runtime 官方標準上限 500 MB（Node 等其他執行環境為 250 MB），透過 `.vercelignore` 與 `vercel.json` `excludeFiles` 排除 `backend/tests/`、`docs/`、`backend/data/`（含 926 MB `snapshots/`）與前端開發檔，確保實際未壓縮 bundle 遠低於上限。
-- 設定 Vercel 環境變數（連向 Cloud SQL 測試庫與 GCS bucket）及 Google OAuth Redirect URI。
+- 設定 Vercel 環境變數（連向 Neon `scholar_test` 的 pooled 網址與 GCS bucket）及 Google OAuth Redirect URI；函式區域設為新加坡 `sin1`，靠近 Neon（Hobby 方案能不能指定區域，設定前先查官方文件）。
 - 於 Preview 網址執行自動化煙霧驗證（公開路由回 `200`、全部受保護端點未登入回 `401`，並以 Playwright 驗證未登入公開頁面渲染與關鍵字搜尋），以及完成人工端對端檢核（Google 白名單登入、改假個資觸發 Cloud Run `score` Job、問答、設定頁與更新鈴鐺）。
 
 #### 階段 6：修改 ADR-001、匯入真實資料與正式切換（約 1–2 小時）
 - 開立獨立 PR 更新 `docs/adr.md`（`ADR-001` 限制條件改為「個人資料僅存於受登入保護的個人雲端實例，不對未登入者公開；送給第三方 AI／搜尋的內容仍依 ADR-012、055、087 限縮」）與 `AGENTS.md`（順手修正第 3、10 行誤寫的 `ADR-146、147` → `ADR-145、146`）。
 - 確認 AI Studio 每月費用上限 `429` 狀態（12-12 紀錄）是否已解除。
-- 安全匯入真實資料庫與切換正式環境（相容 Cloud SQL 非 superuser，不使用 `--disable-triggers`）：
+- 安全匯入真實資料庫與切換正式環境（相容 Neon 的非 superuser 角色，不使用 `--disable-triggers`）：
   1. 停掉本機 `launchd` 並先以 `pg_dump -Fc` 留存本機完整備份。
   2. **先於本機執行 `uv run alembic upgrade head`**，確認本機與雲端 `alembic current` 版本完全一致（已含階段 1 `users` 與階段 4 `run_sources`）。
-  3. 於 Cloud SQL 建立**全新空白正式庫**（如 `scholar_prod`，保留階段 3–5 的測試庫不動作退路）並預先啟用 `vector` 擴充（`0.8.5`），再以 `pg_dump --format=custom --no-owner --no-privileges --exclude-table=run_sources` 匯出本機並以 `pg_restore --no-owner --no-privileges` 匯入正式庫；若改匯入已預先建好 schema 的資料庫，則改用 `--data-only` 且明確排除 `alembic_version` 與 `users`，避免版本表衝突與覆蓋權限紀錄。
-  4. 還原後驗證 `alembic current`、`pg_extension`（`vector`）、主要資料表筆數與 `IDENTITY` sequence 校準（包含 `users` 表 identity sequence `>= 2`，無須手動塞入佔位 Email；切正式後由擁有者透過執行期環境變數 `ALLOWED_ADMIN_EMAILS` 完成首次 Google OAuth 登入自動建立 `id = 1` 並綁定 `google_sub`）。
-  5. 補跑一次增量 GCS 快照同步，正式切至 Vercel Production 與啟用 Cloud Scheduler。
+  3. 於 Neon 同一專案建立**全新空白正式庫**（如 `scholar_prod`，保留階段 3–5 的測試庫不動作退路）並預先啟用 `vector` 擴充（`0.8.7`），再以 `pg_dump --format=custom --no-owner --no-privileges --exclude-table=run_sources` 匯出本機並以 `pg_restore --no-owner --no-privileges` 匯入正式庫；若改匯入已預先建好 schema 的資料庫，則改用 `--data-only` 且明確排除 `alembic_version` 與 `users`，避免版本表衝突與覆蓋權限紀錄。
+  4. 確認專案總容量（`scholar_test` 也算在內）仍低於免費的 1 GB；要刪測試庫騰空間時先問使用者（門檻 2）。
+  5. 還原後驗證 `alembic current`、`pg_extension`（`vector`）、主要資料表筆數與 `IDENTITY` sequence 校準（包含 `users` 表 identity sequence `>= 2`，無須手動塞入佔位 Email；切正式後由擁有者透過執行期環境變數 `ALLOWED_ADMIN_EMAILS` 完成首次 Google OAuth 登入自動建立 `id = 1` 並綁定 `google_sub`）。
+  6. 補跑一次增量 GCS 快照同步，正式切至 Vercel Production 與啟用 Cloud Scheduler。
 - 連續觀測 3–7 天每日報告、雲端 IP 阻擋率與帳單警示；穩定後另開收尾 PR 移除不再使用的 `rq`/`redis`/`launchd.py`，執行 `scripts/gen-docs.sh` 更新架構圖（`ADR-144`）並更新 `docs/progress.md`。
 
 ### 3. 邊界情況與已知風險
 - **Auth Fail-Closed**：未設 `GOOGLE_OAUTH_CLIENT_ID`／`SESSION_SECRET` 時保護區一律 `401`、`/api/auth/login` 回 `503`；若偵測到 `VERCEL` 環境變數，強制禁止 `AUTH_MODE=local_owner`。
 - **`users` 主鍵序號與白名單綁定**：遷移設定 `id`（`GENERATED BY DEFAULT AS IDENTITY`）從 `2` 起算、不在遷移預置佔位 Email；首次經 `ALLOWED_ADMIN_EMAILS` 驗證登入自動寫入 `id = 1`，之後優先比對 `google_sub`，避免誤寫佔位 Email 造成 403 鎖定或第 2 位使用者撞主鍵。
-- **`pg_restore` 與 Cloud SQL 權限／版本對齊**：Cloud SQL 非 superuser，不可依賴 `--disable-triggers`，且測試庫不與正式資料混用；匯入前本機必須先升至同版 `alembic head`，建立全新空白正式庫還原（或 `--data-only` 排除 `alembic_version` 與 `users`）並於還原後驗證 sequence 與表筆數。
+- **`pg_restore` 與 Neon 權限／版本對齊**：Neon 的角色不是 superuser，不可依賴 `--disable-triggers`，且測試庫不與正式資料混用；匯入前本機必須先升至同版 `alembic head`，建立全新空白正式庫還原（或 `--data-only` 排除 `alembic_version` 與 `users`）並於還原後驗證 sequence 與表筆數。
 - **既有測試相容**：既有的 7 支直接呼叫路由函式的測試透過 `APIRouter(dependencies=[Depends(require_admin)])` 與預設 `user: OptionalUser = None` 無痛保留；僅 3 支 `TestClient` 測試（`test_settings_api.py`、`test_costs_api.py`、`test_bell_db.py`）在現有 `db` fixture 補上 `dependency_overrides` 模擬已登入管理員。
 - **PDF 轉錄 sidecar 快取**：`documents/transcribe.py` 與 `search/index.py` 讀寫的 `<key>.transcribe-1.json` 必須納入 `SnapshotStore` 與 GCS 上傳，避免重複付費轉錄。
 - **`pr-policy` R4 合規**：在 `migrations/env.py` 註冊新 ORM 模型時以模組參考 tuple（如 `_REGISTERED_MODELS`）註冊，不使用 lint 略過註解（F401）。
+- **Neon 免費上限（`ADR-162`）**：容量滿 1 GB 後不能寫入，每月 100 CU-小時或 5 GB 流量用完會停到下個月；每個階段結束時看一次主控台用量，快到上限時先問使用者要不要改付費方案（門檻 5）。
+- **pooled 連線與 prepared statement**：psycopg 3 同一個查詢執行 5 次後會改用 prepared statement；Neon 文件說 pooled 連線支援，但還沒實測。若 Vercel 上出錯，連線參數加 `prepare_threshold=None`。
+- **跨雲延遲**：Cloud Run Jobs（台灣）到 Neon（新加坡）每次查詢約多 40 毫秒；階段 4 量整輪時間，明顯變慢再和使用者討論。
 - **雲端 IP 封鎖（`#44`）**：階段 4 實測若發現多數來源遭 403/429 擋下，須在切正式前先與使用者檢討對策（不硬切換）。
 
 ### 4. 不在本範圍（Out of Scope）
@@ -155,7 +168,7 @@
 - **新增測試檔案**：
   - `backend/tests/test_auth_api.py`：未登入 `401`、非白名單 `403`、OAuth `state` CSRF 阻擋、有效白名單登入與 Cookie 續航、HMAC 簽章篡改／過期 Cookie 一律回 `401`（以 `hmac.compare_digest` 驗簽）與重登簽發新 Cookie（防 session fixation）、公開列表／詳情剝離個資且零呼叫 `GeminiEmbedder`、`VERCEL` 環境下阻擋 `local_owner`。
   - `backend/tests/test_storage.py`：`LocalSnapshotStore`（含路徑穿越防護）、`GcsSnapshotStore`（mock GCS client 的讀／寫／缺失轉 `FileNotFoundError`）、PDF 轉錄 sidecar 快取透過 `SnapshotStore` 讀寫。
-  - `backend/tests/test_db_engine.py`：`build_engine` 依 `DATABASE_URL` 與 `CLOUD_SQL_INSTANCE` + `serverless` 模式正確組裝參數（`RefreshStrategy.LAZY`、`NullPool`）。
+  - `backend/tests/test_db_engine.py`：`build_engine` 依 `db_pool_mode` 選連線池（`serverless` 用 `NullPool`）；Alembic 有 `DATABASE_DIRECT_URL` 時優先使用，沒有時照舊用 `DATABASE_URL`。
   - `backend/tests/test_pipeline_cloud_db.py`：`run_sources` 冪等寫入、短退避重試、`unreachable` 與斷路器處理、`finish_cloud_run` 統計正確、Cloud Run `score_soon()` 觸發呼叫。
 
 ---
@@ -227,10 +240,11 @@
 - [x] 將 7 支快照模組（含 `documents/transcribe.py` sidecar 快取）改走 `SnapshotStore` -> verify: `cd backend && rg -n "SNAPSHOT_DIR" app/ && uv run pytest -q && uv run ruff check . && uv run mypy app`（輸出見 `docs/cloud-stage2-plan.md`）
 - [x] 實作並執行 `backend/scripts/sync_snapshots.py` 上傳 926 MB（5,694 檔）至 `asia-east1` 私有 GCS bucket 並驗證檔案總數與抽樣雜湊 -> verify: `cd backend && uv run python scripts/sync_snapshots.py --verify`（實際 5,993 檔、995.6 MB，全部雜湊一致；輸出見 `docs/cloud-stage2-plan.md`）
 
-### 階段 3：Cloud SQL PostgreSQL 17 與 pgvector 0.8.5 測試
-- [ ] 新增 `cloud-sql-python-connector[psycopg]` 並以 TDD 實作 `shared/db.py` 與 `migrations/env.py` 共用 `build_engine`（`RefreshStrategy.LAZY`、serverless 連線池） -> verify: `cd backend && uv run pytest tests/test_db_engine.py && uv run ruff check . && uv run mypy app`
-- [ ] 確認 GCP 帳單預算警示已設定，建立 `asia-east1` Cloud SQL PG 17 測試庫並套用全部遷移 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
-- [ ] 確認 Cloud SQL `pgvector` 版本（預期 `0.8.5`）並以假資料對 Cloud SQL 測試庫跑完整測試套件驗證向量寫入與 `cosine_distance()` -> verify: `cd backend && uv run pytest -q`
+### 階段 3：Neon PostgreSQL 17 建置與相容性測試
+- [ ] TDD 實作 `shared/db.py` 與 `migrations/env.py` 共用的 `build_engine`（`serverless` 用 `NullPool`），以及 Alembic 優先使用 `DATABASE_DIRECT_URL` -> verify: `cd backend && uv run pytest tests/test_db_engine.py && uv run ruff check . && uv run mypy app`
+- [ ] （使用者）建立 Neon 專案（`aws-ap-southeast-1`、PG 17、固定 0.25 CU）與 `scholar_test`，把兩條連線網址寫進 `backend/.env`；對 `scholar_test` 套用全部遷移 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
+- [ ] 確認 Neon `pgvector` 版本（預期 `0.8.7`），跑種子與假資料後對 `scholar_test` 跑完整測試套件，驗證向量寫入與 `cosine_distance()` -> verify: `cd backend && uv run pytest -q`
+- [ ] 量測並記錄延遲與用量（完整測試時間、100 次 `SELECT 1` 平均往返、閒置 5 分鐘後第一次查詢、主控台 CU-小時與容量） -> verify: 貼上量測輸出與主控台數字（不含連線網址）
 
 ### 階段 4：Cloud Run Jobs、Cloud Scheduler 與資料庫追蹤
 - [ ] 建立並套用 `run_sources` 資料表遷移 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
@@ -244,7 +258,7 @@
 
 ### 階段 6：ADR-001 更新、真實資料匯入與正式切換
 - [ ] 開 PR 更新 `docs/adr.md`（`ADR-001` 限制條件）與 `AGENTS.md`（同步修 `ADR-146、147` → `ADR-145、146`）並確認 AI Studio 額度狀態 -> verify: `rg -n "ADR-145|ADR-001" AGENTS.md docs/adr.md`
-- [ ] 停止本機 `launchd`、本機執行 `alembic upgrade head` 對齊版本後備份並以 `--no-owner --no-privileges --exclude-table=run_sources` 匯入全新空白 Cloud SQL 正式庫（或 `--data-only` 排除 `alembic_version` 與 `users`）、核對 `alembic current`／筆數／sequence（含 `users` sequence `>= 2`）、補跑增量 GCS 同步，並以 `ALLOWED_ADMIN_EMAILS` 完成正式環境首次 Google 登入綁定 `id = 1` -> verify: `cd backend && uv run alembic current && curl -sf https://<prod-url>/health` 並確認首輪正式每日報告送達 Telegram
+- [ ] 停止本機 `launchd`、本機執行 `alembic upgrade head` 對齊版本後備份並以 `--no-owner --no-privileges --exclude-table=run_sources` 匯入全新空白 Neon 正式庫 `scholar_prod`、確認專案總容量低於 1 GB（或 `--data-only` 排除 `alembic_version` 與 `users`）、核對 `alembic current`／筆數／sequence（含 `users` sequence `>= 2`）、補跑增量 GCS 同步，並以 `ALLOWED_ADMIN_EMAILS` 完成正式環境首次 Google 登入綁定 `id = 1` -> verify: `cd backend && uv run alembic current && curl -sf https://<prod-url>/health` 並確認首輪正式每日報告送達 Telegram
 - [ ] 連續觀測 3–7 天穩定後，另開收尾 PR 移除閒置 `rq`/`redis`/`launchd.py`、更新架構圖與 `docs/progress.md` -> verify: `bash scripts/gen-docs.sh && cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
 
 ---
@@ -255,4 +269,7 @@
 - **Auth Fail-Closed 設計**：預設 `auth_mode="google"` 且在 `VERCEL` 環境下禁用 `local_owner`，防止漏設環境變數導致無認證上線。
 - **PDF 轉錄快取納入 `SnapshotStore`**：將 `documents/transcribe.py` 的 `.transcribe-1.json` sidecar 檔與 `search/index.py` 一併改走 `SnapshotStore`，避免雲端重跑花費額外 Gemini 費用。
 - **輕量化 Cloud Run Job 觸發**：`score_soon()` 直接以既有的 `google-auth` + `httpx` 呼叫 Cloud Run Jobs v2 `:run` REST API，不額外引入龐大的 `google-cloud-run` SDK，降低 Vercel Python bundle 體積。
+- **Neon 測試庫用同一專案裡的獨立資料庫 `scholar_test`**：不用 Neon 的分支功能（免費方案的分支上限還沒查），獨立資料庫最單純；正式庫在階段 6 另建。
+- **運算固定 0.25 CU**：免費每月 100 CU-小時，開到 2 CU 只剩 50 小時，可能不夠每日檢查；0.25 CU 有 400 小時。
+- **遷移用直接連線、網頁用 pooled 連線**：遷移要長時間持有同一條連線，交易模式的連線池不適合。
 - **Alembic 連線與無 lint 略過註解匯入**：`migrations/env.py` 複用 `shared/db.py` 的 `build_engine`，新模型以模組參考 tuple 註冊，遵守 `pr-policy` R4。

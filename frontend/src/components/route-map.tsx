@@ -5,6 +5,7 @@
 // 兩張圖都有 route-map 這個 class，測試用它找到地圖（大圖區裡還有暫停鈕的小圖示，也是 svg）。
 // 顏色用樣式變數：--primary-foreground 是米白、--route 是亮橘；大圖在淺色與深色模式下相同。
 
+import { Pause, Play } from "lucide-react";
 import { useState, type CSSProperties, type PointerEvent } from "react";
 
 // 打開首頁時，每隔幾秒發射一條
@@ -91,10 +92,23 @@ const PHONE: Layout = {
 };
 
 export function RouteMap() {
+  // 飛機一直巡航，所以要能暫停（WCAG 2.2.2）。只暫停飛機；不記住，重新整理後恢復飛行
+  const [paused, setPaused] = useState(false);
+  // 和前面的 class 之間留空白：黏在一起（sm:block${...}）時 Tailwind 認不出 sm:block，不會產生那條樣式
+  const pausedClass = paused ? "planes-paused" : "";
   return (
     <>
-      <RouteMapSvg layout={WIDE} preserveAspectRatio="xMidYMid meet" className="route-map absolute inset-0 hidden size-full overflow-visible sm:block" />
-      <RouteMapSvg layout={PHONE} preserveAspectRatio="xMidYMin meet" className="route-map absolute inset-0 size-full overflow-visible sm:hidden" />
+      <RouteMapSvg layout={WIDE} preserveAspectRatio="xMidYMid meet" className={`route-map absolute inset-0 hidden size-full overflow-visible sm:block ${pausedClass}`} />
+      <RouteMapSvg layout={PHONE} preserveAspectRatio="xMidYMin meet" className={`route-map absolute inset-0 size-full overflow-visible sm:hidden ${pausedClass}`} />
+      {/* 只有圖示的按鈕要有 aria-label，螢幕閱讀器才唸得出來；size-11 是 44px，手指好按 */}
+      <button
+        type="button"
+        aria-label={paused ? "繼續飛機動畫" : "暫停飛機動畫"}
+        onClick={() => setPaused(!paused)}
+        className="absolute right-4 bottom-4 flex size-11 cursor-pointer items-center justify-center rounded-full border border-primary-foreground/45 bg-primary/70 text-primary-foreground outline-none hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-route"
+      >
+        {paused ? <Play className="size-4 fill-current" aria-hidden="true" /> : <Pause className="size-4 fill-current" aria-hidden="true" />}
+      </button>
     </>
   );
 }

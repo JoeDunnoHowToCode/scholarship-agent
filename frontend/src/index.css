@@ -199,6 +199,10 @@
 .route-plane {
   offset-rotate: auto;
 }
+/* 按了暫停鈕（route-map.tsx 在圖上加 planes-paused）：飛機停在原地，亮橘線不受影響 */
+.planes-paused .route-plane {
+  animation-play-state: paused;
+}
 @keyframes show-planes {
   from {
     opacity: 0;

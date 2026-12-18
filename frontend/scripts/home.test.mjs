@@ -331,3 +331,16 @@ test('按暫停鈕飛機停住、按鈕變「繼續飛機動畫」，再按一�
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '繼續飛機動畫')
   await page.close()
 })
+
+test('暫停飛機後，滑到城市亮橘線仍會重飛', async () => {
+  const page = await openHome()
+  await page.getByRole('button', { name: '暫停飛機動畫' }).click({ timeout: 5000 })
+  await page.mouse.move(0, 899)
+  await finishFlights(page)
+  await page.mouse.move(...(await dotOf(page, BERLIN)))
+  assert.deepEqual(await flightsAfterMove(page), [{ route: BERLIN, delay: '0s' }])
+  // 被暫停的動畫也算「有動畫」，所以還要確認柏林的亮橘線真的在播
+  const states = await page.locator('section svg.route-map:visible .route-line').nth(BERLIN).evaluate((line) => line.getAnimations().map((animation) => animation.playState))
+  assert.ok(states.length > 0 && states.every((state) => state === 'running'), `柏林亮橘線的動畫狀態：${states}`)
+  await page.close()
+})

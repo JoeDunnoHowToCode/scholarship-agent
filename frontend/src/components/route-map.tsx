@@ -2,8 +2,10 @@
 // 純裝飾，所以 aria-hidden（螢幕閱讀器會略過）。寬螢幕與手機各一張構圖，用 640px 斷點切換顯示哪一張。
 // 圖一律完整顯示（meet），不裁切：任何寬度五個城市都看得到；經緯線故意畫得比圖大，並讓它超出圖的範圍
 // （overflow-visible），所以大圖區再寬再高，背景的線都鋪得滿。
+// 兩張圖都有 route-map 這個 class，測試用它找到地圖（大圖區裡還有暫停鈕的小圖示，也是 svg）。
 // 顏色用樣式變數：--primary-foreground 是米白、--route 是亮橘；大圖在淺色與深色模式下相同。
 
+import { Pause, Play } from "lucide-react";
 import { useState, type CSSProperties, type PointerEvent } from "react";
 
 // 打開首頁時，每隔幾秒發射一條
@@ -12,6 +14,16 @@ const LAUNCH_GAP = 0.4;
 const ALL_ROUTES = "all";
 
 const LINES = { fill: "none", stroke: "var(--primary-foreground)" } as const;
+// 俯視的飛機剪影，機頭朝右（x 正方向），中心在 (0, 0)；offset-rotate: auto 會把機頭轉向航線前進的方向
+const PLANE = "M11 0C11-1.1 9.6-1.7 8-1.7H3.2L-2.2-9.5H-4.6L-1.9-1.7H-6.4L-8.6-4.4H-10.4L-9 0L-10.4 4.4H-8.6L-6.4 1.7H-1.9L-4.6 9.5H-2.2L3.2 1.7H8C9.6 1.7 11 1.1 11 0Z";
+// 每架飛機（順序同 cities）：飛一趟幾秒、起點錯開幾秒、減少動態效果時停在航線的百分之幾。延遲是負的，表示一打開就已經飛了那麼久，
+// 所以淡入時四架散在航線上不同的位置，不會擠在台北
+const CRUISES = [
+  { time: 20, start: -6, rest: "32%" },
+  { time: 23, start: -16, rest: "66%" },
+  { time: 26, start: -12, rest: "48%" },
+  { time: 18, start: -3, rest: "20%" },
+];
 const LABELS = { fill: "var(--primary-foreground)", fontFamily: "var(--font-mono)", fontWeight: 500 } as const;
 
 // 一個點：圓心的位置，加上名稱與名稱的位置
@@ -26,6 +38,7 @@ type Layout = {
   hitRadius: number; // 城市點的感應範圍（半徑）
   fontSize: number;
   letterSpacing: number;
+  planeScale: number; // 飛機放大幾倍（剪影本身約 22 個座標單位寬）
   home: Place & { radius: number; ring: number };
   cities: (Place & { path: string })[];
 };
@@ -44,6 +57,7 @@ const WIDE: Layout = {
   hitRadius: 16,
   fontSize: 13,
   letterSpacing: 1.5,
+  planeScale: 1.15,
   home: { label: "TAIPEI", x: 1090, y: 520, labelX: 1040, labelY: 562, radius: 7, ring: 16 },
   cities: [
     { label: "PARIS", x: 330, y: 205, labelX: 296, labelY: 186, path: "M1090 520Q700 110 330 205" },
@@ -67,6 +81,7 @@ const PHONE: Layout = {
   hitRadius: 23,
   fontSize: 12,
   letterSpacing: 1.2,
+  planeScale: 0.85,
   home: { label: "TAIPEI", x: 338, y: 286, labelX: 254, labelY: 290, radius: 6.5, ring: 15 },
   cities: [
     { label: "PARIS", x: 56, y: 196, labelX: 34, labelY: 222, path: "M338 286Q170 120 56 196" },
@@ -77,10 +92,24 @@ const PHONE: Layout = {
 };
 
 export function RouteMap() {
+  // 飛機一直巡航，所以要能暫停（WCAG 2.2.2）。只暫停飛機；不記住，重新整理後恢復飛行。
+  // 減少動態效果時飛機本來就不動，沒有東西可停，所以按鈕不顯示（motion-reduce:hidden）
+  const [paused, setPaused] = useState(false);
+  // 和前面的 class 之間留空白：黏在一起（sm:block${...}）時 Tailwind 認不出 sm:block，不會產生那條樣式
+  const pausedClass = paused ? "planes-paused" : "";
   return (
     <>
-      <RouteMapSvg layout={WIDE} preserveAspectRatio="xMidYMid meet" className="absolute inset-0 hidden size-full overflow-visible sm:block" />
-      <RouteMapSvg layout={PHONE} preserveAspectRatio="xMidYMin meet" className="absolute inset-0 size-full overflow-visible sm:hidden" />
+      <RouteMapSvg layout={WIDE} preserveAspectRatio="xMidYMid meet" className={`route-map absolute inset-0 hidden size-full overflow-visible sm:block ${pausedClass}`} />
+      <RouteMapSvg layout={PHONE} preserveAspectRatio="xMidYMin meet" className={`route-map absolute inset-0 size-full overflow-visible sm:hidden ${pausedClass}`} />
+      {/* 只有圖示的按鈕要有 aria-label，螢幕閱讀器才唸得出來；size-11 是 44px，手指好按 */}
+      <button
+        type="button"
+        aria-label={paused ? "繼續飛機動畫" : "暫停飛機動畫"}
+        onClick={() => setPaused(!paused)}
+        className="absolute right-4 bottom-4 flex size-11 cursor-pointer items-center justify-center rounded-full border border-primary-foreground/45 bg-primary/70 text-primary-foreground outline-none hover:bg-primary-foreground/10 focus-visible:ring-2 focus-visible:ring-route motion-reduce:hidden"
+      >
+        {paused ? <Play className="size-4 fill-current" aria-hidden="true" /> : <Pause className="size-4 fill-current" aria-hidden="true" />}
+      </button>
     </>
   );
 }
@@ -137,6 +166,19 @@ function RouteMapSvg({ layout, preserveAspectRatio, className }: { layout: Layou
           <circle className="route-dot" cx={city.x} cy={city.y} r={layout.dotRadius} fill="var(--route)" />
         </g>
       ))}
+      {/* 巡航的飛機（見 index.css 的 .route-plane）：沿著同一條弧線（offset-path）從台北飛向城市，一直循環。
+          整層不接收滑鼠，不會擋到下面的感應範圍 */}
+      <g className="route-planes" pointerEvents="none">
+        {cities.map((city, index) => (
+          <g
+            key={city.label}
+            className="route-plane"
+            style={{ offsetPath: `path("${city.path}")`, "--plane-time": `${CRUISES[index].time}s`, "--plane-start": `${CRUISES[index].start}s`, offsetDistance: CRUISES[index].rest } as CSSProperties}
+          >
+            <path d={PLANE} transform={`scale(${layout.planeScale})`} fill="var(--primary-foreground)" stroke="var(--primary)" strokeWidth="2.5" strokeLinejoin="round" paintOrder="stroke" />
+          </g>
+        ))}
+      </g>
       {/* 台北的點畫在飛行線後面（＝疊在上面），線才不會壓到它 */}
       <circle cx={home.x} cy={home.y} r={home.radius} fill="var(--primary-foreground)" />
       <circle cx={home.x} cy={home.y} r={home.ring} {...LINES} strokeOpacity="0.5" strokeWidth="1.5" />

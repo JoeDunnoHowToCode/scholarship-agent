@@ -344,3 +344,18 @@ test('暫停飛機後，滑到城市亮橘線仍會重飛', async () => {
   assert.ok(states.length > 0 && states.every((state) => state === 'running'), `柏林亮橘線的動畫狀態：${states}`)
   await page.close()
 })
+
+test('減少動態效果時，飛機看得到但不動，停在各自航線的 32%、66%、48%、20%；沒有暫停鈕', async () => {
+  const page = await openHome({ reducedMotion: 'reduce' })
+  const planes = await page.locator('section svg.route-map:visible .route-plane').evaluateAll((planes) =>
+    planes.map((plane) => ({
+      at: getComputedStyle(plane).offsetDistance,
+      opacity: getComputedStyle(plane).opacity,
+      layer: getComputedStyle(plane.parentElement).opacity,
+      animations: plane.getAnimations().length,
+    })),
+  )
+  assert.deepEqual(planes, ['32%', '66%', '48%', '20%'].map((at) => ({ at, opacity: '1', layer: '1', animations: 0 })))
+  assert.equal(await page.getByRole('button', { name: /飛機動畫/ }).count(), 0, '沒有東西可停，所以不顯示暫停鈕')
+  await page.close()
+})

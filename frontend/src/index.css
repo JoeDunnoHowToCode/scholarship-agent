@@ -186,6 +186,44 @@
     opacity: 0;
   }
 }
+/* 巡航的飛機（MASTER.md 第 7 節）：亮橘線發射完（2.4 秒）才用 1 秒淡入，之後一直沿著航線飛。
+   offset-path、--plane-time（一趟幾秒）、--plane-start（起點錯開幾秒）由 route-map.tsx 給；
+   route-map.tsx 也直接給 offset-distance（減少動態效果時停的位置），有動畫時會被動畫蓋過；offset-path 就是那條航線，offset-distance 從 0% 到 100% 就是從台北飛到城市 */
+@media (prefers-reduced-motion: no-preference) {
+  .route-planes {
+    animation: show-planes 1s 2.4s both;
+  }
+  .route-plane {
+    animation: cruise var(--plane-time) linear var(--plane-start) infinite;
+  }
+}
+.route-plane {
+  offset-rotate: auto;
+}
+/* 按了暫停鈕（route-map.tsx 在圖上加 planes-paused）：飛機停在原地，亮橘線不受影響 */
+.planes-paused .route-plane {
+  animation-play-state: paused;
+}
+@keyframes show-planes {
+  from {
+    opacity: 0;
+  }
+}
+/* 每趟前 7% 淡入、91% 之後淡出，快到城市前消失，再從台北重新出發 */
+@keyframes cruise {
+  from {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  7%,
+  91% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
 /* 系統設定「減少動態效果」的人：不播動畫，直接顯示畫好的線與亮橘的城市點 */
 @media (prefers-reduced-motion: reduce) {
   .route-line,

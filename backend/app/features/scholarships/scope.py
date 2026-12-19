@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 # 外部出資單位的關鍵字：政府、基金會、地區、公司，加上常被學校網頁介紹的知名計畫（2026-12-19 實際資料）。
 # \b 是「單字邊界」：trust 不會對到 trustee 這種長字的一部分
@@ -49,9 +50,16 @@ def other_school(provider: str | None, main_provider: str | None) -> bool:
     return not main or (own not in main and main not in own)
 
 
+# 兩段的國家尾碼（ac.uk、edu.pl、ac.za…）的第一段；不加 tldextract 套件（計畫「Agent 自行決定」第 9 點）
+SECOND_LEVEL = {"ac", "co", "edu", "org", "gov", "com", "net"}
+
+
 def school_domain(url: str) -> str:
-    """學校網域分組（尚未實作）。"""
-    return ""
+    """用網址的網域把同一所學校分成一組：education.ki.se → ki.se；www.bath.ac.uk → bath.ac.uk。"""
+    labels = (urlsplit(url).hostname or "").split(".")
+    # 最後一段是兩個字母的國碼、前一段是 ac 這類時，網域要保留三段
+    keep = 3 if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in SECOND_LEVEL else 2
+    return ".".join(labels[-keep:])
 
 
 def judge(card: Card) -> tuple[str, bool]:

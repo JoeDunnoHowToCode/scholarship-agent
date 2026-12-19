@@ -300,14 +300,47 @@
 
 ### PR 1：欄位＋規則＋回填，列出不確定的給使用者
 
-- [ ] 遷移：`scholarships.tie`、`off_site`（先讀過自動產生的腳本）-> verify: `cd backend && uv run alembic upgrade head && uv run alembic check`
-- [ ] 9 條規則判斷 `tie` 與 `off_site` -> verify: `cd backend && uv run pytest tests/test_scope.py -q`
-- [ ] 學校網域分組 -> verify: `cd backend && uv run pytest tests/test_scope.py -q -k domain`
-- [ ] 規則只填空值、不覆寫手動設定；`scope set` 指令 -> verify: `cd backend && uv run pytest tests/test_scope_db.py -q`
-- [ ] 抽取存檔後自動判斷新卡 -> verify: `cd backend && uv run pytest tests/test_scope_db.py -q -k extract`
-- [ ] 回填並印出分類統計與不確定清單（只印 id、名稱、提供者）-> verify: `cd backend && uv run python -m app.features.scholarships.scope report`
+- [x] 遷移：`scholarships.tie`、`off_site`（手寫遷移 `a2aee1c94d3f`，先套用再改 model）-> verify: `cd backend && uv run alembic upgrade head && uv run alembic check`
+  ```
+  INFO  [alembic.runtime.migration] Running upgrade f3a8d2c1b9e4 -> a2aee1c94d3f, scholarships 加「綁在哪」（tie）與「線索卡」（off_site）兩欄…
+  No new upgrade operations detected.
+  ```
+- [x] 9 條規則判斷 `tie` 與 `off_site` -> verify: `cd backend && uv run pytest tests/test_scope.py -q`
+  ```
+  8 passed in 0.01s
+  ```
+- [x] 學校網域分組 -> verify: `cd backend && uv run pytest tests/test_scope.py -q -k domain`
+  ```
+  1 passed, 7 deselected in 0.01s
+  ```
+- [x] 規則只填空值、不覆寫手動設定；`scope set` 指令 -> verify: `cd backend && uv run pytest tests/test_scope_db.py -q`
+  ```
+  4 passed, 1 warning in 0.28s
+  ```
+- [x] 抽取存檔後自動判斷新卡 -> verify: `cd backend && uv run pytest tests/test_scope_db.py -q -k extract`
+  ```
+  1 passed, 3 deselected, 1 warning in 0.14s
+  ```
+- [x] 回填並印出分類統計與不確定清單（只印 id、名稱、提供者）-> verify: `cd backend && uv run python -m app.features.scholarships.scope report`
+  ```
+  規則這次判斷了 966 張還沒有 tie 的卡
+  看得到的卡：322 張
+  綁學程：190
+  綁學校：100
+  跟人走（官網卡）：3
+  跟人走（線索卡）：14
+  綁學校（學程網站上的他校獎學金，線索卡）：5
+  不確定：10
+  綁學校的卡來自 57 個學校網域
+  ```
+  和原型完全相同；看得到的 `off_site=true` 19 張 id 和上面「線索卡」表一致。966 張含封存與重複的卡；1 張沒有來源的卡不判斷。
 - [ ] 使用者逐張決定「不確定」的卡（A/B/C），用 `scope set` 寫入 -> verify: `cd backend && uv run python -m app.features.scholarships.scope report`
-- [ ] PR 1 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+- [x] PR 1 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```
+  548 passed, 2 warnings in 9.08s
+  All checks passed!
+  Success: no issues found in 140 source files
+  ```
 
 ### PR 2：去重依類型
 
@@ -376,3 +409,8 @@
 11. 「不確定」在列表不顯示標籤，只在 `scope report` 給使用者看。
 12. 詳細頁 `siblings` 最多 20 張（Royal Holloway、Sussex 這類一頁 6 張以上，夠用）。
 13. 「同頁其他獎學金」的純文字清單（沒有卡的 116 次提及）不再顯示：它們會走找官網流程，找到就變成可點的卡；找不到的按決定 4 不顯示。
+14. （PR 1）「學程網站」用 `sources.discovery = 'catalogue'` 判斷，不寫死 `parent_id = 1`：本機資料兩者完全相同（238 個來源），但測試資料庫裡的來源 id 不固定。
+15. （PR 1）外部單位與學校用關鍵字清單判斷（`scope.py` 的 `EXTERNAL`、`SCHOOL`）；外部清單含常被學校網頁介紹的計畫名（INFN、DAAD、UFA、Fulbright、Chevening、Commonwealth、COLFUTURO、Aziz）。新網頁出現沒列到的單位時會落到「綁學校」或「綁學程」，看 `scope report` 再補。
+16. （PR 1）網域分組不列國家尾碼清單，改用通用規則：最後一段是兩字母國碼、倒數第二段是 `ac/co/edu/org/gov/com/net` 就保留三段（本機資料有 ac.uk、edu.pl、ac.be、ac.rs、ac.za、ac.ke、edu.tw）。
+17. （PR 1）`scope set` 的 `off_site`：只有選「跟人走」且來源不是政府／機構官網時為 `true`；選「綁學校」「綁學程」都是 `false`（學校頁或學程網站就是真正來源，決定 5）。
+18. （PR 1）`scope report` 先回填再統計（計畫寫「回填並印出」）；抽取存檔時在 `extract.save()` 最後判斷新卡，涵蓋所有存檔路徑。

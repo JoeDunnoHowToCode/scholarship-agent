@@ -41,7 +41,6 @@ export default function Home() {
         <div className="pointer-events-none relative mx-auto flex min-h-[656px] max-w-[1040px] flex-col justify-end gap-5 px-6 pt-24 pb-20 sm:min-h-[620px] sm:pb-16">
           <p className="font-mono text-[13px] font-semibold tracking-[0.18em] text-route">TPE → EUROPE</p>
           <h1 className="font-heading text-[clamp(38px,8vw,96px)] leading-[1.15] font-black tracking-wide">夢想，從這裡啟航</h1>
-          <p className="max-w-[520px] text-lg leading-relaxed">整理歐洲的留學獎學金：截止日、金額與申請條件，都附官方網頁的原文可以對照。</p>
           <form onSubmit={search} className="pointer-events-auto flex h-15 w-full max-w-[560px] items-center gap-2 rounded-full bg-primary-foreground pr-2 pl-6 has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-route">
             <input
               type="search"

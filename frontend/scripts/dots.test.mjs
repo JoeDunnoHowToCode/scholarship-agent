@@ -84,18 +84,23 @@ const remember = (page, selector, [x, y]) =>
     const scale = canvas.width / box.width
     window.__patch = { selector, left: Math.round((x - box.left - size / 2) * scale), top: Math.round((y - box.top - size / 2) * scale), size: Math.round(size * scale) }
     const { left, top, size: side } = window.__patch
-    window.__before = Array.from(canvas.getContext('2d').getImageData(left, top, side, side).data)
+    // 只留透明度（每個像素第 4 個值）：點的顏色固定，動了的是位置與大小，看透明度就知道
+    window.__before = Array.from(canvas.getContext('2d').getImageData(left, top, side, side).data.filter((_, index) => index % 4 === 3))
   }, { selector, x, y, size: PATCH })
 
-// 等到那一塊像素「和記下來的不同」（same = false）或「完全一樣」（same = true）；5 秒內沒等到就失敗
+// 兩次的透明度（0–255）差多少以內算「一樣」。不能要求完全一樣：Chrome 的畫布被 getImageData 讀過幾次後，
+// 會從 GPU 改用 CPU 畫，同樣的點邊緣會差一點（實測最多差 6）。被推開的點差約 37，所以 16 仍分得出來
+const TOLERANCE = 16
+
+// 等到那一塊像素「和記下來的不同」（same = false）或「一樣」（same = true）；5 秒內沒等到就失敗
 const pixelsAre = async (page, same) => {
   const ok = await page
-    .waitForFunction((same) => {
+    .waitForFunction(({ same, tolerance }) => {
       const { selector, left, top, size } = window.__patch
       const now = document.querySelector(selector).getContext('2d').getImageData(left, top, size, size).data
-      const equal = now.every((value, index) => value === window.__before[index])
+      const equal = window.__before.every((alpha, index) => Math.abs(now[index * 4 + 3] - alpha) <= tolerance)
       return equal === same
-    }, same, { timeout: 5000, polling: 50 })
+    }, { same, tolerance: TOLERANCE }, { timeout: 5000, polling: 50 })
     .then(() => true, (error) => {
       if (error.name !== 'TimeoutError') throw error
       return false

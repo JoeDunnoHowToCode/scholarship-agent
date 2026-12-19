@@ -213,3 +213,51 @@ test('切換深淺色時，點的顏色跟著換（淺色底上是深色點，�
   assert.ok(dark, `切到深色後，點的平均亮度還是 ${await dotBrightness(page)}`)
   await page.close()
 })
+
+test('效能：滑鼠動時才跑動畫迴圈，點都停下來後迴圈也停（requestAnimationFrame 不再被呼叫）', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  // 在網頁的程式執行前，把 requestAnimationFrame 包一層，數它被呼叫幾次
+  await page.addInitScript(() => {
+    window.__frames = 0
+    const original = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (callback) => {
+      window.__frames++
+      return original(callback)
+    }
+  })
+  await page.goto(visitorApp.url, { waitUntil: 'networkidle' })
+  const frames = () => page.evaluate(() => window.__frames)
+  const before = await frames()
+  await page.mouse.move(700, 300)
+  await page.mouse.move(10, 890)
+  await page.waitForFunction((before) => window.__frames > before, before, { timeout: 5000 })
+  // 每 300ms 看一次，直到兩次之間完全沒有被呼叫；迴圈一直不停就等到逾時而失敗
+  await page.waitForFunction(() => {
+    const same = window.__frames === window.__lastFrames
+    window.__lastFrames = window.__frames
+    return same
+  }, undefined, { timeout: 5000, polling: 300 })
+  await page.close()
+})
+
+test('375、768、1440 寬，淺色與深色，訪客各頁都沒有水平捲軸、沒有 console 錯誤', async () => {
+  const problems = []
+  for (const colorScheme of ['light', 'dark']) {
+    for (const width of [375, 768, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme })
+      page.on('console', (message) => {
+        // 測試的假後端沒準備的 API 回 404，瀏覽器會記一筆載入失敗，那不是網頁的錯
+        if (message.type() === 'error' && !message.text().includes('404')) problems.push(`${colorScheme} ${width}px ${page.url()}：${message.text()}`)
+      })
+      page.on('pageerror', (error) => problems.push(`${colorScheme} ${width}px ${page.url()}：${error.message}`))
+      for (const path of VISITOR_PAGES) {
+        await page.goto(visitorApp.url + path, { waitUntil: 'networkidle' })
+        await page.mouse.move(width / 2, 300) // 讓點陣動一下，動的時候也不能出錯
+        const scrolls = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
+        if (scrolls) problems.push(`${colorScheme} ${width}px /${path}：有水平捲軸`)
+      }
+      await page.close()
+    }
+  }
+  assert.deepEqual(problems, [])
+})

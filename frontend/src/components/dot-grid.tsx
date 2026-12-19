@@ -161,8 +161,14 @@ export function DotGrid({ tone, className }: { tone: keyof typeof TONES; classNa
       layout();
       step();
     });
+    // 深淺色切換時 main.tsx 會在 <html> 加上或拿掉 .dark：重讀顏色、重畫
+    const theme = new MutationObserver(() => {
+      readColors();
+      step();
+    });
     readColors();
     resize.observe(canvas);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     // passive：只讀位置，不擋捲動
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
@@ -170,6 +176,7 @@ export function DotGrid({ tone, className }: { tone: keyof typeof TONES; classNa
     document.addEventListener("mouseout", onLeave);
     return () => {
       resize.disconnect();
+      theme.disconnect();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       clearTimeout(release);

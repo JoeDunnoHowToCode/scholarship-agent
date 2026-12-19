@@ -4,7 +4,11 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from app.features.scholarships.models import MAIN_KEY, Scholarship
+from app.features.sources.models import Discovery, Source, SourceKind
 
 # 外部出資單位的關鍵字：政府、基金會、地區、公司，加上常被學校網頁介紹的知名計畫（2026-12-19 實際資料）。
 # \b 是「單字邊界」：trust 不會對到 trustee 這種長字的一部分
@@ -84,6 +88,28 @@ def judge(card: Card) -> tuple[str, bool]:
     return "school", False  # 規則 9
 
 
+OFFICIAL_KINDS = {SourceKind.GOVERNMENT, SourceKind.INSTITUTION}
+
+
+def card_of(row: Scholarship, source: Source, main_provider: str | None) -> Card:
+    """資料庫的一筆獎學金＋來源 → 判斷用的 Card。"""
+    return Card(
+        name=row.name,
+        provider=row.provider,
+        main=row.key == MAIN_KEY,
+        programme_site=source.discovery == Discovery.CATALOGUE,  # 學程網站都是從 EACEA 目錄來的
+        official_kind=source.kind in OFFICIAL_KINDS,
+        main_provider=main_provider,
+    )
+
+
 def fill(session: Session) -> int:
-    """（尚未實作）"""
-    return 0
+    """規則只填 tie 還是空白的卡（使用者用 set 決定過的不覆寫），回傳填了幾張。呼叫的人負責 commit。"""
+    rows = session.execute(
+        select(Scholarship, Source).join(Source, Scholarship.source_id == Source.id).where(Scholarship.tie.is_(None))
+    ).all()
+    # 每個來源主角的提供者，一次查完（避免每張卡各查一次）
+    mains = dict(session.execute(select(Scholarship.source_id, Scholarship.provider).where(Scholarship.key == MAIN_KEY)).tuples().all())
+    for row, source in rows:
+        row.tie, row.off_site = judge(card_of(row, source, mains.get(source.id)))
+    return len(rows)

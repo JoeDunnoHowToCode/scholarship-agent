@@ -31,3 +31,14 @@ def test_external_funder_on_programme_site_is_a_portable_lead() -> None:
                       programme_site=True, main_provider="University of Santiago de Compostela")) == ("portable", True)
     assert judge(card("INFN scholarship", "INFN", programme_site=True,
                       main_provider="Universidad de Sevilla")) == ("portable", True)
+
+
+def test_other_university_on_programme_site_is_a_school_lead() -> None:
+    # 規則 4：學程網站提到的某校獎學金，真正官網是那所學校（#5680）
+    assert judge(card("Quantum Scholarships for UGA Grenoble students", "University Grenoble Alpes",
+                      programme_site=True, main_provider="EMM-Nano Consortium")) == ("school", True)
+    # 邊界：提供者就是主角的學校（#6149）、或主角提供者是合辦名單的一部分（#6395）→ 仍是學程自己的
+    assert judge(card("Scholarship from the University of Santiago de Compostela", "University of Santiago de Compostela",
+                      programme_site=True, main_provider="University of Santiago de Compostela")) == ("programme", False)
+    assert judge(card("MAIA Consortium Grants", "University of Girona, University of Bourgogne Europe",
+                      programme_site=True, main_provider="University of Girona")) == ("programme", False)

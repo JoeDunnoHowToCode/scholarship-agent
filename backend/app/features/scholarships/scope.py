@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from sqlalchemy.orm import Session
+
 # 外部出資單位的關鍵字：政府、基金會、地區、公司，加上常被學校網頁介紹的知名計畫（2026-12-19 實際資料）。
 # \b 是「單字邊界」：trust 不會對到 trustee 這種長字的一部分
 EXTERNAL = re.compile(
@@ -80,3 +82,8 @@ def judge(card: Card) -> tuple[str, bool]:
     if external(card.name):
         return "unclear", False  # 規則 8：名稱是外部單位、提供者卻是學校，交給使用者
     return "school", False  # 規則 9
+
+
+def fill(session: Session) -> int:
+    """（尚未實作）"""
+    return 0

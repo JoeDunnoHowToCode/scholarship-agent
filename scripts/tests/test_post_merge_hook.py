@@ -48,7 +48,6 @@ def _make_main_checkout(tmp_path: Path, env: dict[str, str]) -> tuple[Path, Path
     _git(env, main, "add", "scripts/cleanup_worktrees.py", "README.md")
     _git(env, main, "commit", "-m", "init")
     _git(env, main, "push", "-u", "origin", "main")
-    _git(env, main, "config", "core.hooksPath", str(HOOKS_DIR))
     return origin, main
 
 
@@ -72,6 +71,9 @@ def test_post_merge_removes_squash_merged_worktree_after_fetching_only_main(tmp_
     _git(env, other, "push", "origin", "main")
     _git(env, other, "push", "origin", "--delete", "feature")
     new_main_sha = _git(env, other, "rev-parse", "HEAD")
+
+    # 到這步才掛上本 repo 的 hooks：.githooks 也有需要 gitleaks 的 pre-commit，提早掛會讓 CI 上的 commit 失敗
+    _git(env, main, "config", "core.hooksPath", str(HOOKS_DIR))
 
     # 模擬 Orca：只抓 main，再 merge 指定 sha（會觸發 post-merge hook）
     _git(env, main, "fetch", "origin", "main")

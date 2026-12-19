@@ -125,7 +125,11 @@ export function DotGrid({ tone, className }: { tone: keyof typeof TONES; classNa
       handle = requestAnimationFrame(frame);
     };
 
+    // 系統設定「減少動態效果」的人：只顯示不動的點。每次都重新問，使用者中途改設定也跟得上
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+
     const onMove = (event: PointerEvent) => {
+      if (still.matches) return;
       pointer = { x: event.clientX, y: event.clientY };
       start();
     };

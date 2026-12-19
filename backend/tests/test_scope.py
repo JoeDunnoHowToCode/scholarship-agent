@@ -1,0 +1,23 @@
+"""判斷「綁在哪」的規則（issue #108，docs/scholarship-scope-plan.md「規則：判斷綁在哪」）。
+
+例子都取自本機資料（2026-12-19），# 後面是卡片編號。
+"""
+
+from app.features.scholarships.scope import Card, judge
+
+
+def card(name: str, provider: str | None, *, main: bool = False, programme_site: bool = False,
+         official_kind: bool = False, main_provider: str | None = None) -> Card:
+    return Card(name=name, provider=provider, main=main, programme_site=programme_site,
+                official_kind=official_kind, main_provider=main_provider)
+
+
+def test_programme_site_main_and_own_awards_are_tied_to_the_programme() -> None:
+    # 規則 1：學程網站的主角（#17 MITRA）
+    assert judge(card("MITRA scholarship", "Université de Lille", main=True, programme_site=True)) == ("programme", False)
+    # 規則 2：名稱含 Erasmus，就算提供者是某所大學（#5405）
+    assert judge(card("Erasmus+ scholarship for studies (Madrid semester)", "PPKE",
+                      programme_site=True, main_provider="IPCVAI Consortium")) == ("programme", False)
+    # 規則 5：學程自己的其他獎學金（#2512）
+    assert judge(card("PlantHealth Consortium scholarships", "PlantHealth Consortium",
+                      programme_site=True, main_provider="PlantHealth Consortium")) == ("programme", False)

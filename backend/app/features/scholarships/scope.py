@@ -64,4 +64,6 @@ def judge(card: Card) -> tuple[str, bool]:
         return ("unclear", False) if SCHOOL.search(card.provider or "") else ("portable", False)
     if external(card.provider):
         return "portable", True  # 規則 7：學校網頁只是線索頁
+    if external(card.name):
+        return "unclear", False  # 規則 8：名稱是外部單位、提供者卻是學校，交給使用者
     return "school", False  # 規則 9

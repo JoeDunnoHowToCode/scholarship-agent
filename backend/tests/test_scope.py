@@ -3,7 +3,7 @@
 例子都取自本機資料（2026-12-19），# 後面是卡片編號。
 """
 
-from app.features.scholarships.scope import Card, judge
+from app.features.scholarships.scope import Card, judge, school_domain
 
 
 def card(name: str, provider: str | None, *, main: bool = False, programme_site: bool = False,
@@ -76,3 +76,12 @@ def test_external_name_with_school_provider_is_unclear() -> None:
     assert judge(card("Chevening Partnership Scholarships", "Loughborough University",
                       main_provider="Loughborough University")) == ("unclear", False)
     assert judge(card("COLFUTURO Scholarship Loan programme", "University of York", main=True)) == ("unclear", False)
+
+
+def test_school_domain_groups_subdomains() -> None:
+    # 子網域併成同一所學校；兩段尾碼（.ac.uk）保留三段
+    assert school_domain("https://education.ki.se/scholarships") == "ki.se"
+    assert school_domain("https://www.bath.ac.uk/campaigns/") == "bath.ac.uk"
+    # 邊界：aau.dk 與 au.dk 是不同學校，不能被併
+    assert school_domain("https://www.en.aau.dk/") == "aau.dk"
+    assert school_domain("https://masters.au.dk/") == "au.dk"

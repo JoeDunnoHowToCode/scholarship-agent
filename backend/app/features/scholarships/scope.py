@@ -49,6 +49,11 @@ def other_school(provider: str | None, main_provider: str | None) -> bool:
     return not main or (own not in main and main not in own)
 
 
+def school_domain(url: str) -> str:
+    """學校網域分組（尚未實作）。"""
+    return ""
+
+
 def judge(card: Card) -> tuple[str, bool]:
     """回傳（tie, off_site）。依計畫的順序判斷，第一條成立就停。"""
     if card.programme_site:

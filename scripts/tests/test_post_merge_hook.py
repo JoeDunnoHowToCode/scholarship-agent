@@ -92,6 +92,7 @@ def test_post_merge_exits_zero_when_fetch_fails(tmp_path: Path) -> None:
         env=env,
         capture_output=True,
         text=True,
+        check=False,
     )
 
     assert result.returncode == 0

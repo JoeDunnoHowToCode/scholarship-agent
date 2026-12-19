@@ -1,14 +1,27 @@
-"""判斷獎學金「綁在哪」（issue #108，docs/scholarship-scope-plan.md）：只用規則，不花 AI。"""
+"""判斷獎學金「綁在哪」（issue #108，docs/scholarship-scope-plan.md）：只用規則，不花 AI。
 
+用法：
+  uv run python -m app.features.scholarships.scope report          # 回填並印出統計與不確定清單
+  uv run python -m app.features.scholarships.scope set <id> <tie>  # 手動決定，規則不覆寫
+"""
+
+import argparse
 import re
+from collections import Counter
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.features.scholarships.models import MAIN_KEY, Scholarship, main_of
+from app.features.scholarships.models import (
+    MAIN_KEY,
+    Scholarship,
+    ScholarshipStatus,
+    main_of,
+)
 from app.features.sources.models import Discovery, Source, SourceKind
+from app.shared.db import SessionLocal
 
 # 外部出資單位的關鍵字：政府、基金會、地區、公司，加上常被學校網頁介紹的知名計畫（2026-12-19 實際資料）。
 # \b 是「單字邊界」：trust 不會對到 trustee 這種長字的一部分
@@ -140,6 +153,55 @@ def set_tie(session: Session, scholarship_id: int, tie: str) -> None:
     row.off_site = tie == "portable" and source.kind not in OFFICIAL_KINDS
 
 
+# 報告用的分類名稱：（tie, off_site）→ 白話
+LABELS = {
+    ("programme", False): "綁學程",
+    ("school", False): "綁學校",
+    ("portable", False): "跟人走（官網卡）",
+    ("portable", True): "跟人走（線索卡）",
+    ("school", True): "綁學校（學程網站上的他校獎學金，線索卡）",
+    ("unclear", False): "不確定",
+}
+
+
 def report(session: Session) -> list[str]:
-    """（尚未實作）"""
-    return []
+    """先用規則回填還沒判斷的卡，再列出網頁看得到的卡（不是重複、沒封存、有來源）的分類統計與「不確定」清單。
+
+    清單只印 id、名稱、提供者，不印評分理由或個人資料。呼叫的人負責 commit。
+    """
+    filled = fill(session)
+    rows = session.execute(
+        select(Scholarship, Source.url)
+        .join(Source, Scholarship.source_id == Source.id)
+        .where(Scholarship.duplicate_of.is_(None), Scholarship.status != ScholarshipStatus.ARCHIVED)
+        .order_by(Scholarship.id)
+    ).tuples().all()
+    counts = Counter((row.tie, row.off_site) for row, _ in rows)
+    lines = [f"規則這次判斷了 {filled} 張還沒有 tie 的卡", f"看得到的卡：{len(rows)} 張"]
+    lines += [f"{label}：{counts.pop(key, 0)}" for key, label in LABELS.items()]
+    lines += [f"其他 tie={tie} off_site={off_site}：{n}" for (tie, off_site), n in counts.items()]  # 例如還沒判斷的
+    schools = {school_domain(url) for row, url in rows if row.tie == "school" and not row.off_site}
+    lines.append(f"綁學校的卡來自 {len(schools)} 個學校網域")
+    lines.append("不確定清單（用 set <id> portable|school|programme 決定）：")
+    lines += [f"  #{row.id} {row.name}｜{row.provider or '（沒寫提供者）'}" for row, _ in rows if row.tie == "unclear"]
+    return lines
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="獎學金「綁在哪」（issue #108）")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("report", help="規則回填還沒判斷的卡，印出分類統計與不確定清單")
+    manual = commands.add_parser("set", help="手動決定一張卡的 tie（規則之後不覆寫）")
+    manual.add_argument("id", type=int)
+    manual.add_argument("tie", choices=TIES)
+    args = parser.parse_args()
+    with SessionLocal() as session, session.begin():
+        if args.command == "set":
+            set_tie(session, args.id, args.tie)
+            print(f"#{args.id} tie={args.tie}")
+            return
+        print("\n".join(report(session)))
+
+
+if __name__ == "__main__":
+    main()

@@ -170,10 +170,15 @@ test('手機寬度：點陣與頁面都沒有 touch-action: none，手指往上�
     )
     assert.deepEqual(blocked, [], `/${path}`)
   }
-  // 首頁比手機畫面高：用 Chrome 的觸控滑動（和真的手指一樣會經過觸控事件），從畫面中間往上滑
-  await page.goto(visitorApp.url, { waitUntil: 'networkidle' })
+  // 關於頁比手機畫面高：用 Chrome 的觸控事件模擬一根手指（按下 → 分 10 步往上移 400px → 放開），
+  // 和真的手指一樣經過瀏覽器的觸控流程，touch-action: none 或擋掉的觸控事件都會讓頁面捲不動。
+  // 不用 Input.synthesizeScrollGesture：它在 CI 的 Linux Chrome 上不會捲動
+  await page.goto(`${visitorApp.url}about`, { waitUntil: 'networkidle' })
   const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Input.synthesizeScrollGesture', { x: 187, y: 600, yDistance: -400, gestureSourceType: 'touch', speed: 2000 })
+  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 187, y }] })
+  await touch('touchStart', 600)
+  for (let step = 1; step <= 10; step++) await touch('touchMove', 600 - step * 40)
+  await touch('touchEnd')
   await page.waitForFunction(() => window.scrollY > 100, undefined, { timeout: 5000 })
   await page.close()
 })

@@ -42,7 +42,7 @@
 | --- | --- | --- |
 | **1. 資料庫遷移** | 階段 1 | 新增 `users` 表（`id`, `google_sub`, `email`, `role`, `created_at`），預留 `id = 1`（sequence 從 `2` 起算，不硬寫佔位 Email） |
 | **1. 資料庫遷移** | 階段 4 | 新增 `run_sources` 表（`id`, `run_id`, `source_id`, `status`, `detail`, `error`, `attempts`, `finished_at`） |
-| **5. 付費雲端服務** | 階段 2–5 | GCS `asia-east1`（約 US$0.02／月）、Neon 免費方案 PG 17（US$0；超過 1 GB、每月 100 CU-小時或 5 GB 流量要改付費方案前先問使用者）、Cloud Run Jobs + Scheduler（預期免費層級內）、Vercel Hobby（US$0／月） |
+| **5. 付費雲端服務** | 階段 2–5 | GCS `asia-east1`（約 US$0.02／月）、Neon 免費方案 PG 18（US$0；超過 1 GB、每月 100 CU-小時或 5 GB 流量要改付費方案前先問使用者）、Cloud Run Jobs + Scheduler（預期免費層級內）、Vercel Hobby（US$0／月） |
 | **6. 依賴套件** | 階段 1 | 前端修補 6 漏洞（升 `react-router@8.5.4`、`shadcn@4.24.1`、`npm audit fix`）；後端將 `uv.lock` 既有 `google-auth` 明確列進 `pyproject.toml`（0 新下載） |
 | **6. 依賴套件** | 階段 2–3 | 後端新增 `google-cloud-storage`（階段 2）；階段 3 改用 Neon 後不新增套件 |
 | **8. 全專案慣例** | 階段 0、6 | 追加 `ADR-153`–`155`（階段 0）；正式切入真實個資前更新 `ADR-001` 與 `AGENTS.md` 限制條件文字（階段 6） |
@@ -104,10 +104,10 @@
   7. `backend/app/features/scholarships/replay.py`（離線重播工具相容本機與插座）
 - 新增上傳與驗證腳本 `backend/scripts/sync_snapshots.py`：比對已存在物件雜湊增量上傳，完成後核對檔案總數（5,694 檔）與抽樣雜湊（待取得 GCP 專案後執行實際上傳）。
 
-#### 階段 3：Neon PostgreSQL 17 建置與相容性測試（新加坡 `aws-ap-southeast-1`，約 2–3 小時，*使用者先建立 Neon 帳號與專案*）
+#### 階段 3：Neon PostgreSQL 18 建置與相容性測試（新加坡 `aws-ap-southeast-1`，約 2–3 小時，*使用者先建立 Neon 帳號與專案*）
 - 2026-12-18 改版：資料庫由 Cloud SQL 改為 Neon 免費方案（`ADR-162`），不新增 `cloud-sql-python-connector`，也不需要連資料庫用的 GCP 服務帳號。
 - 使用者自己做（帳號、密碼與連線網址都不經過對話）：
-  1. 建立 Neon 帳號與專案：機房 `aws-ap-southeast-1`、PostgreSQL 17、運算固定 0.25 CU（自動調整的最小值與最大值都設 0.25）。
+  1. 建立 Neon 帳號與專案：機房 `aws-ap-southeast-1`、PostgreSQL 18（建立後不能改版本；本機與 CI 也用 18，見 `ADR-163`）、運算固定 0.25 CU（自動調整的最小值與最大值都設 0.25）。
   2. 在專案裡建一個只放假資料的資料庫 `scholar_test`。
   3. 把兩條連線網址寫進 `backend/.env`：主機名稱有 `-pooler` 的給網頁 API，直接連線的給 Alembic 與背景工作。
 - 更新 `backend/app/shared/settings.py`、`backend/app/shared/db.py` 與 `backend/migrations/env.py`：
@@ -240,9 +240,9 @@
 - [x] 將 7 支快照模組（含 `documents/transcribe.py` sidecar 快取）改走 `SnapshotStore` -> verify: `cd backend && rg -n "SNAPSHOT_DIR" app/ && uv run pytest -q && uv run ruff check . && uv run mypy app`（輸出見 `docs/cloud-stage2-plan.md`）
 - [x] 實作並執行 `backend/scripts/sync_snapshots.py` 上傳 926 MB（5,694 檔）至 `asia-east1` 私有 GCS bucket 並驗證檔案總數與抽樣雜湊 -> verify: `cd backend && uv run python scripts/sync_snapshots.py --verify`（實際 5,993 檔、995.6 MB，全部雜湊一致；輸出見 `docs/cloud-stage2-plan.md`）
 
-### 階段 3：Neon PostgreSQL 17 建置與相容性測試
+### 階段 3：Neon PostgreSQL 18 建置與相容性測試
 - [ ] TDD 實作 `shared/db.py` 與 `migrations/env.py` 共用的 `build_engine`（`serverless` 用 `NullPool`），以及 Alembic 優先使用 `DATABASE_DIRECT_URL` -> verify: `cd backend && uv run pytest tests/test_db_engine.py && uv run ruff check . && uv run mypy app`
-- [ ] （使用者）建立 Neon 專案（`aws-ap-southeast-1`、PG 17、固定 0.25 CU）與 `scholar_test`，把兩條連線網址寫進 `backend/.env`；對 `scholar_test` 套用全部遷移 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
+- [ ] （使用者）建立 Neon 專案（`aws-ap-southeast-1`、PG 18、固定 0.25 CU）與 `scholar_test`，把兩條連線網址寫進 `backend/.env`；對 `scholar_test` 套用全部遷移 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic current`
 - [ ] 確認 Neon `pgvector` 版本（預期 `0.8.7`），跑種子與假資料後對 `scholar_test` 跑完整測試套件，驗證向量寫入與 `cosine_distance()` -> verify: `cd backend && uv run pytest -q`
 - [ ] 量測並記錄延遲與用量（完整測試時間、100 次 `SELECT 1` 平均往返、閒置 5 分鐘後第一次查詢、主控台 CU-小時與容量） -> verify: 貼上量測輸出與主控台數字（不含連線網址）
 

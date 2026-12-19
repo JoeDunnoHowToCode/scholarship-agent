@@ -24,9 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
-      # 和本機 docker-compose.yml 同一個映像：PostgreSQL 17 加 pgvector（ADR-050）
+      # 和本機 docker-compose.yml 同一個映像：PostgreSQL 18 加 pgvector 0.8.7（ADR-050、ADR-163）
       postgres:
-        image: pgvector/pgvector:pg17-trixie
+        image: pgvector/pgvector:0.8.7-pg18-trixie
         env:
           POSTGRES_USER: scholar
           POSTGRES_PASSWORD: scholar
@@ -96,7 +96,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: pgvector/pgvector:pg17-trixie
+        image: pgvector/pgvector:0.8.7-pg18-trixie
         env:
           POSTGRES_USER: scholar
           POSTGRES_PASSWORD: scholar

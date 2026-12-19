@@ -791,9 +791,14 @@
 - 後果：CI 無法確認使用者真的同意過，只能靠 issue 裡記下的原話事後查；只有 `approved` 標籤的舊 issue 若再開 PR，R2 會失敗，要換成 `from-plan`
 
 ### ADR-162 雲端資料庫改用 Neon 免費方案（新加坡），取代 ADR-146 的 Cloud SQL（#44，使用者 2026-12-18 選 B）
-- 決定：雲端 PostgreSQL 放 Neon 免費方案，機房 `aws-ap-southeast-1`（新加坡），PostgreSQL 17，運算固定最小的 0.25 CU；程式照舊用 SQLAlchemy、Alembic 與 psycopg，只換連線網址，不新增套件
+- 決定：雲端 PostgreSQL 放 Neon 免費方案，機房 `aws-ap-southeast-1`（新加坡），PostgreSQL 18（原寫 17；2026-12-19 建立後實際為 18.7，見 ADR-163），運算固定最小的 0.25 CU；程式照舊用 SQLAlchemy、Alembic 與 psycopg，只換連線網址，不新增套件
 - 理由：想省錢。Cloud SQL 台灣區最小規格每月約 US$9.37（主機 US$7.665＋10 GB 硬碟 US$1.70），經 Firebase 開可以先免費 3 個月；暫停主機仍要付固定 IP 與硬碟，約 US$9.00。Neon 免費方案 US$0、沒有期限、不用信用卡：每個專案 1 GB 容量（12-17 本機 172 MB）、每月 100 CU-小時（0.25 CU 可開 400 小時；12-14 到 12-16 每天的檢查加總約 3–7 小時）；pgvector 0.8.7 和本機相同。沒選的是 A（Cloud SQL 經 Firebase 試用，3 個月後每月約 US$9.37，試用預設 PostgreSQL 18、不能自動備份）與 C（先用 Cloud SQL，3 個月後再搬 Neon，要搬兩次）。Firestore 要重寫資料層（19 張表、55 個程式檔），不列入
 - 後果：架構審查——(1) 機房從台灣改到新加坡：從台灣連線約 52 毫秒（台灣區約 12 毫秒），ADR-153 寫的「與 Cloud SQL 同區零跨區延遲」不再成立；Cloud Run Jobs 照舊放 `asia-east1`，階段 4 要量整輪檢查變慢多少，Vercel 函式區域改選新加坡；(2) 免費上限：容量滿 1 GB 後不能寫入（12-12 的 139 MB 到 12-17 的 172 MB，粗估約 4 個月），每月 CU-小時或 5 GB 流量用完會停到下個月；超過時改不改成 Launch（沒有月費，每 CU-小時 US$0.106、每 GB-月 US$0.35）屬付費門檻，要先問使用者；(3) 閒置 5 分鐘自動暫停，下一次查詢要等它醒來（官方說數百毫秒，未實測）；(4) 不能用 Google 額度；(5) 免費方案只能還原 6 小時內的狀態、只有 1 個手動快照、沒有排程備份，要自己定期 `pg_dump`；(6) 個人資料會存在 Google 以外的第三方（Neon），階段 6 改 ADR-001 時一併寫進限制條件；(7) 不再需要 `cloud-sql-python-connector` 與連資料庫用的 GCP 服務帳號
+
+### ADR-163 本機、CI、雲端統一 PostgreSQL 18＋pgvector 0.8.7，映像改用固定標籤（#99，使用者 2026-12-19 選 C，更正 ADR-162 的版本）
+- 決定：本機 `docker-compose.yml` 與 CI 的資料庫映像從 `pgvector/pgvector:pg17-trixie` 改成 `pgvector/pgvector:0.8.7-pg18-trixie`，和 Neon（PostgreSQL 18.7、pgvector 0.8.7）同版本；本機資料用 18 版 `pg_dump`／`pg_restore` 搬到新資料卷 `pgdata18`（掛在 `/var/lib/postgresql`），舊的 17 資料卷先留著
+- 理由：Neon 專案建好後是 18.7，而 Neon 不支援原地升級、建立後不能改大版本；使用者在 A（重開成 17）、B（保留 18 只改文件）、C（保留 18，本機與 CI 也升級）中選 C，原話「c」。改固定標籤是因為浮動的 `pg17-trixie`／`pg18-trixie` 在 2026-12-08 已換成 pgvector 1.0.0，和 Neon 的 0.8.7 不同
+- 後果：架構審查——(1) 12-08 起 CI 每次重新下載浮動標籤，CI 很可能已跑在 pgvector 1.0.0、本機仍是 0.8.7，這次一併對齊；(2) 之後升級 pgvector 要手動改標籤，且要等 Neon 也升級，三邊一起改；(3) PostgreSQL 18 映像的資料目錄改成 `/var/lib/postgresql/18/docker`，沿用 `/var/lib/postgresql/data` 的掛法會啟動失敗；(4) 舊的 17 資料卷 `scholarship-agent_pgdata` 要不要刪屬於門檻 2，搬完後再問使用者；計畫與搬遷步驟在 `docs/pg18-upgrade-plan.md`
 
 ## 待決定
 

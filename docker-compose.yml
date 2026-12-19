@@ -2,8 +2,9 @@
 # 連接埠只綁 127.0.0.1：只有這台電腦連得到，同一個網路的其他裝置連不進來
 services:
   postgres:
-    # PostgreSQL 17 加上 pgvector 擴充功能（ADR-050）；用 trixie 版，和原本 postgres:17 的作業系統一致（排序規則版本相同）
-    image: pgvector/pgvector:pg17-trixie
+    # PostgreSQL 18 加上 pgvector 0.8.7（ADR-050、ADR-163）：和雲端 Neon 同版本；
+    # 用固定標籤，因為浮動的 pg18-trixie 已換成 pgvector 1.0.0
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     # 登入後 Docker Desktop 啟動時自動跑起來（ADR-061）；手動 docker compose stop 的不會自己起來
     restart: unless-stopped
     environment:
@@ -11,7 +12,9 @@ services:
       POSTGRES_PASSWORD: scholar
       POSTGRES_DB: scholar
     ports: ["127.0.0.1:5432:5432"]
-    volumes: ["pgdata:/var/lib/postgresql/data"]
+    # PostgreSQL 18 起資料放在 /var/lib/postgresql/18/docker，要掛上層的 /var/lib/postgresql；
+    # 用新的資料卷名稱，舊的 17 資料卷 pgdata 原封不動（大版本格式不同，不能直接沿用）
+    volumes: ["pgdata18:/var/lib/postgresql"]
     # 健康檢查：讓 `docker compose up -d --wait` 等到資料庫真的能連線才結束
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U scholar -d scholar"]
@@ -26,4 +29,4 @@ services:
       interval: 2s
       retries: 15
 volumes:
-  pgdata:
+  pgdata18:

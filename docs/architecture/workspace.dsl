@@ -14,7 +14,7 @@ workspace "留學獎學金 Agent" "自動收集歐洲留學獎學金，依使用
             web = container "網頁前端" "列出獎學金與所需文件、編輯個人條件、提問、看紀錄與費用。" "React、TypeScript、Vite"
             api = container "後端 API" "提供 /api 給前端；建置過的前端網頁也由它一起提供。" "Python、FastAPI"
             worker = container "背景 worker 與排程" "每天抓網頁、抽取獎學金資料、評分、找新來源、送通知。" "Python、RQ、launchd"
-            db = container "資料庫" "獎學金、來源、快照、個人條件、評分、AI 呼叫紀錄；文件片段的向量。" "PostgreSQL 17、pgvector" "Database"
+            db = container "資料庫" "獎學金、來源、快照、個人條件、評分、AI 呼叫紀錄；文件片段的向量。" "PostgreSQL 18、pgvector" "Database"
             queue = container "工作佇列" "排隊等 worker 執行的工作。" "Redis 7" "Queue"
         }
 

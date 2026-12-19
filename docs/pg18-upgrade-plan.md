@@ -30,7 +30,7 @@
 | `.github/workflows/ci.yml` 第 29、99 行 | `pgvector/pgvector:pg17-trixie` | `pgvector/pgvector:0.8.7-pg18-trixie`（第 27 行註解改 18） |
 | `docs/adr.md` | ADR-162 寫 PostgreSQL 17 | 新增 ADR-163；ADR-162 的「PostgreSQL 17」後面註明「（2026-12-19 實際為 18.7，見 ADR-163）」 |
 | `docs/cloud-deploy-plan.md` 第 45、107、110、243、245 行 | PG 17／PostgreSQL 17 | PG 18／PostgreSQL 18 |
-| `README.md` 第 70 行、`docs/architecture/c4.md` 第 70 行 | PostgreSQL 17 | PostgreSQL 18（描述現況的文件） |
+| `README.md` 第 70 行、`docs/architecture/c4.md` 第 70 行、`docs/architecture/workspace.dsl` 第 17 行（c4.md 的來源，審查補抓） | PostgreSQL 17 | PostgreSQL 18（描述現況的文件） |
 | `docs/progress.md` | — | 新增一段 |
 
 不改：ADR-050 的 `pg17`（歷史紀錄）、`docs/day-*.md`、`progress.md` 舊段落。

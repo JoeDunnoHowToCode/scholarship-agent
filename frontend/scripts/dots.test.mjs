@@ -1,0 +1,76 @@
+// 訪客區的點陣背景（issue #103）：對建置好的網頁，用真的 Chrome。先跑 npm run build。
+// 點陣畫在 <canvas class="dot-grid"> 上；「點有沒有動」用畫布的像素來比，等待一律用 waitForFunction 等到條件成立。
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { chromium } from 'playwright-core'
+
+import { serveBuiltApp } from './built-app.mjs'
+
+const VISITOR_PAGES = ['', 'scholarships', 'scholarships/7', 'about', 'no-such-page']
+
+const row = {
+  id: 7, name: 'Sample Scholarship', name_zh: null, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'], status: 'active',
+  stale: false, next_deadline: '2027-01-08T09:59:00Z', deadline_line: '2026-10-01 → 2027-01-08（開放中）', no_date_text: null, score: 80, category: null,
+  group: 'pass', time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,000', official_url: null, has_unseen_changes: false,
+}
+const detail = {
+  id: 7, has_unseen_changes: false, name: 'Sample Scholarship', name_zh: null, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'],
+  fields: [], coverage: null, amount: null, amounts: [], deadline_line: '2026-10-01 → 2027-01-08（開放中）', amount_headline: null, language_requirements: null,
+  other_eligibility: null, how_to_apply: 'unclear', how_to_apply_evidence: null, how_to_apply_check: null, no_date_text: null, nationality_groups: [],
+  nationality_scope: 'all', nationalities: [], nationality_conditions: null, nationality_evidence: null, nationality_check: null, degrees_evidence: null,
+  degrees_check: null, official_url: 'https://www.example.org/apply', status: 'active', stale: false, last_verified_at: null, categories: [], cycles: [], summary: [],
+  offered: 'yes', offered_evidence: null, next_cycle_note: null, next_cycle_evidence: null, other_dates: [], requirements: [], scores: [], changes: [], other_scholarships: [],
+}
+const API = {
+  '/api/scholarships': { rows: [row], scores_outdated: false, semantic: false },
+  '/api/scholarships/7': detail,
+  '/api/scholarships/7/seen': {},
+  '/api/events': [],
+  '/api/agent-runs': [],
+}
+
+let browser, visitorApp, ownerApp
+before(async () => {
+  visitorApp = await serveBuiltApp({ ...API, '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' } })
+  ownerApp = await serveBuiltApp({ ...API, '/api/auth/me': { authenticated: true, user: { id: 1, email: 'owner@example.com', role: 'admin' }, auth_mode: 'google' } })
+  browser = await chromium.launch({ channel: 'chrome' })
+})
+after(async () => {
+  await browser?.close()
+  visitorApp?.close()
+  ownerApp?.close()
+})
+
+// 頁面上每張點陣畫布：在不在首頁大圖裡、有沒有畫出點（不透明的像素有幾個）、螢幕閱讀器略過、不接收滑鼠
+const dotGrids = (page) =>
+  page.locator('canvas.dot-grid').evaluateAll((canvases) =>
+    canvases.map((canvas) => {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+      let painted = 0
+      for (let index = 3; index < data.length; index += 4) if (data[index] > 0) painted++
+      const hero = canvas.closest('section')
+      return {
+        inHero: !!hero,
+        // 大圖裡的點陣要在航線圖下面：在 DOM 裡排在 route-map 前面
+        underRouteMap: hero ? !!(canvas.compareDocumentPosition(hero.querySelector('svg.route-map')) & Node.DOCUMENT_POSITION_FOLLOWING) : null,
+        painted: painted > 100,
+        hidden: canvas.getAttribute('aria-hidden') === 'true',
+        pointerEvents: getComputedStyle(canvas).pointerEvents,
+      }
+    }),
+  )
+
+test('訪客區每一頁都有點陣背景（首頁大圖裡另有一層，在航線圖下面）；工作台沒有', async () => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 800 } })
+  const background = { inHero: false, underRouteMap: null, painted: true, hidden: true, pointerEvents: 'none' }
+  for (const path of VISITOR_PAGES) {
+    await page.goto(visitorApp.url + path, { waitUntil: 'networkidle' })
+    const expected = path === '' ? [background, { ...background, inHero: true, underRouteMap: true }] : [background]
+    assert.deepEqual(await dotGrids(page), expected, `訪客 /${path}`)
+  }
+  for (const path of ['today', 'scholarships']) {
+    await page.goto(ownerApp.url + path, { waitUntil: 'networkidle' })
+    assert.equal(await page.locator('canvas.dot-grid').count(), 0, `工作台 /${path}`)
+  }
+  await page.close()
+})

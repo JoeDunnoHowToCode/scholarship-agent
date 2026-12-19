@@ -139,3 +139,41 @@ test('系統設定減少動態效果時，滑鼠移過去點陣不變', async ()
     await page.close()
   }
 })
+
+// 手機：有觸控、沒有滑鼠
+const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }
+
+test('手機寬度：手指點一下，那裡的點被推開一次，再回到原位', async () => {
+  const page = await browser.newPage(PHONE)
+  await page.goto(`${visitorApp.url}about`, { waitUntil: 'networkidle' })
+  const spot = [187, 400]
+  await remember(page, 'canvas.dot-grid', spot)
+  await page.touchscreen.tap(...spot)
+  assert.ok(await pixelsAre(page, false), '點一下之後附近的點沒有動')
+  assert.ok(await pixelsAre(page, true), '點一下之後點沒有回到原位')
+  await page.close()
+})
+
+test('手機寬度：點陣與頁面都沒有 touch-action: none，手指往上滑頁面捲得動', async () => {
+  const page = await browser.newPage(PHONE)
+  for (const path of VISITOR_PAGES) {
+    await page.goto(visitorApp.url + path, { waitUntil: 'networkidle' })
+    // 從點陣畫布往上一路到 html，每一層的 touch-action 都不是 none
+    const blocked = await page.locator('canvas.dot-grid').evaluateAll((canvases) =>
+      canvases.flatMap((canvas) => {
+        const found = []
+        for (let element = canvas; element; element = element.parentElement) {
+          if (getComputedStyle(element).touchAction === 'none') found.push(element.tagName)
+        }
+        return found
+      }),
+    )
+    assert.deepEqual(blocked, [], `/${path}`)
+  }
+  // 首頁比手機畫面高：用 Chrome 的觸控滑動（和真的手指一樣會經過觸控事件），從畫面中間往上滑
+  await page.goto(visitorApp.url, { waitUntil: 'networkidle' })
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.synthesizeScrollGesture', { x: 187, y: 600, yDistance: -400, gestureSourceType: 'touch', speed: 2000 })
+  await page.waitForFunction(() => window.scrollY > 100, undefined, { timeout: 5000 })
+  await page.close()
+})

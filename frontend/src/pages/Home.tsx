@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { api, unwrap } from "@/api/client";
 import { BoardingPass } from "@/components/boarding-pass";
+import { DotGrid } from "@/components/dot-grid";
 import { RouteMap } from "@/components/route-map";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,6 +36,8 @@ export default function Home() {
     <>
       {/* 大圖區：深綠底在淺色與深色模式都一樣。導覽列由 VisitorShell 疊在這一塊上面 */}
       <section className="relative overflow-hidden bg-primary text-primary-foreground">
+        {/* 大圖的深綠底蓋掉了頁面的點陣，所以這裡自己鋪一層米白的點，排在航線圖前面（＝在下面） */}
+        <DotGrid tone="hero" className="absolute inset-0 size-full" />
         <RouteMap />
         {/* 這一層蓋滿整張大圖：pointer-events-none 讓滑鼠穿過去碰到航線，只有搜尋框收得到滑鼠。
             手機的下邊距（pb-20）比較大，是把右下角留給飛機的暫停鈕，搜尋框才不會被蓋住 */}

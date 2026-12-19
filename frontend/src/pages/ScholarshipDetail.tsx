@@ -99,10 +99,19 @@ export default function ScholarshipDetail() {
     section?.focus({ preventScroll: true });
   }, [loaded, target, location.key]);
 
-  if (auth.isLoading || detail.isPending) return <PageSkeleton cards={2} />;
+  // 分頁標題：有中文名稱用中文名稱，沒有用原名；還在讀或讀不到時先寫「獎學金」
+  const pageTitle = <title>{`${detail.data ? detail.data.name_zh || detail.data.name : "獎學金"} · 留學獎學金`}</title>;
+  if (auth.isLoading || detail.isPending)
+    return (
+      <>
+        {pageTitle}
+        <PageSkeleton cards={2} />
+      </>
+    );
   if (detail.isError)
     return (
       <Alert variant="destructive">
+        {pageTitle}
         <AlertTitle>讀不到這筆獎學金</AlertTitle>
         <AlertDescription>{detail.error.message}</AlertDescription>
       </Alert>
@@ -110,6 +119,7 @@ export default function ScholarshipDetail() {
   const d = detail.data;
   return (
     <div className="space-y-6">
+      {pageTitle}
       <BackToList />
       <header className="space-y-3">
         <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>

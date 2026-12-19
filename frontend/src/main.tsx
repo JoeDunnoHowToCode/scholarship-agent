@@ -13,6 +13,10 @@ const applyTheme = () => document.documentElement.classList.toggle("dark", dark.
 applyTheme();
 dark.addEventListener("change", applyTheme);
 
+// index.html 的 <title> 留給不執行 JavaScript 的程式（例如 Telegram 的連結預覽）。React 19 不會沿用它，
+// 而是在前面再加一個，所以開始畫之前先拿掉，<head> 裡才只有各頁自己的那一個（App.tsx 的 Titled）
+document.querySelector("title")?.remove();
+
 // TanStack Query 的快取：所有頁面共用（ADR-071）
 const queryClient = new QueryClient();
 

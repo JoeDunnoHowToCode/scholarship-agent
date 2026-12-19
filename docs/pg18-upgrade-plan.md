@@ -145,7 +145,11 @@ from information_schema.tables where table_schema = 'public' and table_type = 'B
   ```
   798:### ADR-163 本機、CI、雲端統一 PostgreSQL 18＋pgvector 0.8.7，映像改用固定標籤（#99，...）
   ```
-- [ ] P10 CI 在 PG 18 上全綠，且確實拉的是新映像 -> verify: `gh pr checks <PR> --watch && gh run view <run-id> --log | rg -m3 "0.8.7-pg18-trixie"`
+- [x] P10 CI 在 PG 18 上全綠，且確實拉的是新映像 -> verify: `gh pr checks <PR> --watch && gh run view <run-id> --log | rg -m3 "0.8.7-pg18-trixie"`
+  ```
+  backend pass 53s / frontend pass 1m39s / ui pass 48s / pr-policy pass（補上 issue「檢查變更」後重跑）
+  CI log：4 × pgvector/pgvector:0.8.7-pg18-trixie
+  ```
 
 ### 合併後（主目錄的本機資料，執行前我會先在對話說「要開始停 worker」）
 

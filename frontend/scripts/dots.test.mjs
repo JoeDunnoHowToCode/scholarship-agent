@@ -74,3 +74,46 @@ test('訪客區每一頁都有點陣背景（首頁大圖裡另有一層，在�
   }
   await page.close()
 })
+
+// 把畫布在畫面座標 (x, y) 附近 120×120 的像素記下來（存在頁面的 window 上），之後用 pixelsAre 和它比
+const PATCH = 120
+const remember = (page, selector, [x, y]) =>
+  page.evaluate(({ selector, x, y, size }) => {
+    const canvas = document.querySelector(selector)
+    const box = canvas.getBoundingClientRect()
+    const scale = canvas.width / box.width
+    window.__patch = { selector, left: Math.round((x - box.left - size / 2) * scale), top: Math.round((y - box.top - size / 2) * scale), size: Math.round(size * scale) }
+    const { left, top, size: side } = window.__patch
+    window.__before = Array.from(canvas.getContext('2d').getImageData(left, top, side, side).data)
+  }, { selector, x, y, size: PATCH })
+
+// 等到那一塊像素「和記下來的不同」（same = false）或「完全一樣」（same = true）；5 秒內沒等到就失敗
+const pixelsAre = async (page, same) => {
+  const ok = await page
+    .waitForFunction((same) => {
+      const { selector, left, top, size } = window.__patch
+      const now = document.querySelector(selector).getContext('2d').getImageData(left, top, size, size).data
+      const equal = now.every((value, index) => value === window.__before[index])
+      return equal === same
+    }, same, { timeout: 5000, polling: 50 })
+    .then(() => true, (error) => {
+      if (error.name !== 'TimeoutError') throw error
+      return false
+    })
+  return ok
+}
+
+test('滑鼠移過去，附近的點被推開；移走後回到原本的樣子（一般頁面與首頁大圖）', async () => {
+  for (const [path, selector] of [['about', 'canvas.dot-grid'], ['', 'section canvas.dot-grid']]) {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 800 } })
+    await page.goto(visitorApp.url + path, { waitUntil: 'networkidle' })
+    const center = [500, 300]
+    await page.mouse.move(10, 790) // 先停在很遠的地方
+    await remember(page, selector, center)
+    await page.mouse.move(...center)
+    assert.ok(await pixelsAre(page, false), `/${path}：滑鼠附近的點沒有動`)
+    await page.mouse.move(10, 790)
+    assert.ok(await pixelsAre(page, true), `/${path}：滑鼠移走後點沒有回到原位`)
+    await page.close()
+  }
+})

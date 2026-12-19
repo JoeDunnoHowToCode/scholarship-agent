@@ -91,6 +91,10 @@ class Scholarship(Base):
     source_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("sources.id"))
     # 同一來源裡的哪一個獎學金（ADR-108）：頁面的主角固定是 main，同一頁的其他獎學金是正規化的名稱
     key: Mapped[str] = mapped_column(Text, server_default="main")
+    # 綁在哪（issue #108，scope.py）：portable 跟人走／school 綁學校／programme 綁學程／unclear 不確定；空白＝還沒判斷
+    tie: Mapped[str | None] = mapped_column(String(16))
+    # 線索卡：在別人的網頁（不是主辦單位官網）看到的卡；之後列表不顯示，等官網那筆出現（決定 4）
+    off_site: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 MAIN_KEY = "main"

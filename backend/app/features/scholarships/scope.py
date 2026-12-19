@@ -62,4 +62,6 @@ def judge(card: Card) -> tuple[str, bool]:
     if card.official_kind:
         # 規則 6：政府或機構自己的網站就是官網；提供者裡也有大學（合辦）是矛盾，交給使用者
         return ("unclear", False) if SCHOOL.search(card.provider or "") else ("portable", False)
+    if external(card.provider):
+        return "portable", True  # 規則 7：學校網頁只是線索頁
     return "unclear", False

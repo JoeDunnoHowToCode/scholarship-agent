@@ -7,5 +7,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/scripts/cleanup_worktrees.py" ]; then
+  # 先同步遠端已刪除的分支：Orca 只抓 main，不做這步就看不到 [gone]，squash 合併的 worktree 會被跳過；抓取失敗也不擋 merge
+  GIT_TERMINAL_PROMPT=0 git fetch --prune --quiet origin || true
   python3 "$REPO_ROOT/scripts/cleanup_worktrees.py" || true
 fi

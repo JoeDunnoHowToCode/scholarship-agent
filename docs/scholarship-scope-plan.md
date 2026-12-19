@@ -1,6 +1,6 @@
 # 獎學金分類重整計畫：「綁在哪」＋找真正官網（2026-12-19）
 
-狀態：**Gate 1，等使用者核准**（issue #102）。軌道：一般功能（Gate 1–3）。核准前不動 `backend/`、`frontend/`。
+狀態：**計畫已核准（使用者 2026-12-19 回「1b 2c」）**（issue #102）。PR 1、PR 2 可動工；**PR 3（快篩＋加入來源）動工前要再問使用者一次**。軌道：一般功能（Gate 1–3）。核准前不動 `backend/`、`frontend/`。
 
 ## 問題
 
@@ -43,6 +43,15 @@
 使用者原話（第 3 點）：
 
 > 那張卡應該是要說：不管怎樣，如果是在其他學校的官網看到這個資訊，就應該要排進抽取的行列，一定要找到它的來源到底是哪裡……就算是在別的學校網頁看到它，那也只是一個抽取的來源。你還是要去找它真正的來源是什麼……綁學程的那個感覺也是一樣
+
+### 計畫審查的決定（2026-12-19，PR #104 對話）
+
+| 題目 | 選擇 | 說明 |
+| --- | --- | --- |
+| 1 核准計畫 | **B** | 核准；但 PR 3（AI 快篩、自動加入來源，花錢的部分）做到時再問一次 |
+| 2 外部資助不在 `other_scholarships`（提示詞沒改，新網頁上的 Chevening 這類不會成為線索） | **C** | 先不決定，等 PR 3 實測找到率與費用後再問 |
+
+使用者原話：「1b 2c」
 
 另：Global-MINDS 這類「同學程分身」不是來源問題（學程網站本來就是真正來源），用去重規則處理。
 
@@ -311,6 +320,8 @@
 
 ### PR 3：找官網＋核對＋快篩＋加入來源
 
+- [ ] 動工前再問使用者一次（決定 1B），附 PR 1–2 後的最新數字與費用估算 -> verify: 對話紀錄
+
 - [ ] 遷移：`official_lookups` 表 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic check`
 - [ ] 列出所有連結（含外站）、依名稱或原文段落找連結 -> verify: `cd backend && uv run pytest tests/test_links.py -q`
 - [ ] 核對頁面名稱與主辦單位 -> verify: `cd backend && uv run pytest tests/test_officials.py -q -k verify`
@@ -319,6 +330,7 @@
 - [ ] 每日檢查抽完來源後接上找官網 -> verify: `cd backend && uv run pytest tests/test_officials_db.py -q -k pipeline`
 - [ ] 從既有快照補跑 backfill，印出各 `step` 數量 -> verify: `cd backend && uv run python -m app.features.scholarships.officials backfill`
 - [ ] 7 天後實測費用貼進 PR -> verify: `cd backend && uv run python -m app.features.costs`
+- [ ] 依實測找到率與費用，問使用者第 2 題（是否改提示詞讓外部資助也成為線索）-> verify: 對話紀錄
 - [ ] PR 3 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
 
 ### PR 4：API＋詳細頁

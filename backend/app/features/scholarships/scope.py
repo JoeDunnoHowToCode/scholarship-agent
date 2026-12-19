@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.features.scholarships.models import MAIN_KEY, Scholarship
+from app.features.scholarships.models import MAIN_KEY, Scholarship, main_of
 from app.features.sources.models import Discovery, Source, SourceKind
 
 # 外部出資單位的關鍵字：政府、基金會、地區、公司，加上常被學校網頁介紹的知名計畫（2026-12-19 實際資料）。
@@ -113,6 +113,14 @@ def fill(session: Session) -> int:
     for row, source in rows:
         row.tie, row.off_site = judge(card_of(row, source, mains.get(source.id)))
     return len(rows)
+
+
+def fill_one(session: Session, row: Scholarship, source: Source) -> None:
+    """抽取存檔後判斷這張卡；已經有 tie（規則判過或使用者決定過）的不動。"""
+    if row.tie is not None:
+        return
+    main = session.scalars(main_of(source.id)).first()
+    row.tie, row.off_site = judge(card_of(row, source, main.provider if main else None))
 
 
 TIES = ("portable", "school", "programme", "unclear")

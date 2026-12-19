@@ -35,6 +35,7 @@ from app.features.scholarships import (
     relevance,
     retry,
     rules,
+    scope,
     textdiff,
     verify,
 )
@@ -385,6 +386,7 @@ def save(
                 evidence=r.evidence,
             )
         )
+    scope.fill_one(session, row, source)  # 新卡判斷「綁在哪」（issue #108）；已判過的不動
     return row
 
 

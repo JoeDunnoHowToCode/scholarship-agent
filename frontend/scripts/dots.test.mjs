@@ -122,3 +122,20 @@ test('滑鼠移過去，附近的點被推開；移走後回到原本的樣子�
     await page.close()
   }
 })
+
+// 等瀏覽器再畫兩格畫面：點陣要動的話，這時已經動了
+const twoFrames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+test('系統設定減少動態效果時，滑鼠移過去點陣不變', async () => {
+  for (const [path, selector] of [['about', 'canvas.dot-grid'], ['', 'section canvas.dot-grid']]) {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 800 }, reducedMotion: 'reduce' })
+    await page.goto(visitorApp.url + path, { waitUntil: 'networkidle' })
+    const center = [500, 300]
+    await remember(page, selector, center)
+    await page.mouse.move(...center)
+    await twoFrames(page)
+    // 滑鼠一直停在這裡：點要是被推開了，就永遠回不到記下來的樣子
+    assert.ok(await pixelsAre(page, true), `/${path}：減少動態效果時點還是被推開了`)
+    await page.close()
+  }
+})

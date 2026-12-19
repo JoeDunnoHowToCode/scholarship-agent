@@ -26,8 +26,11 @@ const VISITOR_API = {
   '/api/scholarships/1': detail(1, 'Sample Scholarship', '範例獎學金'),
   '/api/scholarships/2': detail(2, 'English Only Grant', null),
 }
-// 管理員：工作台各頁只要標題，其他 API 沒準備（回 404）也沒關係
-const ADMIN_API = { '/api/auth/me': { authenticated: true, user: { id: 1, email: 'owner@example.com', role: 'admin' }, auth_mode: 'google' } }
+// 管理員：列表有評過分的資料（才會出現分組標題）；其他 API 沒準備（回 404）也沒關係，工作台各頁只檢查標題
+const ADMIN_API = {
+  '/api/auth/me': { authenticated: true, user: { id: 1, email: 'owner@example.com', role: 'admin' }, auth_mode: 'google' },
+  '/api/scholarships': { rows: [{ ...row(1, 'Sample Scholarship'), score: 80, group: 'pass' }], scores_outdated: false, semantic: false },
+}
 
 let browser, visitorApp, adminApp
 before(async () => {
@@ -97,5 +100,25 @@ test('從列表點進詳細頁再按上一頁，分頁標題跟著換', async ()
   await page.goBack()
   steps.push(await tabTitle(page, '獎學金 · 留學獎學金'))
   assert.deepEqual(steps, ['獎學金 · 留學獎學金（1 個 title）', '範例獎學金 · 留學獎學金（1 個 title）', '獎學金 · 留學獎學金（1 個 title）'])
+  await page.close()
+})
+
+test('首頁與列表頁的標題層級沒有跳級（h1 → h2 → h3）', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const jumps = {}
+  // 訪客的首頁、列表；管理員的列表有分組標題，依截止日排時沒有分組
+  for (const url of [visitorApp.url, `${visitorApp.url}scholarships`, `${adminApp.url}scholarships`, `${adminApp.url}scholarships?sort=deadline`]) {
+    await page.goto(url)
+    await page.getByRole('link', { name: 'Sample Scholarship' }).first().waitFor()
+    // 依序列出所有標題，找出比前一個深兩層以上的（例如 h1 後面直接 h3）
+    jumps[url] = await page.locator('h1, h2, h3, h4, h5, h6').evaluateAll((headings) =>
+      headings.flatMap((heading, index) => {
+        const level = Number(heading.tagName[1])
+        const previous = index === 0 ? 0 : Number(headings[index - 1].tagName[1])
+        return level > previous + 1 ? [`h${previous} → h${level}「${heading.textContent}」`] : []
+      }),
+    )
+  }
+  assert.deepEqual(jumps, Object.fromEntries(Object.keys(jumps).map((url) => [url, []])))
   await page.close()
 })

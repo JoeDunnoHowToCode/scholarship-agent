@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.features.scholarships.extract import extract_source
 from app.features.scholarships.models import Scholarship
-from app.features.scholarships.scope import fill, set_tie
+from app.features.scholarships.scope import fill, report, set_tie
 from app.features.sources.models import Source, SourceKind
 from app.shared.db import SessionLocal
 from tests.test_extract_build import FakeLLM
@@ -73,6 +73,25 @@ def test_extract_judges_the_new_card(tmp_path: Path) -> None:
         extract_source(session, FakeLLM(), source)  # type: ignore[arg-type]
         row = session.scalars(select(Scholarship).where(Scholarship.source_id == source.id)).one()
         assert (row.tie, row.off_site) == ("school", False)
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_report_counts_visible_cards_and_lists_unclear_ones() -> None:
+    session = SessionLocal()
+    try:
+        source = school_source(session)
+        unclear = scholarship(source.id, "colfuturo", "COLFUTURO Test Loan", "University of Test Scope")
+        hidden = scholarship(source.id, "colfuturo2", "COLFUTURO Test Loan 2", "University of Test Scope")
+        hidden.duplicate_of = None
+        session.add_all([unclear, hidden])
+        session.flush()
+        hidden.duplicate_of = unclear.id  # 重複的卡網頁看不到，不列
+        lines = report(session)
+        assert f"  #{unclear.id} COLFUTURO Test Loan｜University of Test Scope" in lines
+        assert not any(f"#{hidden.id} " in line for line in lines)
+        assert any(line.startswith("不確定") for line in lines)
     finally:
         session.rollback()
         session.close()

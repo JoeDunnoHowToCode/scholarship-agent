@@ -138,3 +138,8 @@ def set_tie(session: Session, scholarship_id: int, tie: str) -> None:
     source = session.get_one(Source, row.source_id)
     row.tie = tie
     row.off_site = tie == "portable" and source.kind not in OFFICIAL_KINDS
+
+
+def report(session: Session) -> list[str]:
+    """（尚未實作）"""
+    return []

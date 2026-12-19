@@ -67,3 +67,12 @@ def test_school_own_award_is_tied_to_the_school() -> None:
     # 規則 9：學校自己的獎學金（#5492 Bath）；同頁其他獎學金也一樣（#5493）
     assert judge(card("Bath Global Excellence Scholarship", "University of Bath", main=True)) == ("school", False)
     assert judge(card("Bath Merit Scholarships", "University of Bath", main_provider="University of Bath")) == ("school", False)
+
+
+def test_external_name_with_school_provider_is_unclear() -> None:
+    # 規則 8：名稱是外部單位、提供者卻寫學校，兩者矛盾（#6036 Aziz、#6389 Chevening、#5670 主角卡 COLFUTURO）
+    assert judge(card("Aziz Foundation Scholarship (2027)", "University of Sussex",
+                      main_provider="University of Sussex")) == ("unclear", False)
+    assert judge(card("Chevening Partnership Scholarships", "Loughborough University",
+                      main_provider="Loughborough University")) == ("unclear", False)
+    assert judge(card("COLFUTURO Scholarship Loan programme", "University of York", main=True)) == ("unclear", False)

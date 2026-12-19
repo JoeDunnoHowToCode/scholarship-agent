@@ -384,3 +384,15 @@ test('暫停鈕在 375、768、1440 寬都不和搜尋框、標題、導覽列�
     await page.close()
   }
 })
+
+test('首頁大圖不再有標題下方的說明句，TPE → EUROPE、標題、搜尋框都還在', async () => {
+  const page = await openHome()
+  const hero = await page.evaluate(() => {
+    const section = document.querySelector('section')
+    return { text: section.innerText, h1: !!section.querySelector('h1'), form: !!section.querySelector('form') }
+  })
+  assert.ok(hero.text.includes('TPE → EUROPE'))
+  assert.ok(hero.h1 && hero.form)
+  assert.ok(!hero.text.includes('整理歐洲的留學獎學金'), '大圖裡還有說明句')
+  await page.close()
+})

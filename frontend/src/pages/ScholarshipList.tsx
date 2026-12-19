@@ -295,6 +295,9 @@ export default function ScholarshipList() {
           )}
         </div>
       )}
+      {/* 卡片標題是 h3（首頁也用同一張卡片，放在 h2「開放申請中」下面）。沒有分組標題時補一個只給螢幕閱讀器的 h2，
+          標題層級才不會從 h1 跳到 h3；畫面上看不到 */}
+      {!showGroups && rows.length > 0 && <h2 className="sr-only">獎學金列表</h2>}
       {/* 寬螢幕一排兩張；分組標題橫跨整排 */}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-5">
         {rows.map((row, index) => (

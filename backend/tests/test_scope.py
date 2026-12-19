@@ -52,3 +52,12 @@ def test_government_or_institution_site_is_the_portable_official_card() -> None:
     # 矛盾：機構和大學合辦（#312）→ 不確定
     assert judge(card("DAAD Zuse School of Embedded Composite AI", "DAAD / Technische Universität Dresden",
                       main=True, official_kind=True)) == ("unclear", False)
+
+
+def test_external_funder_on_school_site_is_a_portable_lead() -> None:
+    # 規則 7：學校網頁介紹的外部獎學金（#5636 Aziz、#4806 公司）；主角卡也一樣（#3898 Northumbria 頁的 Chevening）
+    assert judge(card("Aziz Foundation scholarships", "Aziz Foundation",
+                      main_provider="University of Exeter")) == ("portable", True)
+    assert judge(card("Geekess Scholarship", "Geeks Ltd", main_provider="London School of Innovation")) == ("portable", True)
+    assert judge(card("Chevening Scholarships", "Foreign and Commonwealth Office (FCO) and partner organisations",
+                      main=True)) == ("portable", True)

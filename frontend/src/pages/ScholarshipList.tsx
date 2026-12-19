@@ -1,3 +1,4 @@
+import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
@@ -197,8 +198,9 @@ export default function ScholarshipList() {
         {/* 第二排：國家、截止日範圍、已封存 */}
         <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
           <div className="space-y-1">
-            <Label>留學國家</Label>
             <Select items={countryItems} value={filters.country} onValueChange={(value) => update({ country: value ?? ALL })}>
+              {/* Base UI 的 Select.Label 會自動讓下拉選單用這段字當名稱（aria-labelledby）；render 沿用原本 Label 的樣式 */}
+              <SelectPrimitive.Label render={<Label />}>留學國家</SelectPrimitive.Label>
               <SelectTrigger className="h-11! w-44 rounded-full bg-card px-4">
                 <SelectValue />
               </SelectTrigger>

@@ -177,3 +177,39 @@ test('手機寬度：點陣與頁面都沒有 touch-action: none，手指往上�
   await page.waitForFunction(() => window.scrollY > 100, undefined, { timeout: 5000 })
   await page.close()
 })
+
+// 畫布上看得見的點（透明度 > 20 的像素）平均有多亮：0 是黑、255 是白
+const dotBrightness = (page) =>
+  page.locator('canvas.dot-grid').first().evaluate((canvas) => {
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+    let [sum, count] = [0, 0]
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index + 3] > 20) [sum, count] = [sum + (data[index] + data[index + 1] + data[index + 2]) / 3, count + 1]
+    }
+    return sum / count
+  })
+
+test('切換深淺色時，點的顏色跟著換（淺色底上是深色點，深色底上是淺色點）', async () => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 800 }, colorScheme: 'light' })
+  await page.goto(`${visitorApp.url}about`, { waitUntil: 'networkidle' })
+  const light = await dotBrightness(page)
+  assert.ok(light < 128, `淺色模式的點平均亮度 ${light}`)
+  // 網頁開著時系統改成深色（main.tsx 會加上 .dark）
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const dark = await page
+    .waitForFunction(() => {
+      const canvas = document.querySelector('canvas.dot-grid')
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+      let [sum, count] = [0, 0]
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index + 3] > 20) [sum, count] = [sum + (data[index] + data[index + 1] + data[index + 2]) / 3, count + 1]
+      }
+      return sum / count > 128
+    }, undefined, { timeout: 5000, polling: 100 })
+    .then(() => true, (error) => {
+      if (error.name !== 'TimeoutError') throw error
+      return false
+    })
+  assert.ok(dark, `切到深色後，點的平均亮度還是 ${await dotBrightness(page)}`)
+  await page.close()
+})

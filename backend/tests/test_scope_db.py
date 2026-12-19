@@ -1,12 +1,18 @@
 """「綁在哪」寫進資料庫（issue #108）。真的資料庫，交易裡跑完就復原。"""
 
+from pathlib import Path
+
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.features.scholarships.extract import extract_source
 from app.features.scholarships.models import Scholarship
 from app.features.scholarships.scope import fill, set_tie
 from app.features.sources.models import Source, SourceKind
 from app.shared.db import SessionLocal
+from tests.test_extract_build import FakeLLM
+from tests.test_multi_scholarship_db import source_with_page
 
 
 def school_source(session: Session) -> Source:
@@ -54,6 +60,19 @@ def test_set_tie_records_the_user_choice() -> None:
         assert (lead.tie, lead.off_site) == ("portable", True)
         with pytest.raises(ValueError):
             set_tie(session, joint.id, "maybe")  # 只接受 4 個值
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_extract_judges_the_new_card(tmp_path: Path) -> None:
+    # 新來源第一次抽取存檔後，卡片馬上有 tie（不用等下一次回填）
+    session = SessionLocal()
+    try:
+        source = source_with_page(session, tmp_path)  # 大學網站，假 AI 抽出提供者 Test University
+        extract_source(session, FakeLLM(), source)  # type: ignore[arg-type]
+        row = session.scalars(select(Scholarship).where(Scholarship.source_id == source.id)).one()
+        assert (row.tie, row.off_site) == ("school", False)
     finally:
         session.rollback()
         session.close()

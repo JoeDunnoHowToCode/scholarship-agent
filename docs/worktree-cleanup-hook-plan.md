@@ -48,14 +48,14 @@
 ### 3. 不在本次範圍（Out of Scope）
 
 - 不動 `.githooks/pre-commit`
-- 不自動對遠端執行 `git fetch --prune`（避免 `post-merge` 卡網路；若要連遠端已刪分支也即時偵測，建議搭配 `git config --global fetch.prune true`，之後每次 `git pull` 本身就會自動 prune）
+- 不自動對遠端執行 `git fetch --prune`（避免 `post-merge` 卡網路；若要連遠端已刪分支也即時偵測，建議搭配 `git config --global fetch.prune true`，之後每次 `git pull` 本身就會自動 prune）。2026-12-19 起改為在 hook 內先 `fetch --prune`（見 #105），因為 Orca 只抓 `main`，看不到 `[gone]`。
 - 不修改 GitHub Actions workflow
 
 ---
 
 ## Agent 自行決定
 
-1. **不在 `post-merge` 裡額外跑 `git fetch --prune`**：`git pull` 已經聯網一次，只要把 `fetch.prune` 設為 `true` 就能零延遲拿到 `[gone]` 狀態。
+1. **不在 `post-merge` 裡額外跑 `git fetch --prune`**：`git pull` 已經聯網一次，只要把 `fetch.prune` 設為 `true` 就能零延遲拿到 `[gone]` 狀態。2026-12-19 起改為在 hook 內先 `fetch --prune`（見 #105），因為 Orca 只抓 `main`，看不到 `[gone]`。
 2. **邏輯放進 `scripts/cleanup_worktrees.py`、hook 只做薄呼叫**：與專案既有的 `scripts/pr_policy.py`、`scripts/gemini_review.py` 風格一致，且純函式可直接用 `pytest` 做 TDD。
 
 ---

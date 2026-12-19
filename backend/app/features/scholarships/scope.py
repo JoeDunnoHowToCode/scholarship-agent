@@ -59,4 +59,7 @@ def judge(card: Card) -> tuple[str, bool]:
         if other_school(card.provider, card.main_provider):
             return "school", True  # 規則 4：真正官網是那所學校
         return "programme", False  # 規則 5
+    if card.official_kind:
+        # 規則 6：政府或機構自己的網站就是官網；提供者裡也有大學（合辦）是矛盾，交給使用者
+        return ("unclear", False) if SCHOOL.search(card.provider or "") else ("portable", False)
     return "unclear", False

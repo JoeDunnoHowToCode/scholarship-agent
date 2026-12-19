@@ -13,6 +13,8 @@ const RADIUS = 1.3;
 const REACH = 130;
 const PUSH = 18;
 const EASE = 0.18;
+// 手指點一下時，推開的點停多久（毫秒）才放開，讓點慢慢回原位
+const TAP_HOLD = 300;
 // 每種配色：點的顏色、被推開時偏向的顏色、平常的不透明度、被推到最近時再加多少不透明度
 const TONES = {
   hero: { color: "--primary-foreground", accent: "--route", alpha: 0.16, boost: 0.7 },
@@ -128,10 +130,24 @@ export function DotGrid({ tone, className }: { tone: keyof typeof TONES; classNa
     // 系統設定「減少動態效果」的人：只顯示不動的點。每次都重新問，使用者中途改設定也跟得上
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+    let release = 0;
+
+    // 滑鼠移動：點跟著推開。手指在滑動時是在捲頁面，不跟著推（否則手指離開後點會一直停在推開的樣子）
     const onMove = (event: PointerEvent) => {
-      if (still.matches) return;
+      if (still.matches || event.pointerType === "touch") return;
       pointer = { x: event.clientX, y: event.clientY };
       start();
+    };
+    // 手指點一下：在那裡推開一次，過一下就放開。只讀位置、不呼叫 preventDefault，捲動照常
+    const onDown = (event: PointerEvent) => {
+      if (still.matches || event.pointerType !== "touch") return;
+      pointer = { x: event.clientX, y: event.clientY };
+      start();
+      clearTimeout(release);
+      release = window.setTimeout(() => {
+        pointer = null;
+        start();
+      }, TAP_HOLD);
     };
     // 滑鼠離開視窗（relatedTarget 是 null）：點慢慢回原位
     const onLeave = (event: MouseEvent) => {
@@ -149,11 +165,14 @@ export function DotGrid({ tone, className }: { tone: keyof typeof TONES; classNa
     resize.observe(canvas);
     // passive：只讀位置，不擋捲動
     window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("scroll", start, { passive: true });
     document.addEventListener("mouseout", onLeave);
     return () => {
       resize.disconnect();
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onDown);
+      clearTimeout(release);
       window.removeEventListener("scroll", start);
       document.removeEventListener("mouseout", onLeave);
       cancelAnimationFrame(handle);

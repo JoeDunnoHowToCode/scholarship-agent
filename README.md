@@ -67,7 +67,7 @@ flowchart LR
 | 層 | 用的東西 |
 | --- | --- |
 | 後端 | Python 3.13、FastAPI、SQLAlchemy 2、Alembic、RQ（Redis） |
-| 資料庫 | PostgreSQL 17＋pgvector（Docker） |
+| 資料庫 | PostgreSQL 18＋pgvector 0.8.7（Docker） |
 | AI | Gemini 3.5 Flash-Lite（抽取、評分、agent）、gemini-embedding-2（向量），透過 LangChain 的轉接頭 |
 | 搜尋 | Tavily |
 | 前端 | React、TypeScript、Vite、TanStack Query、shadcn/ui |

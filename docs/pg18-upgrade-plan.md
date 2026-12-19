@@ -91,16 +91,60 @@ from information_schema.tables where table_schema = 'public' and table_type = 'B
 
 ### 這個 PR（合併前）
 
-- [ ] P1 compose 與 CI 改成固定的 18 映像 -> verify: `rg -n "pgvector/pgvector" docker-compose.yml .github/workflows/ci.yml`（3 行都是 `0.8.7-pg18-trixie`）
-- [ ] P2 compose 掛載改成 `pgdata18:/var/lib/postgresql` 且語法正確 -> verify: `docker compose -p pg18-check config --volumes && docker compose -p pg18-check config | rg -n "image|target"`（只解析設定，不啟動）
-- [ ] P3 預演容器啟動，版本是 18.7、vector 可用版本 0.8.7 -> verify: `docker run -d --name pg18-rehearsal -e POSTGRES_USER=scholar -e POSTGRES_PASSWORD=scholar -e POSTGRES_DB=scholar -p 127.0.0.1:55432:5432 -v pg18-rehearsal-data:/var/lib/postgresql pgvector/pgvector:0.8.7-pg18-trixie && sleep 5 && docker exec pg18-rehearsal psql -U scholar -d scholar -Atc "show server_version; select default_version from pg_available_extensions where name='vector'"`
-- [ ] P4 從 17 唯讀匯出並還原到預演容器，沒有錯誤 -> verify: `mkdir -p /tmp/pg18-rehearsal && docker run --rm --network scholarship-agent_default -e PGPASSWORD=scholar pgvector/pgvector:0.8.7-pg18-trixie pg_dump -h postgres -U scholar -d scholar -Fc > /tmp/pg18-rehearsal/scholar.dump && docker exec -i pg18-rehearsal pg_restore -U scholar -d scholar --exit-on-error < /tmp/pg18-rehearsal/scholar.dump && echo RESTORE_OK`
-- [ ] P5 預演的筆數與 17 一致、vector 0.8.7、alembic 版本一致 -> verify: `docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "<COUNTS_SQL>" > /tmp/pg18-rehearsal/before.txt && docker exec pg18-rehearsal psql -U scholar -d scholar -Atc "<COUNTS_SQL>" > /tmp/pg18-rehearsal/after.txt && diff /tmp/pg18-rehearsal/before.txt /tmp/pg18-rehearsal/after.txt && echo COUNTS_SAME && docker exec pg18-rehearsal psql -U scholar -d scholar -Atc "select extversion from pg_extension where extname='vector'; select version_num from alembic_version"`
+- [x] P1 compose 與 CI 改成固定的 18 映像 -> verify: `rg -n "pgvector/pgvector" docker-compose.yml .github/workflows/ci.yml`（3 行都是 `0.8.7-pg18-trixie`）
+  ```
+  .github/workflows/ci.yml:29:        image: pgvector/pgvector:0.8.7-pg18-trixie
+  .github/workflows/ci.yml:99:        image: pgvector/pgvector:0.8.7-pg18-trixie
+  docker-compose.yml:7:    image: pgvector/pgvector:0.8.7-pg18-trixie
+  ```
+- [x] P2 compose 掛載改成 `pgdata18:/var/lib/postgresql` 且語法正確 -> verify: `docker compose -p pg18-check config --volumes && docker compose -p pg18-check config | rg -n "image|target"`（只解析設定，不啟動）
+  ```
+  pgdata18
+  9:    image: pgvector/pgvector:0.8.7-pg18-trixie
+  15:        target: /var/lib/postgresql
+  ```
+- [x] P3 預演容器啟動，版本是 18.7、vector 可用版本 0.8.7 -> verify: `docker run -d --name pg18-rehearsal -e POSTGRES_USER=scholar -e POSTGRES_PASSWORD=scholar -e POSTGRES_DB=scholar -p 127.0.0.1:55432:5432 -v pg18-rehearsal-data:/var/lib/postgresql pgvector/pgvector:0.8.7-pg18-trixie && sleep 5 && docker exec pg18-rehearsal psql -U scholar -d scholar -Atc "show server_version; select default_version from pg_available_extensions where name='vector'"`
+  ```
+  18.7 (Debian 18.7-1.pgdg13+2)
+  0.8.7
+  ```
+- [x] P4 從 17 唯讀匯出並還原到預演容器，沒有錯誤 -> verify: `mkdir -p /tmp/pg18-rehearsal && docker run --rm --network scholarship-agent_default -e PGPASSWORD=scholar pgvector/pgvector:0.8.7-pg18-trixie pg_dump -h postgres -U scholar -d scholar -Fc > /tmp/pg18-rehearsal/scholar.dump && docker exec -i pg18-rehearsal pg_restore -U scholar -d scholar --exit-on-error < /tmp/pg18-rehearsal/scholar.dump && echo RESTORE_OK`
+  ```
+  108437539   (匯出檔大小，bytes)
+  RESTORE_OK
+  ```
+- [x] P5 預演的筆數與 17 一致、vector 0.8.7、alembic 版本一致 -> verify: `docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "<COUNTS_SQL>" > /tmp/pg18-rehearsal/before.txt && docker exec pg18-rehearsal psql -U scholar -d scholar -Atc "<COUNTS_SQL>" > /tmp/pg18-rehearsal/after.txt && diff /tmp/pg18-rehearsal/before.txt /tmp/pg18-rehearsal/after.txt && echo COUNTS_SAME && docker exec pg18-rehearsal psql -U scholar -d scholar -Atc "select extversion from pg_extension where extname='vector'; select version_num from alembic_version"`
   - 注意：預演時 worker 還在跑，匯出後到算筆數之間若有新寫入，`diff` 可能出現少數幾行差異（例如 AI 呼叫紀錄）。預演時只要差異能用「匯出後有新寫入」解釋就算過；正式搬遷（S2–S6）worker 已停，必須完全一致。
-- [ ] P6 完整測試在 PG 18（空的 `scholar_ci`）全過 -> verify: `docker exec pg18-rehearsal createdb -U scholar scholar_ci && cd backend && DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:55432/scholar_ci uv run alembic upgrade head && DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:55432/scholar_ci uv run python -m app.features.sources.seed && DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:55432/scholar_ci uv run python scripts/ci_sample_data.py && DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:55432/scholar_ci uv run pytest -q && uv run ruff check . && uv run mypy app`
-- [ ] P7 清掉預演用的暫時容器、資料卷與匯出檔 -> verify: `docker rm -f pg18-rehearsal && docker volume rm pg18-rehearsal-data && rm -rf /tmp/pg18-rehearsal && docker ps -a --format '{{.Names}}' | rg -c pg18-rehearsal || echo CLEAN`
-- [ ] P8 文件改成 18 -> verify: `rg -n "PG 17|PostgreSQL 17" docs/adr.md docs/cloud-deploy-plan.md README.md docs/architecture/c4.md`（只剩 ADR-162 註明「實際為 18.7」那行或沒有結果）
-- [ ] P9 ADR-163 已加入 -> verify: `rg -n "^### ADR-163" docs/adr.md`
+  ```
+  20          (表數)
+  COUNTS_SAME
+  0.8.7
+  f3a8d2c1b9e4   (預演)
+  f3a8d2c1b9e4   (17 正式庫)
+  ```
+- [x] P6 完整測試在 PG 18（空的 `scholar_ci`）全過 -> verify: `docker exec pg18-rehearsal createdb -U scholar scholar_ci && cd backend && DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:55432/scholar_ci uv run alembic upgrade head && DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:55432/scholar_ci uv run python -m app.features.sources.seed && DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:55432/scholar_ci uv run python scripts/ci_sample_data.py && DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:55432/scholar_ci uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```
+  Running upgrade e7b2c4d9a1f0 -> f3a8d2c1b9e4 ...
+  已寫入或更新 3 個種子來源
+  已建立範例資料：1 個來源、1 筆獎學金、1 個申請期、1 則通知
+  536 passed, 2 warnings in 3.10s
+  All checks passed!
+  Success: no issues found in 139 source files
+  ```
+    反證測試真的連到資料庫：同指令改成連不到的埠 59999 → `121 failed, 386 passed, 2 warnings, 29 errors`
+- [x] P7 清掉預演用的暫時容器、資料卷與匯出檔 -> verify: `docker rm -f pg18-rehearsal && docker volume rm pg18-rehearsal-data && rm -rf /tmp/pg18-rehearsal && docker ps -a --format '{{.Names}}' | rg -c pg18-rehearsal || echo CLEAN`
+  ```
+  CLEAN
+  local     scholarship-agent_pgdata   (舊 17 資料卷仍在)
+  ```
+- [x] P8 文件改成 18 -> verify: `rg -n "PG 17|PostgreSQL 17" docs/adr.md docs/cloud-deploy-plan.md README.md docs/architecture/c4.md`（只剩 ADR-162 註明「實際為 18.7」那行或沒有結果）
+  ```
+  NO_MATCH
+  ```
+- [x] P9 ADR-163 已加入 -> verify: `rg -n "^### ADR-163" docs/adr.md`
+  ```
+  798:### ADR-163 本機、CI、雲端統一 PostgreSQL 18＋pgvector 0.8.7，映像改用固定標籤（#99，...）
+  ```
 - [ ] P10 CI 在 PG 18 上全綠，且確實拉的是新映像 -> verify: `gh pr checks <PR> --watch && gh run view <run-id> --log | rg -m3 "0.8.7-pg18-trixie"`
 
 ### 合併後（主目錄的本機資料，執行前我會先在對話說「要開始停 worker」）

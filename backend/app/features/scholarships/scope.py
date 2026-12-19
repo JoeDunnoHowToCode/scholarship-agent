@@ -16,5 +16,7 @@ class Card:
 
 
 def judge(card: Card) -> tuple[str, bool]:
-    """回傳（tie, off_site）。"""
+    """回傳（tie, off_site）。依計畫的順序判斷，第一條成立就停。"""
+    if card.programme_site:
+        return "programme", False  # 規則 1、2、5
     return "unclear", False

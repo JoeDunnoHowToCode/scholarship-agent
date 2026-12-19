@@ -42,3 +42,13 @@ def test_other_university_on_programme_site_is_a_school_lead() -> None:
                       programme_site=True, main_provider="University of Santiago de Compostela")) == ("programme", False)
     assert judge(card("MAIA Consortium Grants", "University of Girona, University of Bourgogne Europe",
                       programme_site=True, main_provider="University of Girona")) == ("programme", False)
+
+
+def test_government_or_institution_site_is_the_portable_official_card() -> None:
+    # 規則 6：政府、機構自己的網站（#2 Chevening、#414 Eiffel）
+    assert judge(card("Chevening Scholarship", "UK Government", main=True, official_kind=True)) == ("portable", False)
+    assert judge(card("France Excellence Eiffel scholarship program", "French Ministry for Europe and Foreign Affairs",
+                      main=True, official_kind=True)) == ("portable", False)
+    # 矛盾：機構和大學合辦（#312）→ 不確定
+    assert judge(card("DAAD Zuse School of Embedded Composite AI", "DAAD / Technische Universität Dresden",
+                      main=True, official_kind=True)) == ("unclear", False)

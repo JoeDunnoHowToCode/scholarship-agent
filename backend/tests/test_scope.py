@@ -61,3 +61,9 @@ def test_external_funder_on_school_site_is_a_portable_lead() -> None:
     assert judge(card("Geekess Scholarship", "Geeks Ltd", main_provider="London School of Innovation")) == ("portable", True)
     assert judge(card("Chevening Scholarships", "Foreign and Commonwealth Office (FCO) and partner organisations",
                       main=True)) == ("portable", True)
+
+
+def test_school_own_award_is_tied_to_the_school() -> None:
+    # 規則 9：學校自己的獎學金（#5492 Bath）；同頁其他獎學金也一樣（#5493）
+    assert judge(card("Bath Global Excellence Scholarship", "University of Bath", main=True)) == ("school", False)
+    assert judge(card("Bath Merit Scholarships", "University of Bath", main_provider="University of Bath")) == ("school", False)

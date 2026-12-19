@@ -113,3 +113,7 @@ def fill(session: Session) -> int:
     for row, source in rows:
         row.tie, row.off_site = judge(card_of(row, source, mains.get(source.id)))
     return len(rows)
+
+
+def set_tie(session: Session, scholarship_id: int, tie: str) -> None:
+    """（尚未實作）"""

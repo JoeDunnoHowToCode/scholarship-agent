@@ -115,5 +115,18 @@ def fill(session: Session) -> int:
     return len(rows)
 
 
+TIES = ("portable", "school", "programme", "unclear")
+
+
 def set_tie(session: Session, scholarship_id: int, tie: str) -> None:
-    """（尚未實作）"""
+    """寫入使用者手動決定的 tie；之後 fill 不會覆寫。呼叫的人負責 commit。
+
+    off_site：只有「跟人走」而且來源不是政府或機構官網時，才是在線索頁看到的卡；
+    其他選擇（例如合辦選綁學校）都以這個來源為真正官網（決定 5）。
+    """
+    if tie not in TIES:
+        raise ValueError(f"tie 只能是 {'／'.join(TIES)}，收到 {tie}")
+    row = session.get_one(Scholarship, scholarship_id)
+    source = session.get_one(Source, row.source_id)
+    row.tie = tie
+    row.off_site = tie == "portable" and source.kind not in OFFICIAL_KINDS

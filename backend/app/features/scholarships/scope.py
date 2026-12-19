@@ -4,11 +4,17 @@ import re
 from dataclasses import dataclass
 
 # 外部出資單位的關鍵字：政府、基金會、地區、公司，加上常被學校網頁介紹的知名計畫（2026-12-19 實際資料）。
-# \b 是「單字邊界」，避免 trust 對到 trustee 以外的字中間
+# \b 是「單字邊界」：trust 不會對到 trustee 這種長字的一部分
 EXTERNAL = re.compile(
     r"\b(ministry|minist[eè]re|ministerio|government|region of|r[ée]gion|foundation|fondation|fundaci[oó]n"
     r"|funda[cç][aã]o|fondazione|stiftung|trust|office|council|churches|ltd|limited|instituto|swedish institute"
     r"|infn|daad|ufa|franco-german|fulbright|chevening|commonwealth|colfuturo|aziz)\b|\.com\b",
+    re.IGNORECASE,
+)
+
+# 學校的關鍵字（多國語言的「大學」「學院」等）
+SCHOOL = re.compile(
+    r"universit|college|school|hochschule|polytechn|politecnico|academy|akademi|conservatoire|institutet|[ée]cole",
     re.IGNORECASE,
 )
 
@@ -30,6 +36,19 @@ def external(text: str | None) -> bool:
     return bool(text and EXTERNAL.search(text))
 
 
+def letters(text: str | None) -> str:
+    """只留文字和數字、不分大小寫，比對「是不是同一個單位」用。"""
+    return "".join(char for char in (text or "").casefold() if char.isalnum())
+
+
+def other_school(provider: str | None, main_provider: str | None) -> bool:
+    """提供者是一所學校，而且不是主角那邊的單位（兩邊互不包含）。"""
+    if not provider or not SCHOOL.search(provider) or "consortium" in provider.casefold():
+        return False
+    own, main = letters(provider), letters(main_provider)
+    return not main or (own not in main and main not in own)
+
+
 def judge(card: Card) -> tuple[str, bool]:
     """回傳（tie, off_site）。依計畫的順序判斷，第一條成立就停。"""
     if card.programme_site:
@@ -37,5 +56,7 @@ def judge(card: Card) -> tuple[str, bool]:
             return "programme", False  # 規則 1、2
         if external(card.provider):
             return "portable", True  # 規則 3：學程網站只是線索頁
+        if other_school(card.provider, card.main_provider):
+            return "school", True  # 規則 4：真正官網是那所學校
         return "programme", False  # 規則 5
     return "unclear", False

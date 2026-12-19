@@ -21,3 +21,13 @@ def test_programme_site_main_and_own_awards_are_tied_to_the_programme() -> None:
     # 規則 5：學程自己的其他獎學金（#2512）
     assert judge(card("PlantHealth Consortium scholarships", "PlantHealth Consortium",
                       programme_site=True, main_provider="PlantHealth Consortium")) == ("programme", False)
+
+
+def test_external_funder_on_programme_site_is_a_portable_lead() -> None:
+    # 規則 3：學程網站介紹的政府、基金會獎學金（#2483 Eiffel、#6150、#2413 INFN）
+    assert judge(card("Eiffel Scholarships", "French Ministry of Foreign Affairs and International Development",
+                      programme_site=True, main_provider="Université Jean Monnet (UJM)")) == ("portable", True)
+    assert judge(card("Ramón Areces Foundation Grant", "Ramón Areces Foundation",
+                      programme_site=True, main_provider="University of Santiago de Compostela")) == ("portable", True)
+    assert judge(card("INFN scholarship", "INFN", programme_site=True,
+                      main_provider="Universidad de Sevilla")) == ("portable", True)

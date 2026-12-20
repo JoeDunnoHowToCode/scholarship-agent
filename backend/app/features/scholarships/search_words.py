@@ -86,6 +86,10 @@ def field_words(text: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+# 忽略的字：整個網站都是給台灣學生找獎學金的，這些字不當國家也不當關鍵字
+IGNORED_WORDS = ["台灣", "臺灣", "獎學金"]
+
+
 def country_names(codes: list[str]) -> dict[str, str]:
     """寫法 → 國碼。中文名和網頁上顯示的一樣（country_list 用的 chinese_name），英文名用 names_for（例如 Germany、UK）。"""
     names: dict[str, str] = {}
@@ -113,6 +117,8 @@ def _take(text: str, words: dict[str, str]) -> tuple[str | None, str]:
 
 def understand(q: str, codes: list[str]) -> Understood:
     """codes：資料裡出現過的留學國家；只認這些，和列表頁的國家選單一致。"""
+    for word in IGNORED_WORDS:
+        q = q.replace(word, " ")
     country, rest = _take(q, country_names(codes))
     degree, rest = _take(rest, DEGREE_WORDS)
     rest = " ".join(rest.split())

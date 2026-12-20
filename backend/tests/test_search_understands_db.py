@@ -53,3 +53,13 @@ def test_country_name_works_like_the_country_filter(db: Session) -> None:
     assert searched.understood is not None
     assert searched.understood.country == "DE"
     assert searched.understood.q == ""
+
+
+@pytest.mark.parametrize("q", ["德國 碩士", "德國碩士"])
+def test_country_and_degree_with_or_without_space(db: Session, q: str) -> None:
+    german_master = add(db, ["DE"], ["master"])
+    searched = api.list_scholarships(db, q=q)
+    assert german_master in ids(searched)
+    assert ids(searched) == ids(api.list_scholarships(db, country="DE", degree="master"))
+    assert searched.understood is not None
+    assert (searched.understood.country, searched.understood.degree, searched.understood.q) == ("DE", "master", "")

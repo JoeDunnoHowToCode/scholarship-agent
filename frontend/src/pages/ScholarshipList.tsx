@@ -1,7 +1,7 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router";
 
 import { api, unwrap, type Schemas } from "@/api/client";
 import { BoardingPass } from "@/components/boarding-pass";
@@ -39,6 +39,9 @@ function shownGroup(row: Row): ShownGroup {
 
 // 下拉選單的「全部」：API 收到時當成沒有篩選
 const ALL = "all";
+
+// 搜不到、也沒有別的條件可以放寬時，給訪客直接點的搜尋例子（#112）
+const EXAMPLES = ["德國", "碩士", "資工"];
 
 type Filters = {
   q: string;
@@ -123,6 +126,18 @@ export default function ScholarshipList() {
   const countryItems = [{ value: ALL, label: "所有國家" }, ...countriesOf(everything.data?.rows ?? [])];
   // replace：改篩選不多留一筆瀏覽紀錄，上一頁直接回到上一個頁面
   const update = (change: Partial<Filters>) => setParams(paramsFrom({ ...filters, ...change }), { replace: true });
+  // 後端從搜尋字認出國家、學位時（#112），把它們搬到網址的篩選上，搜尋字只留剩下的字：
+  // 例如 ?q=德國碩士 → ?country=DE&degree=master。篩選列就會顯示「德國」「碩士」，訪客看得到、也能自己取消。
+  // 首頁的搜尋也是轉到 ?q=，所以兩邊行為一樣；以前分享出去的 ?q= 連結也照樣能用
+  const understood = list.data?.understood;
+  useEffect(() => {
+    if (!understood || !filters.q) return;
+    if (!understood.country && !understood.degree && understood.q === filters.q) return;
+    update({ q: understood.q, country: understood.country ?? filters.country, degree: understood.degree ?? filters.degree });
+    // 只在後端回傳新的解讀時搬一次（不跟著 filters 重跑）
+  }, [understood]);
+  // 網址上的搜尋字變了（上面搬走國家、點了下面的連結），搜尋框跟著換
+  useEffect(() => setDraft(filters.q), [filters.q]);
   const search = (event: FormEvent) => {
     event.preventDefault();
     update({ q: draft.trim() });
@@ -282,6 +297,27 @@ export default function ScholarshipList() {
         <div className="space-y-3 rounded-2xl bg-card p-8 text-center">
           <h2 className="font-heading text-xl font-bold">沒有符合條件的獎學金</h2>
           <p className="text-sm text-muted-foreground">放寬篩選條件，或換一個搜尋字再試一次。</p>
+          {/* 搜不到時的出路（#112）：好幾個條件加起來才 0 筆，列出每個條件單獨有幾筆；不然給幾個搜尋例子 */}
+          {list.data.alternatives.length > 0 ? (
+            <ul className="space-y-1">
+              {list.data.alternatives.map((alternative) => (
+                <li key={alternative.kind}>
+                  <Link to={alternativeLink(alternative)} className="font-bold text-highlight underline-offset-4 hover:underline">
+                    {alternativeLabel(alternative, countryItems)}的有 {alternative.count} 筆
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="flex flex-wrap items-center justify-center gap-3 text-sm">
+              可以試試
+              {EXAMPLES.map((example) => (
+                <Link key={example} to={`/scholarships?${new URLSearchParams({ q: example })}`} className="font-bold text-highlight underline-offset-4 hover:underline">
+                  {example}
+                </Link>
+              ))}
+            </p>
+          )}
           {params.size > 0 && (
             <Button
               variant="outline"
@@ -318,6 +354,22 @@ export default function ScholarshipList() {
       </div>
     </div>
   );
+}
+
+type Alternative = Schemas["Alternative"];
+
+// 只套這一個條件的列表網址，例如 /scholarships?country=DE
+function alternativeLink(alternative: Alternative): string {
+  const name = alternative.kind === "open_only" ? "open" : alternative.kind;
+  return `/scholarships?${new URLSearchParams({ [name]: alternative.value })}`;
+}
+
+// 條件寫成一句話的開頭，例如「可以去德國」「收碩士」；國名用國家選單的中文名
+function alternativeLabel(alternative: Alternative, countryItems: { value: string; label: string }[]): string {
+  if (alternative.kind === "country") return `可以去${countryItems.find((item) => item.value === alternative.value)?.label ?? alternative.value}`;
+  if (alternative.kind === "degree") return `收${DEGREE_NAMES[alternative.value] ?? alternative.value}`;
+  if (alternative.kind === "q") return `和「${alternative.value}」有關`;
+  return "開放中";
 }
 
 // 所有獎學金出現過的國家，依中文名稱排序

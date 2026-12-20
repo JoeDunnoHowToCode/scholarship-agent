@@ -104,3 +104,29 @@ test('捲到底會自動變成 40 張', async () => {
     .catch(async () => assert.fail(`捲到底 3 秒後有 ${await page.locator('main article').count()} 張卡，應該是 40 張`))
   await page.close()
 })
+
+test('捲到第 30 張、點進詳細頁、按上一頁後，第 30 張還在畫面上', async () => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
+  await page.goto(`${bigApp.url}scholarships`, { waitUntil: 'networkidle' })
+  await page.getByRole('link', { name: 'Grant 01' }).waitFor()
+  // 捲到底讓第 21～40 張出現，再把第 30 張捲進畫面
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const card30 = page.getByRole('link', { name: 'Grant 30', exact: true })
+  await card30.scrollIntoViewIfNeeded()
+  await card30.click()
+  await page.waitForURL(/\/scholarships\/30$/)
+  await page.goBack()
+  // 第 30 張的標題要在畫面裡（上緣在 0～812px 之間）
+  await page
+    .waitForFunction(() => {
+      const title = [...document.querySelectorAll('main h3')].find((item) => item.textContent === 'Grant 30')
+      const top = title?.getBoundingClientRect().top
+      return top !== undefined && top >= 0 && top < window.innerHeight
+    }, null, { timeout: 3000 })
+    .catch(async () => {
+      const cards = await page.locator('main article').count()
+      const scrollY = await page.evaluate(() => window.scrollY)
+      assert.fail(`上一頁後第 30 張不在畫面上（有 ${cards} 張卡，捲動位置 ${scrollY}px）`)
+    })
+  await page.close()
+})

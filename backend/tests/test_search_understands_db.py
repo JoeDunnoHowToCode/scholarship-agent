@@ -63,3 +63,10 @@ def test_country_and_degree_with_or_without_space(db: Session, q: str) -> None:
     assert ids(searched) == ids(api.list_scholarships(db, country="DE", degree="master"))
     assert searched.understood is not None
     assert (searched.understood.country, searched.understood.degree, searched.understood.q) == ("DE", "master", "")
+
+
+def test_phd_search_lists_only_scholarships_for_phd(db: Session) -> None:
+    phd = add(db, ["FR"], ["phd"])
+    searched = api.list_scholarships(db, q="博士")
+    assert phd in ids(searched)
+    assert all("phd" in row.degrees for row in searched.rows)

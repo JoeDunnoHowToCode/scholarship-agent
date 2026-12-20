@@ -67,7 +67,7 @@ const eiffel: Schemas["ScholarshipRow"] = {
   official_url: null,
   has_unseen_changes: false,
 };
-const list: Schemas["ScholarshipList"] = { rows: [eiffel], scores_outdated: false, semantic: false };
+const list: Schemas["ScholarshipList"] = { rows: [eiffel], scores_outdated: false, semantic: false, understood: null, alternatives: [] };
 
 afterEach(() => {
   cleanup();

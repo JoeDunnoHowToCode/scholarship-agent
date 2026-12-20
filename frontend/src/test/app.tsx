@@ -89,7 +89,7 @@ export const sampleDetail: Schemas["ScholarshipDetail"] = {
   changes: [],
   other_scholarships: [],
 };
-export const listOf = (...rows: Row[]): Schemas["ScholarshipList"] => ({ rows, scores_outdated: false, semantic: false });
+export const listOf = (...rows: Row[]): Schemas["ScholarshipList"] => ({ rows, scores_outdated: false, semantic: false, understood: null, alternatives: [] });
 
 // routes：路徑 → 回應內容；沒準備的 API 一律回 404，不會連到真的後端。
 // 同一個網址的讀取與存檔要不同回應時，存檔寫成 "PUT /api/profile"；值是 undefined 代表這次失敗（404）。

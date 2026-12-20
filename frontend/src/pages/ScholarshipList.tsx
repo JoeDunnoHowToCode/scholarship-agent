@@ -299,20 +299,20 @@ export default function ScholarshipList() {
           <p className="text-sm text-muted-foreground">放寬篩選條件，或換一個搜尋字再試一次。</p>
           {/* 搜不到時的出路（#112）：好幾個條件加起來才 0 筆，列出每個條件單獨有幾筆；不然給幾個搜尋例子 */}
           {list.data.alternatives.length > 0 ? (
-            <ul className="space-y-1">
+            <ul>
               {list.data.alternatives.map((alternative) => (
                 <li key={alternative.kind}>
-                  <Link to={alternativeLink(alternative)} className="font-bold text-highlight underline-offset-4 hover:underline">
+                  <Link to={alternativeLink(alternative)} className="inline-flex h-11 items-center font-bold text-highlight underline-offset-4 hover:underline">
                     {alternativeLabel(alternative, countryItems)}的有 {alternative.count} 筆
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="flex flex-wrap items-center justify-center gap-3 text-sm">
+            <p className="flex flex-wrap items-center justify-center gap-x-3 text-sm">
               可以試試
               {EXAMPLES.map((example) => (
-                <Link key={example} to={`/scholarships?${new URLSearchParams({ q: example })}`} className="font-bold text-highlight underline-offset-4 hover:underline">
+                <Link key={example} to={`/scholarships?${new URLSearchParams({ q: example })}`} className="inline-flex h-11 items-center font-bold text-highlight underline-offset-4 hover:underline">
                   {example}
                 </Link>
               ))}

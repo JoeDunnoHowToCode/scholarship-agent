@@ -455,8 +455,10 @@ def list_scholarships(
         else:
             far_future = datetime.max.replace(tzinfo=UTC)
             rows.sort(key=lambda r: (0 if r.next_deadline is not None else 1, r.next_deadline or far_future, r.id))
-    if not is_admin and q and q.strip() and not rows:
-        # 訪客搜不到東西：記下這個字，管理員在紀錄頁看排行（issue #118）
+    only_query = not (country or degree or open_only or deadline_after or deadline_before or archived)
+    if not is_admin and q and q.strip() and not rows and only_query:
+        # 訪客只用搜尋字、搜不到東西：記下這個字，管理員在紀錄頁看排行（issue #118）；
+        # 有其他篩選時 0 筆可能是篩選太嚴，不算搜不到
         record_miss(session, q.strip())
     outdated = is_admin and profile is not None and bool(
         session.scalar(

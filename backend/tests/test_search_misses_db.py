@@ -144,3 +144,26 @@ def test_search_still_answers_when_recording_fails(db: Session) -> None:
 
     assert response.status_code == 200
     assert response.json()["rows"] == []
+
+
+def test_ranking_lists_top_50_words_by_count_for_admin(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = datetime(2026, 12, 1, tzinfo=UTC)
+    db.add_all(
+        SearchMiss(query=f"word-{i:02d}", count=i + 1, first_seen_at=seen, last_seen_at=seen + timedelta(minutes=i))
+        for i in range(60)
+    )
+    db.flush()
+    monkeypatch.setattr(settings, "auth_mode", "local_owner")  # 本機擁有者＝管理員
+
+    response = TestClient(app, raise_server_exceptions=False).get("/api/search-misses")
+
+    assert response.status_code == 200
+    ranking = response.json()
+    assert len(ranking) == 50
+    assert ranking[0] == {"query": "word-59", "count": 60, "last_seen_at": "2026-12-01T00:59:00Z"}
+    assert [row["count"] for row in ranking] == list(range(60, 10, -1))
+
+
+def test_ranking_is_hidden_from_visitors(db: Session) -> None:
+    # 和其他工作台 API 一致（ADR-154）：沒登入回 401
+    assert TestClient(app, raise_server_exceptions=False).get("/api/search-misses").status_code == 401

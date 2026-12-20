@@ -10,10 +10,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.features.scholarships.models import Scholarship
 from app.features.search_misses.models import SearchMiss
+from app.features.sources.models import Source, SourceKind
 from app.main import app
 from app.shared.db import SessionLocal, get_session
 from app.shared.settings import settings
@@ -69,3 +71,32 @@ def test_visitor_zero_result_search_is_counted(db: Session) -> None:
 
     client.get("/api/scholarships", params={"q": word})
     assert miss_count(db, word) == 2
+
+
+def test_search_with_results_is_not_counted(db: Session) -> None:
+    tag = uuid4().hex
+    source = Source(name=f"Miss Test Source {tag}", url=f"https://miss-test-{tag}.example/", kind=SourceKind.UNIVERSITY)
+    db.add(source)
+    db.flush()
+    db.add(Scholarship(source_id=source.id, name=f"FindableGrant-{tag}", countries=["FR"], degrees=["master"],
+                       nationality_scope="all", nationalities=[], extracted={}))
+    db.flush()
+
+    response = TestClient(app).get("/api/scholarships", params={"q": f"FindableGrant-{tag}"})
+    assert len(response.json()["rows"]) == 1
+    assert db.scalar(select(func.count()).select_from(SearchMiss)) == 0
+
+
+def test_zero_results_with_another_filter_is_not_counted(db: Session) -> None:
+    # 有其他篩選時 0 筆，可能是篩選太嚴，不算搜不到
+    response = TestClient(app).get("/api/scholarships", params={"q": f"nothing-{uuid4().hex}", "degree": "phd"})
+    assert response.json()["rows"] == []
+    assert db.scalar(select(func.count()).select_from(SearchMiss)) == 0
+
+
+def test_admin_search_is_not_counted(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "auth_mode", "local_owner")  # 本機擁有者＝管理員
+    monkeypatch.setattr(settings, "google_api_key", None)  # 不呼叫真的語意搜尋
+    response = TestClient(app).get("/api/scholarships", params={"q": f"nothing-{uuid4().hex}"})
+    assert response.json()["rows"] == []
+    assert db.scalar(select(func.count()).select_from(SearchMiss)) == 0

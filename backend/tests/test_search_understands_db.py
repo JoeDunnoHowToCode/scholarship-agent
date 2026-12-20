@@ -1,0 +1,55 @@
+"""搜尋看得懂國家、學位與中文領域（#112）：訪客打「德國碩士」「博士」「資工」也找得到。
+
+真的資料庫：每個測試先加幾筆自己的獎學金，結束時整筆交易回滾，不污染資料庫；
+CI 的空資料庫也能跑。比較時用「搜尋的結果」和「用篩選的結果」是否相同，不寫死筆數。
+"""
+
+from collections.abc import Iterator
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app.features.scholarships import api
+from app.features.scholarships.models import Scholarship
+from app.features.sources.models import Source, SourceKind
+from app.shared.db import SessionLocal
+
+
+@pytest.fixture
+def db() -> Iterator[Session]:
+    session = SessionLocal()
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()
+
+
+def add(session: Session, countries: list[str], degrees: list[str], fields: list[str] | None = None) -> int:
+    """加一筆測試用的獎學金，回傳 id。"""
+    source = Source(name=f"Search {uuid4().hex}", url=f"https://search-{uuid4().hex}.example/", kind=SourceKind.UNIVERSITY)
+    session.add(source)
+    session.flush()
+    row = Scholarship(
+        source_id=source.id, name=f"Sample {uuid4().hex}", countries=countries, degrees=degrees,
+        fields=fields or [], nationality_scope="all", nationalities=[], extracted={},
+    )
+    session.add(row)
+    session.flush()
+    return row.id
+
+
+def ids(result: api.ScholarshipList) -> set[int]:
+    return {row.id for row in result.rows}
+
+
+def test_country_name_works_like_the_country_filter(db: Session) -> None:
+    german = add(db, ["DE"], ["master"])
+    searched = api.list_scholarships(db, q="德國")
+    assert german in ids(searched)
+    assert ids(searched) == ids(api.list_scholarships(db, country="DE"))
+    # 回傳認出了什麼，前端用它把篩選列改成「德國」
+    assert searched.understood is not None
+    assert searched.understood.country == "DE"
+    assert searched.understood.q == ""

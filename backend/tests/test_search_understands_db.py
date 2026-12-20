@@ -70,3 +70,10 @@ def test_phd_search_lists_only_scholarships_for_phd(db: Session) -> None:
     searched = api.list_scholarships(db, q="博士")
     assert phd in ids(searched)
     assert all("phd" in row.degrees for row in searched.rows)
+
+
+def test_chinese_field_finds_what_the_english_field_finds(db: Session) -> None:
+    computing = add(db, ["NL"], ["master"], fields=["Computer Science"])
+    english = ids(api.list_scholarships(db, q="computer science"))
+    assert computing in english
+    assert english <= ids(api.list_scholarships(db, q="資工"))

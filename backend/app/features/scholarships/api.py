@@ -88,6 +88,7 @@ class Understood(BaseModel):
     """搜尋字裡認出來的條件（#112）；前端用它把網址與篩選列改成這些條件，訪客看得到、也能自己取消。"""
 
     country: str | None  # 國碼，例如 DE
+    degree: Degree | None  # 學位代碼，例如 master
     q: str  # 剩下做關鍵字搜尋的字；空字串表示只套篩選
 
 
@@ -426,10 +427,11 @@ def list_scholarships(
     is_admin = user is not None and user.role == "admin"
     understood = None
     if q and q.strip():
-        # 搜尋字裡的國家變成國家篩選，剩下的字才做關鍵字搜尋（#112）
+        # 搜尋字裡的國家、學位變成篩選，剩下的字才做關鍵字搜尋（#112）
         understood_words = search_words.understand(q.strip(), listed_countries(session))
-        understood = Understood(country=understood_words.country, q=understood_words.q)
+        understood = Understood.model_validate(vars(understood_words))
         country = understood.country or country
+        degree = understood.degree or degree
         q = understood.q
     query = (
         select(Scholarship)

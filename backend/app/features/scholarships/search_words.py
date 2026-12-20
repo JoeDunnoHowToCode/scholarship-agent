@@ -2,6 +2,7 @@
 
 例子：
 - 「德國」→ 國家 DE，剩下的字 ""（只套篩選）
+- 「德國碩士」→ 國家 DE、學位 master，剩下的字 ""（沒有空格也認得）
 - 「Germany data science」→ 國家 DE，剩下的字 "data science"
 """
 
@@ -14,7 +15,16 @@ from app.features.scholarships import countries
 @dataclass
 class Understood:
     country: str | None  # 認出的國碼，例如 DE；沒有就是 None
+    degree: str | None  # 認出的學位代碼：bachelor、master、phd
     q: str  # 拿掉認出來的字之後，剩下要做關鍵字搜尋的字
+
+
+# 學位的說法 → 學位代碼（和 schemas.Degree、前端 DEGREE_NAMES 同一組代碼）；英文要整個字相符
+DEGREE_WORDS = {
+    "學士": "bachelor", "大學": "bachelor", "bachelor": "bachelor", "bachelors": "bachelor", "undergraduate": "bachelor",
+    "碩士": "master", "研究所": "master", "master": "master", "masters": "master", "msc": "master",
+    "博士": "phd", "phd": "phd", "ph.d": "phd", "ph.d.": "phd", "doctoral": "phd", "doctorate": "phd",
+}
 
 
 def country_names(codes: list[str]) -> dict[str, str]:
@@ -45,4 +55,5 @@ def _take(text: str, words: dict[str, str]) -> tuple[str | None, str]:
 def understand(q: str, codes: list[str]) -> Understood:
     """codes：資料裡出現過的留學國家；只認這些，和列表頁的國家選單一致。"""
     country, rest = _take(q, country_names(codes))
-    return Understood(country=country, q=" ".join(rest.split()))
+    degree, rest = _take(rest, DEGREE_WORDS)
+    return Understood(country=country, degree=degree, q=" ".join(rest.split()))

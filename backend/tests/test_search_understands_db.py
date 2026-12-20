@@ -77,3 +77,9 @@ def test_chinese_field_finds_what_the_english_field_finds(db: Session) -> None:
     english = ids(api.list_scholarships(db, q="computer science"))
     assert computing in english
     assert english <= ids(api.list_scholarships(db, q="資工"))
+
+
+def test_taiwan_and_scholarship_words_are_ignored(db: Session) -> None:
+    add(db, ["DE"], ["master"])
+    add(db, ["TW"], ["master"])  # 台灣當留學國家的也有，但整個網站都是給台灣學生找的，搜「台灣」不當國家篩選
+    assert ids(api.list_scholarships(db, q="台灣 德國 獎學金")) == ids(api.list_scholarships(db, q="德國"))

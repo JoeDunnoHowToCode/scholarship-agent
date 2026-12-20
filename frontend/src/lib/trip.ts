@@ -10,7 +10,7 @@ export function destination(countries: Schemas["Country"][]): string {
 // 某個時刻在台灣是哪一天，格式 2026-12-16
 export const taipeiDate = (time: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(time);
 // 兩個「年-月-日」差幾天
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 export type Deadline = { label: string; date: string; left: string | null; notes: string[] };
 

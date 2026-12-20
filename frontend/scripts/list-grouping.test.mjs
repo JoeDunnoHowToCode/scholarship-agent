@@ -17,8 +17,15 @@ const row = (id, days) => ({
   score: null, category: null, group: null, time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,000', official_url: null, has_unseen_changes: false,
 })
 
-let browser, app
+// 100 筆，剩 1～100 天：用來測分批顯示與上一頁
+const MANY = Array.from({ length: 100 }, (_, index) => row(index + 1, index + 1))
+
+let browser, app, bigApp
 before(async () => {
+  bigApp = await serveBuiltApp({
+    '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
+    '/api/scholarships': { rows: MANY, scores_outdated: false, semantic: false },
+  })
   app = await serveBuiltApp({
     '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
     // 後端給的順序故意打亂；30 天剛好落在「30 天內」，91 天落在「之後」，「3 個月內」這組是空的
@@ -29,6 +36,7 @@ before(async () => {
 after(async () => {
   await browser?.close()
   app?.close()
+  bigApp?.close()
 })
 
 test('沒有參數打開列表時「只看開放中」是開的；關掉後網址記得，重新整理後還是關的', async () => {
@@ -71,5 +79,28 @@ test('沒有搜尋字時依截止日分組（標題含筆數、空組不顯示�
   await page.goto(`${app.url}scholarships?q=Grant`, { waitUntil: 'networkidle' })
   await page.getByRole('link', { name: 'Grant 01' }).waitFor()
   assert.equal(await page.locator('main h2', { hasText: groupNames }).count(), 0)
+  await page.close()
+})
+
+test('一開始只有 20 張卡；按「再顯示 20 筆」會變多', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${bigApp.url}scholarships`, { waitUntil: 'networkidle' })
+  await page.getByRole('link', { name: 'Grant 01' }).waitFor()
+  const first = { cards: await page.locator('main article').count(), shown: await page.getByText('已顯示 20 / 100 筆').count() }
+  assert.deepEqual(first, { cards: 20, shown: 1 })
+  await page.getByRole('button', { name: '再顯示 20 筆' }).click()
+  // 按下去之後卡片要變多（按鈕捲進畫面也可能觸發自動載入，所以只要求至少 40 張）
+  await page.waitForFunction(() => document.querySelectorAll('main article').length >= 40, null, { timeout: 3000 })
+  await page.close()
+})
+
+test('捲到底會自動變成 40 張', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  await page.goto(`${bigApp.url}scholarships`, { waitUntil: 'networkidle' })
+  await page.getByRole('link', { name: 'Grant 01' }).waitFor()
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await page
+    .waitForFunction(() => document.querySelectorAll('main article').length === 40, null, { timeout: 3000 })
+    .catch(async () => assert.fail(`捲到底 3 秒後有 ${await page.locator('main article').count()} 張卡，應該是 40 張`))
   await page.close()
 })

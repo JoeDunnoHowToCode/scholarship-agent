@@ -1,0 +1,22 @@
+"""記錄搜不到的字（issue #118）：同一個字只留一列，再搜一次就把次數加 1。"""
+
+from datetime import UTC, datetime
+
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.features.search_misses.models import SearchMiss
+
+
+def record_miss(session: Session, query: str) -> None:
+    """upsert：沒有這個字就新增一列（次數 1），已經有就次數加 1、更新最後一次搜的時間。
+    用資料庫的 ON CONFLICT 一次做完，兩個人同時搜同一個字也不會多出兩列。"""
+    now = datetime.now(UTC)
+    statement = insert(SearchMiss).values(query=query, count=1, first_seen_at=now, last_seen_at=now)
+    session.execute(
+        statement.on_conflict_do_update(
+            index_elements=[SearchMiss.query],
+            set_={"count": SearchMiss.count + 1, "last_seen_at": now},
+        )
+    )
+    session.commit()

@@ -37,6 +37,7 @@ from app.features.scholarships.models import (
 from app.features.scholarships.schemas import Degree
 from app.features.search.find import find, next_deadline
 from app.features.search.fusion import rrf
+from app.features.search_misses.service import record_miss
 from app.features.sources.models import Snapshot
 from app.shared.db import get_session
 from app.shared.settings import settings
@@ -454,6 +455,9 @@ def list_scholarships(
         else:
             far_future = datetime.max.replace(tzinfo=UTC)
             rows.sort(key=lambda r: (0 if r.next_deadline is not None else 1, r.next_deadline or far_future, r.id))
+    if not is_admin and q and q.strip() and not rows:
+        # 訪客搜不到東西：記下這個字，管理員在紀錄頁看排行（issue #118）
+        record_miss(session, q.strip())
     outdated = is_admin and profile is not None and bool(
         session.scalar(
             select(exists().where(Match.user_id == CURRENT_USER_ID, Match.profile_version < profile.version))

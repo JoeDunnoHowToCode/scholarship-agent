@@ -334,7 +334,35 @@
   綁學校的卡來自 57 個學校網域
   ```
   和原型完全相同；看得到的 `off_site=true` 19 張 id 和上面「線索卡」表一致。966 張含封存與重複的卡；1 張沒有來源的卡不判斷。
-- [ ] 使用者逐張決定「不確定」的卡（A/B/C），用 `scope set` 寫入 -> verify: `cd backend && uv run python -m app.features.scholarships.scope report`
+- [x] 使用者逐張決定「不確定」的卡（A/B/C），用 `scope set` 寫入 -> verify: `cd backend && uv run python -m app.features.scholarships.scope report`
+
+  使用者 2026-12-20 原話：「那這些你可以直接判斷吧？」→ agent 依各卡網頁快照的原文判斷：
+
+  | # | 決定 | 原文依據 |
+  | --- | --- | --- |
+  | 312 DAAD Zuse School（SECAI） | 綁學程 | 只給 SECAI（TU Dresden＋Leipzig 合組）的 AI 碩士生，形狀和 Erasmus Mundus 學程相同；DAAD 網站就是官網 |
+  | 5650 Fulbright–Roehampton Dance | 綁學校 | 「full tuition fee waiver from Roehampton」，只限 Roehampton 舞蹈碩士 |
+  | 5651 Fulbright–Roehampton Scholar | 綁學校 | 在 Roehampton 的系所做研究或教學 |
+  | 5670 COLFUTURO（York） | 綁學校 | 「We grant a 25% tuition fee discount to … COLFUTURO-sponsored students」：卡片寫的是 York 自己的折扣 |
+  | 5684 Aziz（Coventry） | 跟人走（線索卡） | 「scholarships to support British Muslims to study at UK universities」：介紹的是基金會本身 |
+  | 6036 Aziz（Sussex） | 綁學校 | 「Funding type: Partnership. A full fee waiver」：Sussex 自己的合辦減免 |
+  | 6188 A. Wilhelmsen（BI） | 綁學校 | 經 BI 入學系統申請、由 BI 頒發 |
+  | 6388 Fulbright（Turku） | 綁學校 | 「Fulbright-University of Turku Graduate Award … at the University of Turku」 |
+  | 6389 Chevening Partnership（Loughborough） | 綁學校 | 「Loughborough University is offering 1 fully funded Chevening Partnership Scholarship」；一般的 Chevening 已有官網卡 #2 |
+  | 6390 Commonwealth Master's（Loughborough） | 跟人走（線索卡） | 「open to students from low and middle-income Commonwealth countries to study a full-time master's」：英國政府計畫，學校只是介紹 |
+
+  ```
+  規則這次判斷了 0 張還沒有 tie 的卡
+  看得到的卡：322 張
+  綁學程：191
+  綁學校：107
+  跟人走（官網卡）：3
+  跟人走（線索卡）：16
+  綁學校（學程網站上的他校獎學金，線索卡）：5
+  不確定：0
+  綁學校的卡來自 58 個學校網域
+  ```
+  決定 4「先不顯示」的確切數量：**21 張**（19＋#5684、#6390）。
 - [x] PR 1 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
   ```
   548 passed, 2 warnings in 9.08s

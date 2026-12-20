@@ -1,3 +1,4 @@
+import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
@@ -197,8 +198,9 @@ export default function ScholarshipList() {
         {/* 第二排：國家、截止日範圍、已封存 */}
         <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
           <div className="space-y-1">
-            <Label>留學國家</Label>
             <Select items={countryItems} value={filters.country} onValueChange={(value) => update({ country: value ?? ALL })}>
+              {/* Base UI 的 Select.Label 會自動讓下拉選單用這段字當名稱（aria-labelledby）；render 沿用原本 Label 的樣式 */}
+              <SelectPrimitive.Label render={<Label />}>留學國家</SelectPrimitive.Label>
               <SelectTrigger className="h-11! w-44 rounded-full bg-card px-4">
                 <SelectValue />
               </SelectTrigger>
@@ -293,6 +295,9 @@ export default function ScholarshipList() {
           )}
         </div>
       )}
+      {/* 卡片標題是 h3（首頁也用同一張卡片，放在 h2「開放申請中」下面）。沒有分組標題時補一個只給螢幕閱讀器的 h2，
+          標題層級才不會從 h1 跳到 h3；畫面上看不到 */}
+      {!showGroups && rows.length > 0 && <h2 className="sr-only">獎學金列表</h2>}
       {/* 寬螢幕一排兩張；分組標題橫跨整排 */}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-5">
         {rows.map((row, index) => (

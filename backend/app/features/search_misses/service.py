@@ -5,12 +5,21 @@ from datetime import UTC, datetime
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.features.search_misses.models import SearchMiss
+from app.features.search_misses.models import QUERY_MAX_LENGTH, SearchMiss
+
+
+def normalize(query: str) -> str:
+    """去掉前後空白、連續空白縮成一個、英文轉小寫，最長 100 字。
+    例：「  Iceland   Design 」→「iceland design」。"""
+    return " ".join(query.split()).lower()[:QUERY_MAX_LENGTH]
 
 
 def record_miss(session: Session, query: str) -> None:
     """upsert：沒有這個字就新增一列（次數 1），已經有就次數加 1、更新最後一次搜的時間。
     用資料庫的 ON CONFLICT 一次做完，兩個人同時搜同一個字也不會多出兩列。"""
+    query = normalize(query)
+    if not query:
+        return  # 只有空白的搜尋字不記
     now = datetime.now(UTC)
     statement = insert(SearchMiss).values(query=query, count=1, first_seen_at=now, last_seen_at=now)
     session.execute(

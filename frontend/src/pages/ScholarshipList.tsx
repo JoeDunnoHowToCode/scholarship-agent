@@ -69,7 +69,7 @@ function filtersFrom(params: URLSearchParams): Filters {
     q: params.get("q") ?? "",
     country: params.get("country") ?? ALL,
     degree: params.get("degree") ?? ALL,
-    openOnly: params.get("open") === "1",
+    openOnly: params.get("open") !== "0", // 預設開（issue #113）；關掉時網址寫 open=0，舊網址的 open=1 照樣是開
     after: params.get("after") ?? "",
     before: params.get("before") ?? "",
     archived: params.get("archived") === "1",
@@ -77,12 +77,14 @@ function filtersFrom(params: URLSearchParams): Filters {
   };
 }
 
-// 預設值（空字串、「全部」、關閉）不寫進網址，網址保持乾淨
+// 預設值（空字串、「全部」、關閉；「只看開放中」是開）不寫進網址，網址保持乾淨
 function paramsFrom(filters: Filters): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, name] of Object.entries(PARAM_NAMES) as [keyof Filters, string][]) {
     const value = filters[key];
-    if (value === true) params.set(name, "1");
+    if (key === "openOnly") {
+      if (!value) params.set(name, "0");
+    } else if (value === true) params.set(name, "1");
     else if (typeof value === "string" && value !== "" && value !== ALL) params.set(name, value);
   }
   return params;

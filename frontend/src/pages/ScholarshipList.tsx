@@ -53,6 +53,9 @@ function deadlineGroup(days: number | null): string {
 // 一次多顯示幾張卡（issue #113）：後端一次給全部，前端分批畫，手機頁面不會一打開就十萬像素高
 const PAGE = 20;
 
+// 這一筆瀏覽紀錄上次顯示到第幾張；沒記過就是 20
+const savedCount = (key: string) => Number(sessionStorage.getItem(`list-shown:${key}`)) || PAGE;
+
 // 下拉選單的「全部」：API 收到時當成沒有篩選
 const ALL = "all";
 
@@ -163,11 +166,13 @@ export default function ScholarshipList() {
         [...(list.data?.rows ?? [])].sort((a, b) => (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"))
       : (list.data?.rows ?? []);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
-  // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始
+  // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始。
+  // 也存進 sessionStorage：點進詳細頁時這一頁會被拆掉，按上一頁回來先把張數恢復，瀏覽器才捲得回原位
   const { key } = useLocation();
-  const [more, setMore] = useState({ key, count: PAGE });
-  const shown = more.key === key ? more.count : PAGE;
-  const showMore = () => setMore((current) => ({ key, count: (current.key === key ? current.count : PAGE) + PAGE }));
+  const [more, setMore] = useState(() => ({ key, count: savedCount(key) }));
+  const shown = more.key === key ? more.count : savedCount(key);
+  const showMore = () => setMore((current) => ({ key, count: (current.key === key ? current.count : savedCount(key)) + PAGE }));
+  useEffect(() => sessionStorage.setItem(`list-shown:${key}`, String(shown)), [key, shown]);
   const visible = rows.slice(0, shown);
   // 往下滑自動載入：最下面的「再顯示 20 筆」離畫面底部 600px 內就自動按一次。
   // 每次多顯示後重新監看：新的監看會先回報一次目前位置，按鈕還在附近（例如螢幕很高）就再載入一批

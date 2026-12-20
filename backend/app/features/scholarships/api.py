@@ -22,7 +22,7 @@ from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
 from app.features.pipeline import breaker
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
-from app.features.scholarships import amounts, countries, groups
+from app.features.scholarships import amounts, countries, groups, search_words
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -84,10 +84,18 @@ class ScholarshipRow(BaseModel):
     has_unseen_changes: bool = False
 
 
+class Understood(BaseModel):
+    """搜尋字裡認出來的條件（#112）；前端用它把網址與篩選列改成這些條件，訪客看得到、也能自己取消。"""
+
+    country: str | None  # 國碼，例如 DE
+    q: str  # 剩下做關鍵字搜尋的字；空字串表示只套篩選
+
+
 class ScholarshipList(BaseModel):
     rows: list[ScholarshipRow]
     scores_outdated: bool  # 個人資料改過，評分還在背景更新
     semantic: bool  # 有搜尋字時，語意搜尋有沒有用上（沒網路、斷路器打開時只用關鍵字）；沒有搜尋字時是 false
+    understood: Understood | None = None  # 有搜尋字時才有
 
 
 class CycleOut(BaseModel):
@@ -377,6 +385,15 @@ def to_row(
     )
 
 
+def listed_countries(session: Session) -> list[str]:
+    """列表裡（代表的、沒封存的）出現過的留學國家；和列表頁國家選單的選項一樣。"""
+    code = func.unnest(Scholarship.countries)
+    query = select(code).where(
+        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED
+    )
+    return list(session.scalars(query.distinct()))
+
+
 def cycle_filter(open_only: bool, deadline_after: date | None, deadline_before: date | None, now: datetime) -> Select[Any]:
     """列表篩選用的申請期條件（不含程式預估的）：只看開放中的、截止日範圍。"""
     cycle = select(Cycle.id).where(Cycle.scholarship_id == Scholarship.id, Cycle.estimated.is_(false()))
@@ -407,6 +424,13 @@ def list_scholarships(
     篩選：留學國家、學位看獎學金本身；只看開放中的、截止日範圍看真的（不是預估的）申請期。
     q：搜尋字，管理員登入時關鍵字與語意用 RRF 合併（ADR-069）；未登入只走關鍵字、零 AI 呼叫（ADR-154）。"""
     is_admin = user is not None and user.role == "admin"
+    understood = None
+    if q and q.strip():
+        # 搜尋字裡的國家變成國家篩選，剩下的字才做關鍵字搜尋（#112）
+        understood_words = search_words.understand(q.strip(), listed_countries(session))
+        understood = Understood(country=understood_words.country, q=understood_words.q)
+        country = understood.country or country
+        q = understood.q
     query = (
         select(Scholarship)
         # 只看代表的那筆（ADR-048），而且是從來源抽出來的
@@ -459,7 +483,7 @@ def list_scholarships(
             select(exists().where(Match.user_id == CURRENT_USER_ID, Match.profile_version < profile.version))
         )
     )
-    return ScholarshipList(rows=rows, scores_outdated=outdated, semantic=semantic)
+    return ScholarshipList(rows=rows, scores_outdated=outdated, semantic=semantic, understood=understood)
 
 
 @router.get("/{scholarship_id}")

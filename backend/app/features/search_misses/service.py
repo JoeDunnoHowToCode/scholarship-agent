@@ -2,10 +2,11 @@
 
 from datetime import UTC, datetime
 
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.features.search_misses.models import QUERY_MAX_LENGTH, SearchMiss
+from app.features.search_misses.models import MAX_WORDS, QUERY_MAX_LENGTH, SearchMiss
 
 
 def normalize(query: str) -> str:
@@ -28,4 +29,7 @@ def record_miss(session: Session, query: str) -> None:
             set_={"count": SearchMiss.count + 1, "last_seen_at": now},
         )
     )
+    # 防灌爆：依最後一次搜的時間由新到舊，第 1,001 個以後的全部刪掉
+    beyond_limit = select(SearchMiss.id).order_by(SearchMiss.last_seen_at.desc(), SearchMiss.id.desc()).offset(MAX_WORDS)
+    session.execute(delete(SearchMiss).where(SearchMiss.id.in_(beyond_limit)))
     session.commit()

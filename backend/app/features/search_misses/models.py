@@ -12,6 +12,8 @@ from app.shared.db import Base
 
 # 搜尋字最長幾個字，超過就截斷（正規化規則見 service.normalize）
 QUERY_MAX_LENGTH = 100
+# 最多留幾個不同的字；超過就刪 last_seen_at 最舊的，避免有人亂打字把表灌爆
+MAX_WORDS = 1000
 
 
 class SearchMiss(Base):

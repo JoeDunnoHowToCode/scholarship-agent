@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.models import Scholarship
@@ -133,3 +133,14 @@ def test_oldest_word_is_dropped_beyond_1000_words(db: Session) -> None:
     assert len(queries) == 1000
     assert "old-0000" not in queries  # 最舊的被刪掉
     assert "old-0001" in queries
+
+
+def test_search_still_answers_when_recording_fails(db: Session) -> None:
+    # 真的讓寫入失敗：在這個交易裡把表刪掉（PostgreSQL 的 DROP 也能回滾，測試結束表會回來）
+    db.execute(text("DROP TABLE search_misses"))
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.get("/api/scholarships", params={"q": f"nothing-{uuid4().hex}"})
+
+    assert response.status_code == 200
+    assert response.json()["rows"] == []

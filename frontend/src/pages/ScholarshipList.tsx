@@ -1,7 +1,7 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocation, useSearchParams } from "react-router";
 
 import { api, unwrap, type Schemas } from "@/api/client";
 import { BoardingPass } from "@/components/boarding-pass";
@@ -49,6 +49,9 @@ function deadlineGroup(days: number | null): string {
   if (days <= 30) return "30 天內截止";
   return days <= 90 ? "3 個月內截止" : "之後";
 }
+
+// 一次多顯示幾張卡（issue #113）：後端一次給全部，前端分批畫，手機頁面不會一打開就十萬像素高
+const PAGE = 20;
 
 // 下拉選單的「全部」：API 收到時當成沒有篩選
 const ALL = "all";
@@ -160,6 +163,22 @@ export default function ScholarshipList() {
         [...(list.data?.rows ?? [])].sort((a, b) => (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"))
       : (list.data?.rows ?? []);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
+  // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始
+  const { key } = useLocation();
+  const [more, setMore] = useState({ key, count: PAGE });
+  const shown = more.key === key ? more.count : PAGE;
+  const showMore = () => setMore((current) => ({ key, count: (current.key === key ? current.count : PAGE) + PAGE }));
+  const visible = rows.slice(0, shown);
+  // 往下滑自動載入：最下面的「再顯示 20 筆」離畫面底部 600px 內就自動按一次。
+  // 每次多顯示後重新監看：新的監看會先回報一次目前位置，按鈕還在附近（例如螢幕很高）就再載入一批
+  const moreButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const button = moreButton.current;
+    if (!button || typeof IntersectionObserver === "undefined") return; // 測試用的假瀏覽器（jsdom）沒有，只留按鈕
+    const observer = new IntersectionObserver((entries) => entries[0].isIntersecting && showMore(), { rootMargin: "0px 0px 600px 0px" });
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [key, shown, rows.length]);
   // 每張卡片屬於哪個分組標題；不分組時是 null
   const groupOf = showGroups
     ? (row: Row) => SHOWN_GROUPS[shownGroup(row)]
@@ -328,7 +347,7 @@ export default function ScholarshipList() {
       {!groupOf && rows.length > 0 && <h2 className="sr-only">獎學金列表</h2>}
       {/* 寬螢幕一排兩張；分組標題橫跨整排 */}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-5">
-        {rows.map((row, index) => (
+        {visible.map((row, index) => (
           <div key={row.id} className="contents">
             {/* 沒有搜尋時，分組換了就寫一個分組標題（管理員依適合度、其他依截止日）；管理員的適合度分組在其他時候改在卡片上標 */}
             {groupOf && (index === 0 || groupOf(rows[index - 1]) !== groupOf(row)) && (
@@ -344,6 +363,17 @@ export default function ScholarshipList() {
           </div>
         ))}
       </div>
+      {/* 還有沒顯示的：寫出顯示了幾筆，按鈕給鍵盤與螢幕閱讀器用，也是自動載入的觸發點。新卡片直接出現、沒有動畫 */}
+      {rows.length > shown && (
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-sm text-muted-foreground tabular-nums">
+            已顯示 {shown} / {rows.length} 筆
+          </p>
+          <Button ref={moreButton} variant="outline" onClick={showMore}>
+            再顯示 {PAGE} 筆
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -130,3 +130,18 @@ test('捲到第 30 張、點進詳細頁、按上一頁後，第 30 張還在畫
     })
   await page.close()
 })
+
+test('375、768、1440 寬，淺色與深色，有分組標題與「再顯示」按鈕時都沒有水平捲軸', async () => {
+  const problems = []
+  for (const colorScheme of ['light', 'dark']) {
+    for (const width of [375, 768, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme })
+      await page.goto(`${bigApp.url}scholarships`, { waitUntil: 'networkidle' })
+      await page.getByRole('button', { name: '再顯示 20 筆' }).waitFor()
+      const { content, visible } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, visible: document.documentElement.clientWidth }))
+      if (content > visible) problems.push(`${colorScheme} ${width}px：內容寬 ${content}px`)
+      await page.close()
+    }
+  }
+  assert.deepEqual(problems, [])
+})

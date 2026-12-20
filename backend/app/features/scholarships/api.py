@@ -90,6 +90,7 @@ class Understood(BaseModel):
     country: str | None  # 國碼，例如 DE
     degree: Degree | None  # 學位代碼，例如 master
     q: str  # 剩下做關鍵字搜尋的字；空字串表示只套篩選
+    fields: list[str] = []  # 中文領域對應的英文說法，例如「資工」→ computer science（也拿去比對）
 
 
 class ScholarshipList(BaseModel):
@@ -292,12 +293,18 @@ def best_matches(session: Session) -> dict[int, Match]:
     return best
 
 
-def keyword_ranking(session: Session, ids: list[int], q: str) -> list[int]:
-    """關鍵字比對名稱、中文名稱、提供單位、領域（資料只有 188 筆，不需要全文索引）；名稱裡有的排前面。"""
+def keyword_ranking(session: Session, ids: list[int], q: str, english: list[str] | None = None) -> list[int]:
+    """關鍵字比對名稱、中文名稱、提供單位、領域（資料只有 188 筆，不需要全文索引）；名稱裡有的排前面。
+    english：中文領域對應的英文說法（#112），整個字相符就算，例如 art 不會配到 artificial。"""
     fields_text = func.array_to_string(Scholarship.fields, " ", type_=Text)
     # autoescape：搜尋字裡的 % 和 _ 當成一般字元，不當成萬用字元
     in_name = or_(Scholarship.name.icontains(q, autoescape=True), Scholarship.name_zh.icontains(q, autoescape=True))
     elsewhere = or_(Scholarship.provider.icontains(q, autoescape=True), fields_text.icontains(q, autoescape=True))
+    for word in english or []:
+        # PostgreSQL 的 \m 是字的開頭、\M 是字的結尾；結尾可多一個 s（computer science 也配到 computer sciences）
+        pattern = rf"\m{word}s?\M"
+        in_name = or_(in_name, Scholarship.name.regexp_match(pattern, flags="i"))
+        elsewhere = or_(elsewhere, Scholarship.provider.regexp_match(pattern, flags="i"), fields_text.regexp_match(pattern, flags="i"))
     return list(
         session.scalars(
             select(Scholarship.id)
@@ -457,7 +464,7 @@ def list_scholarships(
     seen = last_seen_by_source(session, [r.source_id for r in found.values() if r.no_date_reason == "unreachable" and r.source_id])
     unseen_ids = unseen_scholarship_ids(session, list(found), today) if is_admin else set()
     if q and q.strip():
-        keyword = keyword_ranking(session, list(found), q.strip())
+        keyword = keyword_ranking(session, list(found), q.strip(), understood.fields if understood else None)
         if is_admin:
             meaning, semantic = semantic_ranking(session, q.strip())
             # 語意的結果也要符合篩選條件

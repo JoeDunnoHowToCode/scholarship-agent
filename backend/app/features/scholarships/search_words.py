@@ -17,6 +17,7 @@ class Understood:
     country: str | None  # 認出的國碼，例如 DE；沒有就是 None
     degree: str | None  # 認出的學位代碼：bachelor、master、phd
     q: str  # 拿掉認出來的字之後，剩下要做關鍵字搜尋的字
+    fields: list[str]  # 剩下的字裡有中文領域時，對應的英文說法（一起拿去比對領域與名稱）
 
 
 # 學位的說法 → 學位代碼（和 schemas.Degree、前端 DEGREE_NAMES 同一組代碼）；英文要整個字相符
@@ -25,6 +26,64 @@ DEGREE_WORDS = {
     "碩士": "master", "研究所": "master", "master": "master", "masters": "master", "msc": "master",
     "博士": "phd", "phd": "phd", "ph.d": "phd", "ph.d.": "phd", "doctoral": "phd", "doctorate": "phd",
 }
+
+
+# 中文領域 → 英文說法（#112）。獎學金的 fields 大多是英文，搜中文時改用這些英文一起比對領域、名稱、提供單位。
+# 涵蓋哪些詞：依 2026-12-20 統計 fields 裡最常出現的英文詞（engineering 74 筆、management 27、physics 25…，見 PR #112）。
+# 加新詞：在下面加一行「"中文": ["english", ...]」；英文用小寫，比對時整個字相符（art 不會配到 artificial），結尾可多一個 s。
+FIELD_WORDS = {
+    "工程": ["engineering"],
+    "資工": ["computer science", "informatics", "computer engineering"],
+    "資訊": ["computer science", "informatics", "information technology"],
+    "電腦": ["computer science", "computer engineering"],
+    "人工智慧": ["artificial intelligence"],
+    "資料科學": ["data science"],
+    "數據": ["data science"],
+    "物理": ["physics"],
+    "化學": ["chemistry"],
+    "化工": ["chemical engineering"],
+    "材料": ["materials", "material"],
+    "土木": ["civil engineering"],
+    "機械": ["mechanical engineering"],
+    "電機": ["electrical engineering", "electronic engineering"],
+    "經濟": ["economics"],
+    "商管": ["business", "management"],
+    "企管": ["business administration", "management"],
+    "管理": ["management"],
+    "財金": ["finance"],
+    "金融": ["finance"],
+    "行銷": ["marketing"],
+    "法律": ["law"],
+    "歷史": ["history"],
+    "數學": ["mathematics"],
+    "社會": ["social sciences", "sociology"],
+    "心理": ["psychology"],
+    "生物": ["biology", "life sciences", "biochemistry"],
+    "醫學": ["medicine", "medical"],
+    "建築": ["architecture"],
+    "環境": ["environment", "environmental", "sustainability"],
+    "永續": ["sustainability", "sustainable"],
+    "政治": ["political science", "politics"],
+    "國際關係": ["international relations"],
+    "藝術": ["art", "fine arts", "design"],
+    "設計": ["design"],
+    "教育": ["education"],
+    "傳播": ["media", "communication"],
+    "媒體": ["media"],
+    "語言": ["linguistics", "languages"],
+    "人文": ["humanities"],
+    "能源": ["energy"],
+    "光電": ["photonics", "optics"],
+    "公衛": ["public health"],
+    "都市": ["urban planning", "urban"],
+    "文化": ["cultural studies", "heritage"],
+}
+
+
+def field_words(text: str) -> list[str]:
+    """text 裡每個認得的中文領域，換成英文說法（去掉重複，保留順序）。"""
+    found = [english for chinese, words in FIELD_WORDS.items() if chinese in text for english in words]
+    return list(dict.fromkeys(found))
 
 
 def country_names(codes: list[str]) -> dict[str, str]:
@@ -56,4 +115,5 @@ def understand(q: str, codes: list[str]) -> Understood:
     """codes：資料裡出現過的留學國家；只認這些，和列表頁的國家選單一致。"""
     country, rest = _take(q, country_names(codes))
     degree, rest = _take(rest, DEGREE_WORDS)
-    return Understood(country=country, degree=degree, q=" ".join(rest.split()))
+    rest = " ".join(rest.split())
+    return Understood(country=country, degree=degree, q=rest, fields=field_words(rest))

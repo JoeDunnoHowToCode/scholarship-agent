@@ -83,3 +83,12 @@ test('0 筆而且什麼都沒認出來：顯示可以直接點的例子', async 
   assert.deepEqual(examples, ['德國', '碩士', '資工'].map((q) => `/scholarships?${new URLSearchParams({ q })}`))
   await page.close()
 })
+
+test('手機寬度：出路與例子的連結至少 44px 高，好點', async () => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
+  await page.goto(`${app.url}scholarships?q=zzz`)
+  await page.getByRole('link', { name: '資工', exact: true }).waitFor()
+  const heights = await Promise.all(['德國', '碩士', '資工'].map(async (name) => (await page.getByRole('link', { name, exact: true }).boundingBox()).height))
+  assert.ok(heights.every((height) => height >= 44), `連結高度 ${heights.join('、')}px`)
+  await page.close()
+})

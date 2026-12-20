@@ -83,3 +83,16 @@ def test_taiwan_and_scholarship_words_are_ignored(db: Session) -> None:
     add(db, ["DE"], ["master"])
     add(db, ["TW"], ["master"])  # 台灣當留學國家的也有，但整個網站都是給台灣學生找的，搜「台灣」不當國家篩選
     assert ids(api.list_scholarships(db, q="台灣 德國 獎學金")) == ids(api.list_scholarships(db, q="德國"))
+
+
+def test_zero_results_lists_each_condition_alone_with_its_count(db: Session) -> None:
+    add(db, ["DE"], ["master"])
+    searched = api.list_scholarships(db, q="德國 zzqxnothing")
+    assert searched.rows == []
+    alone = {(a.kind, a.value): a.count for a in searched.alternatives}
+    # 「德國」單獨有結果就列出來，附筆數；關鍵字單獨也是 0 筆，就不列
+    assert alone == {("country", "DE"): len(api.list_scholarships(db, country="DE").rows)}
+
+
+def test_no_alternatives_when_only_one_condition(db: Session) -> None:
+    assert api.list_scholarships(db, q="zzqxnothing").alternatives == []

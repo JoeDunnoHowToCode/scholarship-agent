@@ -21,7 +21,8 @@ let browser, app
 before(async () => {
   app = await serveBuiltApp({
     '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
-    '/api/scholarships': { rows: [row(1, 10)], scores_outdated: false, semantic: false },
+    // 後端給的順序故意打亂；30 天剛好落在「30 天內」，91 天落在「之後」，「3 個月內」這組是空的
+    '/api/scholarships': { rows: [row(1, 120), row(2, 30), row(3, null), row(4, 5), row(5, 91)], scores_outdated: false, semantic: false },
   })
   browser = await chromium.launch({ channel: 'chrome' })
 })
@@ -51,5 +52,24 @@ test('沒有參數打開列表時「只看開放中」是開的；關掉後網�
   assert.deepEqual(first, { pressed: 'true', askedOpenOnly: true })
   assert.equal(url.searchParams.get('open'), '0')
   assert.deepEqual(reloaded, { pressed: 'false', askedOpenOnly: false })
+  await page.close()
+})
+
+test('沒有搜尋字時依截止日分組（標題含筆數、空組不顯示、組內近的在前）；有搜尋字時不分組', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const groupNames = /30 天內截止|3 個月內截止|之後|還沒有截止日/
+  await page.goto(`${app.url}scholarships`, { waitUntil: 'networkidle' })
+  await page.getByRole('link', { name: 'Grant 01' }).waitFor()
+  // 依畫面順序列出分組標題（h2）與卡片標題（h3）
+  const outline = await page.locator('main h2, main h3').evaluateAll((all) => all.map((item) => `${item.tagName}:${item.textContent}`))
+  assert.deepEqual(outline, [
+    'H2:30 天內截止（2）', 'H3:Grant 04', 'H3:Grant 02',
+    'H2:之後（2）', 'H3:Grant 05', 'H3:Grant 01',
+    'H2:還沒有截止日（1）', 'H3:Grant 03',
+  ])
+
+  await page.goto(`${app.url}scholarships?q=Grant`, { waitUntil: 'networkidle' })
+  await page.getByRole('link', { name: 'Grant 01' }).waitFor()
+  assert.equal(await page.locator('main h2', { hasText: groupNames }).count(), 0)
   await page.close()
 })

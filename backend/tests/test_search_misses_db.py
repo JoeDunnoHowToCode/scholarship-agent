@@ -5,6 +5,7 @@ API 的 commit 換成 flush（NoCommit），所以寫入只在這個交易裡看
 """
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Any, Self
 from uuid import uuid4
 
@@ -116,3 +117,19 @@ def test_long_query_is_cut_to_100_characters(db: Session) -> None:
     response = TestClient(app, raise_server_exceptions=False).get("/api/scholarships", params={"q": "x" * 150})
     assert response.status_code == 200
     assert db.scalars(select(SearchMiss.query)).all() == ["x" * 100]
+
+
+def test_oldest_word_is_dropped_beyond_1000_words(db: Session) -> None:
+    old = datetime(2026, 1, 1, tzinfo=UTC)
+    db.add_all(
+        SearchMiss(query=f"old-{i:04d}", count=1, first_seen_at=old, last_seen_at=old + timedelta(minutes=i))
+        for i in range(1000)
+    )
+    db.flush()
+
+    TestClient(app).get("/api/scholarships", params={"q": f"newest-{uuid4().hex}"})
+
+    queries = set(db.scalars(select(SearchMiss.query)))
+    assert len(queries) == 1000
+    assert "old-0000" not in queries  # 最舊的被刪掉
+    assert "old-0001" in queries

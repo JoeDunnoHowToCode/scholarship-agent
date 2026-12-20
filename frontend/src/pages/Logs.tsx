@@ -22,6 +22,7 @@ export default function Logs() {
     queryKey: ["agent-runs"],
     queryFn: async () => unwrap(await api.GET("/api/agent-runs", { params: { query: { limit: 30 } } })),
   });
+  const misses = useQuery({ queryKey: ["search-misses"], queryFn: async () => unwrap(await api.GET("/api/search-misses")) });
   if (costs.isPending) return <PageSkeleton cards={2} />;
   if (costs.isError)
     return (
@@ -64,6 +65,24 @@ export default function Logs() {
             <RunRow key={run.id} run={run} />
           ))}
         </ul>
+      </SectionCard>
+      {/* issue #118：訪客只用搜尋字、搜到 0 筆時記下的字，看大家想找卻找不到什麼 */}
+      <SectionCard id="search-misses" title="搜不到排行">
+        <p className="text-sm text-muted-foreground">訪客搜了卻沒有結果的字，次數最多的前 50 個。只記字本身，不記是誰搜的。</p>
+        {misses.isPending && <Skeleton className="h-24 w-full" />}
+        {misses.isError && <p className="text-sm text-destructive">{misses.error.message}</p>}
+        {misses.data?.length === 0 && <p className="text-sm text-muted-foreground">還沒有訪客搜不到東西。</p>}
+        <ol className="divide-y">
+          {misses.data?.map((miss) => (
+            <li key={miss.query} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
+              <span className="min-w-0 font-bold wrap-anywhere">{miss.query}</span>
+              <span className="text-muted-foreground">
+                <span className="font-mono tabular-nums text-foreground">{miss.count} 次</span>｜最後一次{" "}
+                <span className="font-mono">{taipeiTime(miss.last_seen_at)}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
       </SectionCard>
     </div>
   );

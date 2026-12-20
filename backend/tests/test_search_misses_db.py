@@ -100,3 +100,19 @@ def test_admin_search_is_not_counted(db: Session, monkeypatch: pytest.MonkeyPatc
     response = TestClient(app).get("/api/scholarships", params={"q": f"nothing-{uuid4().hex}"})
     assert response.json()["rows"] == []
     assert db.scalar(select(func.count()).select_from(SearchMiss)) == 0
+
+
+def test_spacing_and_case_variants_count_as_one_word(db: Session) -> None:
+    tag = uuid4().hex[:8]
+    client = TestClient(app)
+    client.get("/api/scholarships", params={"q": f"  Nowhere{tag}   Design  "})
+    client.get("/api/scholarships", params={"q": f"nowhere{tag} design"})
+
+    rows = db.execute(select(SearchMiss.query, SearchMiss.count)).all()
+    assert [tuple(r) for r in rows] == [(f"nowhere{tag} design", 2)]
+
+
+def test_long_query_is_cut_to_100_characters(db: Session) -> None:
+    response = TestClient(app, raise_server_exceptions=False).get("/api/scholarships", params={"q": "x" * 150})
+    assert response.status_code == 200
+    assert db.scalars(select(SearchMiss.query)).all() == ["x" * 100]

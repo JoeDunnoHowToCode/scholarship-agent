@@ -5,6 +5,7 @@
 有搜尋字時，關鍵字與語意各排一次名次，用 RRF 合併，依相關程度排（ADR-069）。
 """
 
+import logging
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
@@ -44,6 +45,8 @@ from app.shared.settings import settings
 
 # FastAPI 的依賴注入：每個請求自動拿到一個資料庫 Session
 DbSession = Annotated[Session, Depends(get_session)]
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/scholarships", tags=["獎學金"])
 
@@ -459,7 +462,12 @@ def list_scholarships(
     if not is_admin and q and q.strip() and not rows and only_query:
         # 訪客只用搜尋字、搜不到東西：記下這個字，管理員在紀錄頁看排行（issue #118）；
         # 有其他篩選時 0 筆可能是篩選太嚴，不算搜不到
-        record_miss(session, q.strip())
+        try:
+            record_miss(session, q)
+        except Exception:
+            # 記錄只是附帶的統計，失敗也不能讓搜尋本身失敗：寫進日誌、放棄這次記錄，照常回傳結果
+            logger.exception("記錄搜不到的字失敗")
+            session.rollback()
     outdated = is_admin and profile is not None and bool(
         session.scalar(
             select(exists().where(Match.user_id == CURRENT_USER_ID, Match.profile_version < profile.version))

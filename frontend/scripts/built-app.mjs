@@ -1,5 +1,5 @@
 // 給 scripts/*.test.mjs 用：開一個只在這台機器上的小伺服器，提供建置好的網頁（dist/）。
-// /api 的回應由測試自己給（fakeApi），沒給的一律回 404，不會連到真的後端。
+// /api 的回應由測試自己給（fakeApi，固定物件或依網址參數回應的函式），沒給的一律回 404，不會連到真的後端。
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -12,9 +12,11 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 export async function serveBuiltApp(fakeApi) {
   assert.ok(existsSync(path.join(DIST, 'index.html')), '找不到 dist/index.html，請先執行 npm run build')
   const server = createServer((request, response) => {
-    const { pathname } = new URL(request.url, 'http://localhost')
+    const { pathname, searchParams } = new URL(request.url, 'http://localhost')
     if (pathname.startsWith('/api/')) {
-      const body = fakeApi[pathname]
+      // 回應可以是固定的物件，或依網址參數決定回應的函式（例如搜尋字不同、回應不同）
+      const entry = fakeApi[pathname]
+      const body = typeof entry === 'function' ? entry(searchParams) : entry
       response.writeHead(body ? 200 : 404, { 'Content-Type': 'application/json' })
       return response.end(JSON.stringify(body ?? { detail: '測試沒有準備這支 API' }))
     }

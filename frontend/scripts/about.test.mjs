@@ -8,7 +8,7 @@ import { checkLayout } from './check-ui.mjs'
 
 let browser, app
 before(async () => {
-  app = await serveBuiltApp({ '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' }, '/api/scholarships': { rows: [], scores_outdated: false, semantic: false } })
+  app = await serveBuiltApp({ '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' }, '/api/scholarships': { rows: [], scores_outdated: false, semantic: false, understood: null, alternatives: [] } })
   browser = await chromium.launch({ channel: 'chrome' })
 })
 after(async () => {

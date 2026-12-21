@@ -1,0 +1,98 @@
+"""搜尋看得懂國家、學位與中文領域（#112）：訪客打「德國碩士」「博士」「資工」也找得到。
+
+真的資料庫：每個測試先加幾筆自己的獎學金，結束時整筆交易回滾，不污染資料庫；
+CI 的空資料庫也能跑。比較時用「搜尋的結果」和「用篩選的結果」是否相同，不寫死筆數。
+"""
+
+from collections.abc import Iterator
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app.features.scholarships import api
+from app.features.scholarships.models import Scholarship
+from app.features.sources.models import Source, SourceKind
+from app.shared.db import SessionLocal
+
+
+@pytest.fixture
+def db() -> Iterator[Session]:
+    session = SessionLocal()
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()
+
+
+def add(session: Session, countries: list[str], degrees: list[str], fields: list[str] | None = None) -> int:
+    """加一筆測試用的獎學金，回傳 id。"""
+    source = Source(name=f"Search {uuid4().hex}", url=f"https://search-{uuid4().hex}.example/", kind=SourceKind.UNIVERSITY)
+    session.add(source)
+    session.flush()
+    row = Scholarship(
+        source_id=source.id, name=f"Sample {uuid4().hex}", countries=countries, degrees=degrees,
+        fields=fields or [], nationality_scope="all", nationalities=[], extracted={},
+    )
+    session.add(row)
+    session.flush()
+    return row.id
+
+
+def ids(result: api.ScholarshipList) -> set[int]:
+    return {row.id for row in result.rows}
+
+
+def test_country_name_works_like_the_country_filter(db: Session) -> None:
+    german = add(db, ["DE"], ["master"])
+    searched = api.list_scholarships(db, q="德國")
+    assert german in ids(searched)
+    assert ids(searched) == ids(api.list_scholarships(db, country="DE"))
+    # 回傳認出了什麼，前端用它把篩選列改成「德國」
+    assert searched.understood is not None
+    assert searched.understood.country == "DE"
+    assert searched.understood.q == ""
+
+
+@pytest.mark.parametrize("q", ["德國 碩士", "德國碩士"])
+def test_country_and_degree_with_or_without_space(db: Session, q: str) -> None:
+    german_master = add(db, ["DE"], ["master"])
+    searched = api.list_scholarships(db, q=q)
+    assert german_master in ids(searched)
+    assert ids(searched) == ids(api.list_scholarships(db, country="DE", degree="master"))
+    assert searched.understood is not None
+    assert (searched.understood.country, searched.understood.degree, searched.understood.q) == ("DE", "master", "")
+
+
+def test_phd_search_lists_only_scholarships_for_phd(db: Session) -> None:
+    phd = add(db, ["FR"], ["phd"])
+    searched = api.list_scholarships(db, q="博士")
+    assert phd in ids(searched)
+    assert all("phd" in row.degrees for row in searched.rows)
+
+
+def test_chinese_field_finds_what_the_english_field_finds(db: Session) -> None:
+    computing = add(db, ["NL"], ["master"], fields=["Computer Science"])
+    english = ids(api.list_scholarships(db, q="computer science"))
+    assert computing in english
+    assert english <= ids(api.list_scholarships(db, q="資工"))
+
+
+def test_taiwan_and_scholarship_words_are_ignored(db: Session) -> None:
+    add(db, ["DE"], ["master"])
+    add(db, ["TW"], ["master"])  # 台灣當留學國家的也有，但整個網站都是給台灣學生找的，搜「台灣」不當國家篩選
+    assert ids(api.list_scholarships(db, q="台灣 德國 獎學金")) == ids(api.list_scholarships(db, q="德國"))
+
+
+def test_zero_results_lists_each_condition_alone_with_its_count(db: Session) -> None:
+    add(db, ["DE"], ["master"])
+    searched = api.list_scholarships(db, q="德國 zzqxnothing")
+    assert searched.rows == []
+    alone = {(a.kind, a.value): a.count for a in searched.alternatives}
+    # 「德國」單獨有結果就列出來，附筆數；關鍵字單獨也是 0 筆，就不列
+    assert alone == {("country", "DE"): len(api.list_scholarships(db, country="DE").rows)}
+
+
+def test_no_alternatives_when_only_one_condition(db: Session) -> None:
+    assert api.list_scholarships(db, q="zzqxnothing").alternatives == []

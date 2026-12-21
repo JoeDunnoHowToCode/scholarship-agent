@@ -40,7 +40,9 @@ def degree_supported(degree: str, quotes: list[str | None]) -> bool:
     """這個學位的關鍵字要出現在任一句引用裡（例如原文沒寫「學士」就不能填 bachelor）。
     other（不是學士、碩士、博士的課程，ADR-107）沒有固定的關鍵字，程式不擋，交給核對的 AI。"""
     pattern = DEGREE_KEYWORDS.get(degree)
-    return pattern is None or any(quote and pattern.search(quote) for quote in quotes)
+    # 官網用隱形連字號（U+00AD）斷字，例如「Mas­ter」，比對前先拿掉
+    texts = [quote.replace("\u00ad", "") for quote in quotes if quote]
+    return pattern is None or any(pattern.search(text) for text in texts)
 
 
 MAX_CATEGORY_NAME = 20  # 中文類別名稱最多幾個字；更長的通常是把國家清單當成名稱

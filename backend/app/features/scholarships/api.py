@@ -465,6 +465,7 @@ def list_scholarships(
     deadline_after: date | None = None,
     deadline_before: date | None = None,
     archived: bool = False,
+    tie: Literal["portable", "school", "programme"] | None = None,
     user: OptionalUser = None,
 ) -> ScholarshipList:
     """archived：預設不列已封存的，True 才列（ADR-106）。
@@ -473,7 +474,7 @@ def list_scholarships(
     is_admin = user is not None and user.role == "admin"
     # 搜不到排行（issue #118）要看訪客「打的字」與「自己選的篩選」，所以在 #112 改寫 q、國家、學位之前先記下
     typed_q = q
-    only_query = not (country or degree or deadline_after or deadline_before or archived)
+    only_query = not (country or degree or deadline_after or deadline_before or archived or tie)
     understood = None
     if q and q.strip():
         # 搜尋字裡的國家、學位變成篩選，剩下的字才做關鍵字搜尋（#112）
@@ -494,6 +495,8 @@ def list_scholarships(
         query = query.where(literal(country.upper()) == any_(Scholarship.countries))
     if degree:
         query = query.where(literal(degree) == any_(Scholarship.degrees))
+    if tie:
+        query = query.where(Scholarship.tie == tie)  # 綁在哪：跟人走、綁學校、綁學程（不確定的不給篩）
     # 套申請期條件前的範圍：「只看開放中」下搜不到時，用它確認全站是不是真的沒有（issue #118）
     without_cycle_filter = query
     if open_only or deadline_after or deadline_before:

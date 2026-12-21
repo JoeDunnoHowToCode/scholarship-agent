@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -291,6 +292,23 @@ def test_portable_detail_has_no_siblings() -> None:
         main = visible_card(session, site, "main", "portable")
         visible_card(session, site, "other", "portable")
         assert api.read_scholarship(main.id, session).siblings == []
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_opening_a_lead_card_shows_its_official_card_or_404() -> None:
+    # 決定 4=A：線索卡（off_site）有代表（官網那張）就給代表的內容，前端再把網址換成代表的；沒有代表就和不存在一樣
+    session = SessionLocal()
+    try:
+        official = visible_card(session, new_source(session, "https://test-lead-official.example/"), "main", "portable")
+        lead_site = new_source(session, "https://test-lead-page.example/")
+        found = visible_card(session, lead_site, "chevening", "portable", off_site=True, duplicate_of=official.id)
+        alone = visible_card(session, lead_site, "aziz", "portable", off_site=True)
+        assert api.read_scholarship(found.id, session).id == official.id
+        with pytest.raises(HTTPException) as missing:
+            api.read_scholarship(alone.id, session)
+        assert missing.value.status_code == 404
     finally:
         session.rollback()
         session.close()

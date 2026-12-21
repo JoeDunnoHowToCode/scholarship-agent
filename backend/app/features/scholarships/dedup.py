@@ -54,6 +54,7 @@ class Candidate:
     source_id: int | None = None  # 抽自哪個來源；綁學程的分身只跟同來源的主角比
     amount: str | None = None  # 金額原文
     deadline: str | None = None  # 截止日（抽取結果的 deadline）
+    group: str = ""  # 綁學校的學校網域組（scope.school_domain）；綁學校只在同一組內比
     off_site: bool = False  # 線索卡：在別人網頁看到的；不當代表，跟人走的會指向官網卡
 
 
@@ -126,11 +127,13 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
 
     first_with_key: dict[tuple[str, ...], int] = {}  # 比對鍵 → 第一個有這個鍵的 id
     for item in items:
+        # 比對鍵前面加上類型與學校網域組：不同類型不合併，綁學校只跟同一所學校比
+        scope = (item.tie or "", item.group if item.tie == "school" else "")
         keys: list[tuple[str, ...]] = []
         if item.official_url and item.main:
-            keys.append(("url", normalize_url(item.official_url)))
+            keys.append((*scope, "url", normalize_url(item.official_url)))
         if item.provider:
-            keys.append(("provider+name", normalize_name(item.provider), normalize_name(item.name)))
+            keys.append((*scope, "provider+name", normalize_name(item.provider), normalize_name(item.name)))
         for key in keys:
             if key not in first_with_key:
                 first_with_key[key] = item.id

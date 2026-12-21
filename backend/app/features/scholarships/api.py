@@ -575,7 +575,7 @@ def read_scholarship(
         quotes = [extracted.get("degrees_evidence")]
         if rules.degree_evidence_kind(degrees, quotes) == "partial":
             degrees = [d for d in degrees if rules.degree_supported(d, quotes)]
-            degrees_check = None
+        degrees_check = None  # 證據句完全沒提學位時照樣顯示全部（使用者選 A）
     profile = get_profile(session, CURRENT_USER_ID) if is_admin else None
     shown = card_cycle(list(row.cycles), profile.nationality if profile else None)  # 國籍只在本機用來挑申請期
     return ScholarshipDetail(

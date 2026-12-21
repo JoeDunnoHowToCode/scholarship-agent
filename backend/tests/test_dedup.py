@@ -64,3 +64,42 @@ def test_an_active_scholarship_represents_its_group_over_an_archived_one() -> No
         dedup.Candidate(2771, "Europhotonics", "Europhotonics Consortium Scholarship", None, active=True),
     ])
     assert found == {2436: 2771}
+
+
+def test_programme_twin_points_to_the_main_card() -> None:
+    # 同一個學程網站（來源 32）上，同一個 Erasmus Mundus 獎學金被抽成主角＋分身（#17/#2385 MITRA）
+    mitra = "每月 1,400 EUR（生活津貼）"
+    found = dedup.find_duplicates([
+        dedup.Candidate(17, "Université de Lille", "Erasmus Mundus Scholarship – Master MITRA", None,
+                        tie="programme", source_id=32, amount=mitra),
+        dedup.Candidate(2385, "European Commission", "Erasmus Mundus Scholarship – Master MITRA", None,
+                        main=False, tie="programme", source_id=32, amount=mitra),
+        # 名稱不同、金額只差括號裡的條件（#6131/#29）：同一個獎學金
+        dedup.Candidate(29, "InterMaths", "InterMaths EMJM Scholarships", None, tie="programme", source_id=45,
+                        amount="每月 1,400 EUR（生活津貼）；總額 18,000 EUR（減免 100%）（學費補助，EMJM scholarship holders）"),
+        dedup.Candidate(6131, "InterMaths", "InterMaths Consortium Scholarships", None, main=False,
+                        tie="programme", source_id=45, amount="每月 1,400 EUR（生活津貼）；總額 18,000 EUR（減免 100%）（學費補助）"),
+        # 兩張都沒金額、截止日相同（#6141/#49）
+        dedup.Candidate(49, None, "Erasmus Mundus Scholarship – IDOH", None, tie="programme", source_id=75,
+                        deadline="2027-01-15"),
+        dedup.Candidate(6141, "IDOH", "Erasmus Mundus Scholarship – IDOHNext", None, main=False,
+                        tie="programme", source_id=75, deadline="2027-01-15"),
+    ])
+    assert found == {2385: 17, 6131: 29, 6141: 49}
+
+
+def test_programme_partial_grants_and_archived_cards_are_not_twins() -> None:
+    # #2463 Partial grants：金額不同，是另一種補助
+    # 封存的非主角卡不比：#3748 Erasmus+ 交換補助金額剛好等於主角，但不是同一個
+    found = dedup.find_duplicates([
+        dedup.Candidate(183, None, "GREENANO Erasmus Mundus Joint Master", None, tie="programme", source_id=96,
+                        amount="每月 1,400 EUR（生活津貼）"),
+        dedup.Candidate(2463, None, "GREENANO - Partial EMJM Grants", None, main=False, tie="programme",
+                        source_id=96, amount="總額 減免 50%（學費補助）"),
+        dedup.Candidate(3748, None, "Erasmus+ grant for student exchange", None, main=False, active=False,
+                        tie="programme", source_id=96, amount="每月 1,400 EUR（生活津貼）"),
+        # 另一個學程來源上的卡，不跟 183 比
+        dedup.Candidate(9001, None, "Other programme grant", None, main=False, tie="programme", source_id=97,
+                        amount="每月 1,400 EUR（生活津貼）"),
+    ])
+    assert found == {}

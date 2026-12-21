@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
-import { fakeBackend, openApp, owner, sampleDetail, visitor } from "@/test/app";
+import { currentUrl, fakeBackend, openApp, owner, sampleDetail, visitor } from "@/test/app";
 
 // 詳細頁（ADR-158：一頁捲到底，沒有頁籤）。固定在台灣時間 2026-12-16，「剩幾天」才不會每天變
 beforeEach(() => {
@@ -186,4 +186,34 @@ test("原文引用：沒有核對結果的不寫「已核對」", async () => {
   const source = within(screen.getByRole("region", { name: "原文出處" }));
   expect(source.getByText("文件：履歷")).toBeTruthy();
   expect(source.queryByText(/已核對/)).toBeNull();
+});
+
+test("綁學校的卡列出「同校的其他獎學金」，每張都連到它的詳細頁", async () => {
+  await openDetail({
+    tie: "school",
+    siblings: [
+      { id: 8, name: "Bath Global Excellence Scholarship", name_zh: "巴斯全球卓越獎學金" },
+      { id: 9, name: "Bath Alumni Discount", name_zh: null },
+    ],
+  });
+
+  const section = within(screen.getByRole("heading", { name: "同校的其他獎學金" }).parentElement!);
+  expect(section.getByRole("link", { name: "巴斯全球卓越獎學金" }).getAttribute("href")).toBe("/scholarships/8");
+  expect(section.getByRole("link", { name: "Bath Alumni Discount" }).getAttribute("href")).toBe("/scholarships/9");
+});
+
+test("綁學程的卡寫「同學程的其他獎學金」；沒有其他卡時整區不出現", async () => {
+  await openDetail({ tie: "programme", siblings: [{ id: 8, name: "Partial grant", name_zh: null }] });
+  expect(screen.getByRole("heading", { name: "同學程的其他獎學金" })).toBeTruthy();
+  cleanup();
+
+  await openDetail({ tie: "programme", siblings: [] });
+  expect(screen.queryByRole("heading", { name: /其他獎學金/ })).toBeNull();
+});
+
+test("打開線索卡時，後端給的是官網那張：網址換成官網那張的", async () => {
+  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships/9": { ...sampleDetail, id: 7 }, "/api/scholarships/7": sampleDetail });
+  await openApp("/scholarships/9");
+  await screen.findByRole("heading", { level: 1 });
+  await waitFor(() => expect(currentUrl()).toBe("/scholarships/7"));
 });

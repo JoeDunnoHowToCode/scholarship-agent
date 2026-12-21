@@ -23,7 +23,14 @@ from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
 from app.features.pipeline import breaker
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
-from app.features.scholarships import amounts, countries, groups, rules, search_words
+from app.features.scholarships import (
+    amounts,
+    countries,
+    groups,
+    rules,
+    scope,
+    search_words,
+)
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -207,11 +214,12 @@ class SeenOut(BaseModel):
     seen_at: datetime
 
 
-class OtherScholarshipOut(BaseModel):
-    """同一個官方網頁提到的其他獎學金（4C-1，修改 ADR-108）：只列名稱與原文，不另外花 AI 抽取。"""
+class SiblingOut(BaseModel):
+    """同學程或同校看得到的其他獎學金（issue #127，取代 4C-1 的純文字清單）：前端連到它的詳細頁。"""
 
+    id: int
     name: str
-    evidence: str | None = None
+    name_zh: str | None
 
 
 class ScholarshipDetail(BaseModel):
@@ -261,7 +269,7 @@ class ScholarshipDetail(BaseModel):
     changes: list[ChangeOut]
     tie: Literal["portable", "school", "programme", "unclear"] | None = None
     tie_owner: str | None = None
-    other_scholarships: list[OtherScholarshipOut] = []
+    siblings: list[SiblingOut] = []  # 綁學程＝同來源、綁學校＝同網域組的其他卡；跟人走、不確定是空的
 
 
 def country_list(codes: list[str]) -> list[Country]:
@@ -597,6 +605,33 @@ def list_scholarships(
     )
 
 
+SIBLING_LIMIT = 20
+
+
+def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
+    """同學程（同一個來源）或同校（同網域組，scope.school_domain）列表看得到的其他卡，依 id 排、最多 20 張。
+    跟人走不屬於哪所學校或學程，不列（決定 3：不寫「哪些學校也提到它」）。"""
+    if row.tie not in ("programme", "school") or row.source_id is None:
+        return []
+    query = (
+        select(Scholarship.id, Scholarship.name, Scholarship.name_zh, Source.url)
+        .join(Source, Scholarship.source_id == Source.id)
+        .where(
+            Scholarship.id != row.id, Scholarship.duplicate_of.is_(None), Scholarship.off_site.is_(False),
+            Scholarship.status != ScholarshipStatus.ARCHIVED,
+        )
+        .order_by(Scholarship.id)
+    )
+    if row.tie == "programme":
+        found = session.execute(query.where(Scholarship.source_id == row.source_id).limit(SIBLING_LIMIT)).all()
+    else:
+        domain = scope.school_domain(session.get_one(Source, row.source_id).url)
+        # 先用網址含網域在資料庫粗篩，再用同一套分組規則精確比對（例如 au.dk 不能把 aau.dk 算進來）
+        nearby = session.execute(query.where(Source.url.contains(domain))).all()
+        found = [r for r in nearby if scope.school_domain(r.url) == domain][:SIBLING_LIMIT]
+    return [SiblingOut(id=r.id, name=r.name, name_zh=r.name_zh) for r in found]
+
+
 @router.get("/{scholarship_id}")
 def read_scholarship(
     scholarship_id: int,
@@ -765,11 +800,7 @@ def read_scholarship(
         changes=changes,
         tie=row.tie,
         tie_owner=tie_owner(row, programme_names(session, [row]).get(row.source_id or 0)),
-        other_scholarships=[
-            OtherScholarshipOut(name=o["name"], evidence=o.get("evidence"))
-            for o in extracted.get("other_scholarships", [])
-            if o.get("name")
-        ],
+        siblings=siblings_of(session, row),
     )
 
 

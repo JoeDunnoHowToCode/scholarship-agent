@@ -82,7 +82,7 @@
 
 - 雲端資料庫改用 Neon（2026-12-18，ADR-162 取代 ADR-146）：為了省下 Cloud SQL 每月約 US$9.37，改用 Neon 免費方案（新加坡、PostgreSQL 17、固定 0.25 CU、1 GB）；`docs/cloud-deploy-plan.md` 的階段 3、5、6 已改寫，階段 3 不再新增套件。還沒建立 Neon 專案，要使用者自己開帳號
 
-- 本機與 CI 改用 PostgreSQL 18（2026-12-19，issue #99，ADR-163，計畫 `docs/pg18-upgrade-plan.md`）：Neon 專案建好後是 18.7、不能改版本，使用者選 C 讓三邊一致；映像改成固定標籤 `pgvector/pgvector:0.8.7-pg18-trixie`（浮動標籤 12-08 起已是 pgvector 1.0.0），本機改掛新資料卷 `pgdata18`。合併前用暫時容器預演：20 張表筆數與 17 完全一致，完整測試在 18 上 536 passed。**本機資料待搬**：PR 合併後照計畫 S1–S9 搬，舊 17 資料卷先留著
+- 本機與 CI 改用 PostgreSQL 18（2026-12-19，issue #99，ADR-163，計畫 `docs/pg18-upgrade-plan.md`）：Neon 專案建好後是 18.7、不能改版本，使用者選 C 讓三邊一致；映像改成固定標籤 `pgvector/pgvector:0.8.7-pg18-trixie`（浮動標籤 12-08 起已是 pgvector 1.0.0），本機改掛新資料卷 `pgdata18`。合併前用暫時容器預演：20 張表筆數與 17 完全一致，完整測試在 18 上 536 passed。**本機資料已搬完**（issue #116）：2026-12-19 晚上照計畫 S1–S9 搬，20 張表搬遷前後筆數一致，本機現在是 18.7、alembic 在 head；2026-12-20 使用者選 A 刪除舊 17 資料卷（309 MB），備份 dump 保留在 `backend/data/backups/pg18/`
 
 - 全站 UI/UX 重新設計（2026-12-16，計畫 `docs/ui-redesign-plan.md`，ADR-156–159，計畫 12-16 核准；段 0 測試工具 PR #56、段 1 配色字體與主要按鈕 PR #61、段 2 訪客區與工作台外框 PR #63、段 3 登機證卡片與訪客首頁與列表頁 PR #65、段 4 詳細頁一頁捲動 PR #67、段 5「今天」頁 PR #69、段 6 問答與通知 PR #73、段 7 個人資料與設定與紀錄 PR #75、段 8 關於頁 PR #77、段 9 總檢查 issue #78，全部做完）：選定視覺方向 C1「航線圖」，設計系統寫在 `design-system/scholarship-agent/MASTER.md`；訪客區與工作台分開、新增「今天」與「關於」頁、詳細頁改單頁捲動；前端測試用 Vitest＋Testing Library（`npm test`）與 playwright-core 腳本（`npm run test:scripts`）兩種；這次不做訪客登入，畫面上不出現任何登入連結。
 

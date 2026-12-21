@@ -67,6 +67,15 @@ export default function ScholarshipDetail() {
   });
   const queryClient = useQueryClient();
   const markedSeenIdRef = useRef<number | null>(null);
+  const navigate = useNavigate();
+
+  // 打開的是線索卡時，後端改給官網那張（id 不同，issue #127）：把網址換成官網那張的，「上一頁」不會回到線索卡
+  const shownId = detail.data?.id;
+  useEffect(() => {
+    if (shownId !== undefined && shownId !== id) {
+      void navigate(`/scholarships/${shownId}${location.hash}`, { replace: true, state: location.state });
+    }
+  }, [shownId, id, navigate, location.hash, location.state]);
 
   useEffect(() => {
     const scholarship = detail.data;
@@ -336,16 +345,19 @@ export default function ScholarshipDetail() {
           <p className="text-sm text-muted-foreground">沒有記下官方網址。</p>
         )}
         <SourceQuotes detail={d} />
-        {/* 2026-12-14 使用者選 4C-1（修改 ADR-108）：同頁其他獎學金不另外抽取，只列出名稱與原文 */}
-        {d.other_scholarships.length > 0 && (
+        {/* issue #127：同校（同網域組）或同學程（同網站）看得到的其他卡，每張可點；跟人走的卡沒有這區（決定 3） */}
+        {d.siblings.length > 0 && (d.tie === "school" || d.tie === "programme") && (
           <div className="space-y-3 border-t pt-4">
-            <h3 className="text-sm font-bold">同一個網頁還提到這些獎學金</h3>
-            <p className="text-sm text-muted-foreground">這裡沒有整理它們的內容，需要時請到官方網頁查看。</p>
+            <h3 className="text-sm font-bold">{d.tie === "school" ? "同校的其他獎學金" : "同學程的其他獎學金"}</h3>
             <ul className="divide-y">
-              {d.other_scholarships.map((o, index) => (
-                <li key={`${o.name}-${index}`} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
-                  <p className="font-medium">{o.name}</p>
-                  {o.evidence && <p className="max-w-prose text-xs text-muted-foreground">原文：「{o.evidence}」</p>}
+              {d.siblings.map((sibling) => (
+                <li key={sibling.id} className="text-sm">
+                  <Link
+                    to={`/scholarships/${sibling.id}`}
+                    className="flex min-h-11 items-center wrap-anywhere text-brand-text underline underline-offset-4"
+                  >
+                    {sibling.name_zh || sibling.name}
+                  </Link>
                 </li>
               ))}
             </ul>

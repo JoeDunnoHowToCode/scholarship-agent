@@ -54,6 +54,7 @@ class Candidate:
     source_id: int | None = None  # 抽自哪個來源；綁學程的分身只跟同來源的主角比
     amount: str | None = None  # 金額原文
     deadline: str | None = None  # 截止日（抽取結果的 deadline）
+    off_site: bool = False  # 線索卡：在別人網頁看到的；不當代表，跟人走的會指向官網卡
 
 
 def amount_items(amount: str | None) -> frozenset[str]:
@@ -64,6 +65,23 @@ def amount_items(amount: str | None) -> frozenset[str]:
     if not amount:
         return frozenset()
     return frozenset(re.sub(r"（[^（）]*）", "", part).strip() for part in amount.split("；"))
+
+
+GENERIC_WORDS = re.compile(r"scholarships?|programme|program")
+
+
+def core_name(name: str) -> str:
+    """名稱去掉 scholarship(s)／programme 這類通用字後的核心字：「Eiffel Scholarships」→ "eiffel"。"""
+    return GENERIC_WORDS.sub("", normalize_name(name))
+
+
+def same_portable(lead: Candidate, official: Candidate) -> bool:
+    """跟人走的線索卡名稱核心字，包含在官網卡的核心字裡（只比單向，避免短名字包含一堆）。
+
+    PR 3 建好找官網紀錄表後，改用官網來源 id 連起來。
+    """
+    core = core_name(lead.name)
+    return bool(core) and core in core_name(official.name)
 
 
 def programme_twin(card: Candidate, main: Candidate) -> bool:
@@ -89,9 +107,11 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
     parent = {item.id: item.id for item in items}
     active = {item.id: item.active for item in items}
 
-    def rank(item_id: int) -> tuple[bool, int]:
-        # 排越前面越適合當組長：使用中的（not True = False）排在封存的前面，再比 id
-        return not active[item_id], item_id
+    off_site = {item.id: item.off_site for item in items}
+
+    def rank(item_id: int) -> tuple[bool, bool, int]:
+        # 排越前面越適合當組長：使用中的（not True = False）排在封存的前面，再來不是線索卡的優先，最後比 id
+        return not active[item_id], off_site[item_id], item_id
 
     def leader(item_id: int) -> int:
         while parent[item_id] != item_id:
@@ -122,6 +142,13 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
         main = mains.get(item.source_id)
         if item.tie == "programme" and not item.main and item.active and main and programme_twin(item, main):
             join(item.id, main.id)
+    # 跟人走：使用中的線索卡指向使用中的官網卡（封存的官網卡多是舊屆或別的計畫，不比）
+    officials = [item for item in items if item.tie == "portable" and not item.off_site and item.active]
+    for item in items:
+        if item.tie == "portable" and item.off_site and item.active:
+            for official in officials:
+                if same_portable(item, official):
+                    join(item.id, official.id)
     return {item.id: leader(item.id) for item in items if leader(item.id) != item.id}
 
 

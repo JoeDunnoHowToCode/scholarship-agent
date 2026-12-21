@@ -26,8 +26,8 @@
 ## Worktree 規範
 
 - 一個任務＝一個 worktree＝一個分支＝一個 PR＝自己的 chat。
-- 我要求開工時，用 `orca worktree create --name <任務名稱> --agent claude --prompt "<完整任務說明>"` 開 worktree 並交給裡面的新 chat；不要用 `git worktree add`，也不要從 main checkout 跨目錄開發。
-- 開 worktree 時預設不指定模型；只有任務明顯很簡單或特別困難時，先列出模型選項與理由讓我選，我沒選之前不要開。
+- 我要求開工時，用 `orca worktree create --name <任務名稱> --agent <目前的 agent> --prompt "<完整任務說明>"` 開 worktree 並交給裡面的新 chat；`--agent` 跟著 main chat 目前所屬的 agent：Claude Code→`claude`、Antigravity→`antigravity`、Codex→`codex`。不要用 `git worktree add`，也不要從 main checkout 跨目錄開發。
+- 開 worktree 時預設不指定模型；只有任務明顯很簡單或特別困難時，先列出模型選項與理由讓我選，我沒選之前不要開；列出的模型 id 要用該 agent 那家的。
 - 開 PR 後，用 `orca worktree set --worktree active --display-name "#<PR編號> <任務名稱>"` 把 PR 編號加到 worktree 名稱最前面。
 - main checkout 固定停在 `main`（背景 worker 直接跑這裡的程式），只做規劃、查資料與清理。
 - 若需開新功能分支，僅在當前 worktree 內作業；PR 合併後提醒我刪除該 worktree 並執行 `git worktree prune`。

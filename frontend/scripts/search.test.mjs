@@ -64,7 +64,10 @@ test('首頁搜「德國碩士」：和列表頁一樣變成國家＋學位篩�
   await page.getByRole('button', { name: '找獎學金' }).click()
   await page.waitForURL((url) => url.searchParams.get('country') === 'DE')
   assert.deepEqual([search(page).get('degree'), search(page).get('q')], ['master', null])
-  assert.equal(await page.getByRole('button', { name: '碩士', pressed: true }).count(), 1)
+  // 網址先變、按鈕下一次畫面更新才亮：先等它出現再數（CI 比較慢，直接數會數到 0）
+  const master = page.getByRole('button', { name: '碩士', pressed: true })
+  await master.waitFor()
+  assert.equal(await master.count(), 1)
   await page.close()
 })
 

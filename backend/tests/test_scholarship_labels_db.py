@@ -81,3 +81,16 @@ def test_list_hides_off_site_tie_cards_even_with_archived() -> None:
     finally:
         session.rollback()
         session.close()
+
+
+def test_list_filters_by_tie() -> None:
+    session = SessionLocal()
+    try:
+        school = tied_card(session, "https://test-tie-school.example/", "Test tie school", "school")
+        programme = tied_card(session, "https://test-tie-programme.example/", "Test tie programme", "programme")
+        ids = {r.id for r in list_scholarships(session, tie="school").rows}
+        assert school.id in ids
+        assert programme.id not in ids
+    finally:
+        session.rollback()
+        session.close()

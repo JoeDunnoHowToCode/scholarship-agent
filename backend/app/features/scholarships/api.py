@@ -22,7 +22,7 @@ from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
 from app.features.pipeline import breaker
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
-from app.features.scholarships import amounts, countries, groups
+from app.features.scholarships import amounts, countries, groups, rules
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -569,6 +569,13 @@ def read_scholarship(
                     unseen=is_admin and (seen_at is None or change.changed_at > seen_at),
                 )
             )
+    degrees, degrees_check = list(row.degrees), verification.get("degrees")
+    if not is_admin and degrees_check == "degree_not_in_quote":
+        # issue #120：訪客只看證據句支持的學位、不看「可能不能讀」；工作台照舊看全部與警告
+        quotes = [extracted.get("degrees_evidence")]
+        if rules.degree_evidence_kind(degrees, quotes) == "partial":
+            degrees = [d for d in degrees if rules.degree_supported(d, quotes)]
+            degrees_check = None
     profile = get_profile(session, CURRENT_USER_ID) if is_admin else None
     shown = card_cycle(list(row.cycles), profile.nationality if profile else None)  # 國籍只在本機用來挑申請期
     return ScholarshipDetail(
@@ -580,7 +587,7 @@ def read_scholarship(
         name_zh=row.name_zh,
         provider=row.provider,
         countries=country_list(row.countries),
-        degrees=list(row.degrees),
+        degrees=degrees,
         fields=list(row.fields),
         coverage=row.coverage,
         amount=row.amount,
@@ -601,7 +608,7 @@ def read_scholarship(
         nationality_evidence=extracted.get("nationality_evidence"),
         nationality_check=verification.get("nationality"),
         degrees_evidence=extracted.get("degrees_evidence"),
-        degrees_check=verification.get("degrees"),
+        degrees_check=degrees_check,
         official_url=row.official_url,
         status=row.status.value,
         stale=stale_of(row, today),

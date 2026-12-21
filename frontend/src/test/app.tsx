@@ -87,7 +87,9 @@ export const sampleDetail: Schemas["ScholarshipDetail"] = {
   requirements: [],
   scores: [],
   changes: [],
-  other_scholarships: [],
+  tie: null,
+  tie_owner: null,
+  siblings: [],
 };
 export const listOf = (...rows: Row[]): Schemas["ScholarshipList"] => ({ rows, scores_outdated: false, semantic: false, understood: null, alternatives: [] });
 

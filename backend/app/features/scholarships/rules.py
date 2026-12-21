@@ -31,16 +31,48 @@ def deadline_year_in_quote(year: int, quote: str | None) -> bool:
 # 每種學位在原文裡常見的寫法（不分大小寫）
 DEGREE_KEYWORDS = {
     "bachelor": re.compile(r"bachelor|undergraduate|\bB\.?Sc\b|\bBA\b|學士|大學部", re.IGNORECASE),
-    "master": re.compile(r"master|\bM\.?Sc\b|\bMA\b|\bMBA\b|\bLLM\b|碩士", re.IGNORECASE),
-    "phd": re.compile(r"ph\.?\s?d|doctor|doctoral|博士", re.IGNORECASE),
+    "master": re.compile(
+        r"master|\bM\.?Sc\b|\bMA\b|\bMBA\b|\bLL\.?M\b|碩士"
+        # Erasmus Mundus 碩士學程的縮寫與正式名稱、英國的授課型碩士（issue #120）
+        r"|\bEMJMD?\b|Erasmus Mundus joint (master'?s? )?degree|postgraduate\W{0,3}taught|taught postgraduate|\bPGT\b"
+        # 單獨的 postgraduate 算碩士；postgraduate research 是博士，不算（issue #120 選 B）
+        r"|postgraduate(?!\W{0,3}research)",
+        re.IGNORECASE,
+    ),
+    "phd": re.compile(r"ph\.?\s?d|doctor|doctoral|博士|postgraduate\W{0,3}research|\bPGR\b", re.IGNORECASE),
 }
+
+
+# 「要先有學士才能申請」的入學條件句：這是碩士班的條件，只當成碩士的證據（issue #120）
+_FIRST_DEGREE = r"(bachelor|undergraduate|first[- ]cycle)"
+ENTRY_REQUIREMENT = re.compile(
+    rf"\b(holds?|holders?|holding|obtain\w*|complet\w*)\b[^;\n]{{0,80}}?{_FIRST_DEGREE}"  # must hold a bachelor
+    rf"|{_FIRST_DEGREE}[^;\n]{{0,80}}?degree[^;\n]{{0,200}}?(required|equivalent|ECTS)"  # bachelor degree (180 ECTS)
+    rf"|(minimum|at least)[^;\n]{{0,40}}?{_FIRST_DEGREE}",  # a minimum three-year bachelor
+    re.IGNORECASE,
+)
 
 
 def degree_supported(degree: str, quotes: list[str | None]) -> bool:
     """這個學位的關鍵字要出現在任一句引用裡（例如原文沒寫「學士」就不能填 bachelor）。
+    碩士另外接受「要先有學士」的入學條件句。
     other（不是學士、碩士、博士的課程，ADR-107）沒有固定的關鍵字，程式不擋，交給核對的 AI。"""
     pattern = DEGREE_KEYWORDS.get(degree)
-    return pattern is None or any(quote and pattern.search(quote) for quote in quotes)
+    # 官網用隱形連字號（U+00AD）斷字，例如「Mas­ter」，比對前先拿掉
+    texts = [quote.replace("\u00ad", "") for quote in quotes if quote]
+    if pattern is None or any(pattern.search(text) for text in texts):
+        return True
+    return degree == "master" and any(ENTRY_REQUIREMENT.search(text) for text in texts)
+
+
+def degree_evidence_kind(degrees: list[str], quotes: list[str | None]) -> Literal["all", "partial", "none"]:
+    """證據句支持幾個學位：全部、部分（至少一個有關鍵字的學位被支持）、完全沒提。
+    other 沒有關鍵字（一律通過），不算「證據句有提到學位」。"""
+    if all(degree_supported(d, quotes) for d in degrees):
+        return "all"
+    if any(d in DEGREE_KEYWORDS and degree_supported(d, quotes) for d in degrees):
+        return "partial"
+    return "none"
 
 
 MAX_CATEGORY_NAME = 20  # 中文類別名稱最多幾個字；更長的通常是把國家清單當成名稱

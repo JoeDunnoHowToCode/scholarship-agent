@@ -143,7 +143,7 @@ export default function ScholarshipDetail() {
         )}
         {d.offered === "no" && d.offered_evidence && <p className="max-w-prose text-sm text-muted-foreground">「{d.offered_evidence}」</p>}
       </header>
-      <Summary detail={d} />
+      <Summary detail={d} isAdmin={isAdmin} />
       {/* 跳轉鈕：replace 讓「上一頁」仍然是列表，不會變成上一個錨點 */}
       <nav aria-label="本頁內容" className="flex flex-wrap gap-2">
         {SECTIONS.filter((section) => isAdmin || !section.admin).map((section) => (
@@ -252,9 +252,11 @@ export default function ScholarshipDetail() {
               </Fact>
               <Fact label="語言">{d.language_requirements ?? "—"}</Fact>
               <Fact label="其他資格">{d.other_eligibility ?? "—"}</Fact>
-              <Fact label="申請方式" check={d.how_to_apply_check} quote={d.how_to_apply_evidence}>
-                {howToApply(d, true)}
-              </Fact>
+              {(isAdmin || !unsureHowToApply(d)) && (
+                <Fact label="申請方式" check={d.how_to_apply_check} quote={d.how_to_apply_evidence}>
+                  {howToApply(d, true)}
+                </Fact>
+              )}
               <Fact label="留學國家">{d.countries.map((c) => c.name).join("、") || "—"}</Fact>
               <Fact label="領域">{d.fields.join("、") || "不限或沒寫"}</Fact>
             </div>
@@ -374,7 +376,7 @@ function BackToList() {
 }
 
 // 摘要卡（ADR-158）：左邊是金額、截止、怎麼申請；右邊（登機證的票根）是下一步「前往官方網站」
-function Summary({ detail }: { detail: Detail }) {
+function Summary({ detail, isAdmin }: { detail: Detail; isAdmin: boolean }) {
   const deadline = parseDeadline(detail.deadline_line);
   return (
     <section aria-label="重點" className="flex flex-col gap-5 rounded-2xl bg-card p-6 sm:flex-row sm:items-center sm:gap-6">
@@ -395,7 +397,7 @@ function Summary({ detail }: { detail: Detail }) {
             (detail.deadline_line ?? detail.no_date_text ?? "官網沒寫")
           )}
         </Highlight>
-        <Highlight label="怎麼申請">{howToApply(detail)}</Highlight>
+        {(isAdmin || !unsureHowToApply(detail)) && <Highlight label="怎麼申請">{howToApply(detail)}</Highlight>}
       </dl>
       {(detail.official_url || detail.last_verified_at) && (
         <div className="flex shrink-0 flex-col gap-2 border-t-2 border-dashed pt-5 sm:max-w-56 sm:border-t-0 sm:border-l-2 sm:pt-0 sm:pl-6">
@@ -607,9 +609,14 @@ function SourceQuotes({ detail }: { detail: Detail }) {
   );
 }
 
+// AI 有答申請方式、但和原文對不上（被改成 unclear）；這一列只給工作台看（issue #120）
+function unsureHowToApply(detail: Detail): boolean {
+  return detail.how_to_apply === "unclear" && verificationNote(detail.how_to_apply_check) !== null;
+}
+
 // 申請方式：AI 有答、但和原文對不上（被改成 unclear）時，不是「官網沒寫」，要你看原文
 function howToApply(detail: Detail, inEligibility = false): string {
-  if (detail.how_to_apply === "unclear" && verificationNote(detail.how_to_apply_check))
+  if (unsureHowToApply(detail))
     return inEligibility ? "AI 讀不出確定的申請方式" : "AI 讀不出確定的申請方式，請看下面「資格」的原文";
   return nameOf(HOW_TO_APPLY_NAMES, detail.how_to_apply);
 }

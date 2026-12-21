@@ -23,7 +23,7 @@ from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
 from app.features.pipeline import breaker
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
-from app.features.scholarships import amounts, countries, groups, search_words
+from app.features.scholarships import amounts, countries, groups, rules, search_words
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -379,6 +379,7 @@ def to_row(
     row: Scholarship, match: Match | None, today: date, nationality: str | None, now: datetime,
     last_seen: datetime | None = None,
     has_unseen_changes: bool = False,
+    workbench: bool = False,
 ) -> ScholarshipRow:
     time_check = match.checks["time"] if match else None
     shown = card_cycle(list(row.cycles), nationality)
@@ -392,7 +393,7 @@ def to_row(
         status=row.status.value,
         stale=stale_of(row, today),
         next_deadline=next_deadline(list(row.cycles)),
-        deadline_line=describe_cycle(shown, now, label=False) if shown else None,
+        deadline_line=describe_cycle(shown, now, label=False, inferred_note=workbench) if shown else None,
         no_date_text=no_date_sentence(row.no_date_reason, row.extracted, last_seen=last_seen),
         score=match.total if match else None,
         category=match.category_name if match else None,
@@ -515,12 +516,13 @@ def list_scholarships(
         rows = [
             to_row(found[scholarship_id], best.get(scholarship_id), today, nationality, now,
                    seen.get(found[scholarship_id].source_id or 0),
-                   scholarship_id in unseen_ids)
+                   scholarship_id in unseen_ids, workbench=is_admin)
             for scholarship_id in ranked
         ]
     else:
         rows = [
-            to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids)
+            to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids,
+                   workbench=is_admin)
             for row in found.values()
         ]
         if is_admin:
@@ -599,7 +601,7 @@ def read_scholarship(
     ]
     cycles = [
         CycleOut(
-            description=describe_cycle(c),
+            description=describe_cycle(c, inferred_note=is_admin),
             intake=c.intake,
             label=c.label,
             opens_at=c.opens_at,
@@ -675,10 +677,17 @@ def read_scholarship(
                     unseen=is_admin and (seen_at is None or change.changed_at > seen_at),
                 )
             )
+    degrees, degrees_check = list(row.degrees), verification.get("degrees")
+    if not is_admin and degrees_check == "degree_not_in_quote":
+        # issue #120：訪客只看證據句支持的學位、不看「可能不能讀」；工作台照舊看全部與警告
+        quotes = [extracted.get("degrees_evidence")]
+        if rules.degree_evidence_kind(degrees, quotes) == "partial":
+            degrees = [d for d in degrees if rules.degree_supported(d, quotes)]
+        degrees_check = None  # 證據句完全沒提學位時照樣顯示全部（使用者選 A）
     profile = get_profile(session, CURRENT_USER_ID) if is_admin else None
     shown = card_cycle(list(row.cycles), profile.nationality if profile else None)  # 國籍只在本機用來挑申請期
     return ScholarshipDetail(
-        deadline_line=describe_cycle(shown, datetime.now(UTC), label=False) if shown else None,
+        deadline_line=describe_cycle(shown, datetime.now(UTC), label=False, inferred_note=is_admin) if shown else None,
         amount_headline=amounts.headline(amount_items(row.extracted)),
         id=row.id,
         has_unseen_changes=any(c.unseen for c in changes),
@@ -686,7 +695,7 @@ def read_scholarship(
         name_zh=row.name_zh,
         provider=row.provider,
         countries=country_list(row.countries),
-        degrees=list(row.degrees),
+        degrees=degrees,
         fields=list(row.fields),
         coverage=row.coverage,
         amount=row.amount,
@@ -707,7 +716,7 @@ def read_scholarship(
         nationality_evidence=extracted.get("nationality_evidence"),
         nationality_check=verification.get("nationality"),
         degrees_evidence=extracted.get("degrees_evidence"),
-        degrees_check=verification.get("degrees"),
+        degrees_check=degrees_check,
         official_url=row.official_url,
         status=row.status.value,
         stale=stale_of(row, today),

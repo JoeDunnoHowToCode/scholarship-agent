@@ -181,3 +181,19 @@ def test_a_listing_page_is_checked_by_the_ai_too() -> None:
     status = verify.verify(Judge(), flagged, f"Funding. {quote}. Women in STEM.", [])  # type: ignore[arg-type]
     assert status.get("listing_page") == "supported"
     assert "listing_page" not in verify.claims(draft([], None))
+
+
+def test_a_master_entry_requirement_quote_passes_the_degree_rule() -> None:
+    # EDISS（id 3819）：證據句只寫「要有學士學位」，這是碩士班的入學條件，不能在程式關卡被擋下（issue #120）
+    from app.features.scholarships.verify import ClaimVerdict, Verdicts
+
+    quote = "A Bachelor’s or equivalent undergraduate degree (at least 180 ECTS) from an accredited university"
+
+    class Judge:
+        def extract(self, prompt: str, schema: type[Any]) -> Any:
+            claims = [line[2:].split("：")[0] for line in prompt.splitlines() if line.startswith("- ")]
+            return Verdicts(verdicts=[ClaimVerdict(claim=c, supported=True, reason="") for c in claims])
+
+    ediss = draft([], quote).model_copy(update={"degrees": ["master"]})
+    status = verify.verify(Judge(), ediss, f"Entry requirements. {quote}. More.", [])
+    assert status["degrees"] == "supported"

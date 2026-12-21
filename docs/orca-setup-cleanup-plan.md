@@ -46,7 +46,10 @@ scripts:
   ```
   10:> **2026-12-21 更新（#122）**：Orca 更新 main 時用 `git -c core.hooksPath=/dev/null ... merge --ff-only`，所有 git hook 都被關掉…改由 repo 根目錄的 `orca.yaml` 的 `scripts.setup` 觸發…
   ```
-- [ ] 完整測試與檢查通過 -> verify: `cd backend && uv run pytest -q && uv run pytest -q ../scripts/tests && uv run ruff check . && uv run mypy app`（本機：`1 failed, 547 passed`——失敗的是 `tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database`，它拿本機開發資料庫的第一筆來源來測，本分支沒改 `backend/`；`scripts/tests` 51 passed；ruff `All checks passed!`；mypy `Success: no issues found in 140 source files`。等 CI 乾淨資料庫的結果再勾）
+- [x] 完整測試與檢查通過 -> verify: `cd backend && uv run pytest -q && uv run pytest -q ../scripts/tests && uv run ruff check . && uv run mypy app`（本機：`1 failed, 547 passed`——失敗的是 `tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database`，它拿本機開發資料庫的第一筆來源來測，本分支沒改 `backend/`；`scripts/tests` 51 passed；ruff `All checks passed!`；mypy `Success: no issues found in 140 source files`。CI 乾淨資料庫結果如下）
+  ```
+  PR #123 CI：backend pass 43s、frontend pass 2m10s、ui pass 1m2s、pr-policy pass 6s
+  ```
 - [ ] 實測（使用者合併後）：Orca 核准 `orca.yaml` → 開新任務 → 已合併的 worktree 被清掉 -> verify: PR 內的實測步驟
 
 ## Agent 自行決定

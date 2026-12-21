@@ -125,3 +125,39 @@ def test_portable_lead_card_points_to_the_official_card() -> None:
                         tie="portable", off_site=True),
     ])
     assert found == {3898: 9002, 6035: 9002, 2483: 414}
+
+
+def test_not_duplicate_cards_stay_separate() -> None:
+    bath = "總額 10,000 GBP（學費補助）"
+    found = dedup.find_duplicates([
+        # Bath：同一頁四種獎學金，金額一樣，但綁學校不用金額比
+        dedup.Candidate(5492, "University of Bath", "Bath Global Excellence Scholarship", None, tie="school",
+                        source_id=1, amount=bath, group="bath.ac.uk"),
+        dedup.Candidate(6133, "University of Bath", "Scholarship for Academic Excellence", None, main=False,
+                        tie="school", source_id=1, amount=bath, group="bath.ac.uk"),
+        dedup.Candidate(6134, "University of Bath", "Scholarship for Outstanding Individual", None, main=False,
+                        tie="school", source_id=1, amount=bath, group="bath.ac.uk"),
+        # Cate Haste：兩個不同科系的獎學金
+        dedup.Candidate(6037, "University of Sussex", "Cate Haste Scholarship in History (2027)", None, main=False,
+                        tie="school", source_id=2, group="sussex.ac.uk"),
+        dedup.Candidate(6038, "University of Sussex", "Cate Haste Scholarship in Media and Film (2027)", None,
+                        main=False, tie="school", source_id=2, group="sussex.ac.uk"),
+        # Erasmus+：不同學程網站上的交換補助，不是同一個
+        dedup.Candidate(2477, "EMMAH", "Erasmus+ scholarship", None, main=False, tie="programme", source_id=111,
+                        amount="每月 170 EUR（生活津貼）"),
+        dedup.Candidate(5681, "KU Leuven", "Erasmus+ scholarships", None, main=False, tie="programme", source_id=137),
+        # Madrid／Bordeaux：同學程的兩個學期補助，不跟彼此比
+        dedup.Candidate(5405, "PPKE", "Erasmus+ scholarship for studies (Madrid semester)", None, main=False,
+                        tie="programme", source_id=188, amount="每月 520 EUR（生活津貼）"),
+        dedup.Candidate(5406, "PPKE", "Erasmus+ scholarship for studies (Bordeaux semester)", None, main=False,
+                        tie="programme", source_id=188, amount="每月 520 EUR（生活津貼）"),
+        # Paris-Saclay：兩個不同學程網站上的線索卡，各自等官網；綁學校只在同網域組內比
+        dedup.Candidate(2500, "Paris-Saclay University", "Paris-Saclay scholarships", None, main=False,
+                        tie="school", off_site=True, group="master-quarmen.eu"),
+        dedup.Candidate(2551, "Paris-Saclay University", "Paris-Saclay Scholarships", None, main=False,
+                        tie="school", off_site=True, group="master-serp.com"),
+        # 不同類型不合併：學程卡和學校卡網址相同也不算
+        dedup.Candidate(7001, None, "Excellence Grant", "https://same.example/grant", tie="programme"),
+        dedup.Candidate(7002, None, "Excellence Grant", "https://same.example/grant", tie="school", group="same.example"),
+    ])
+    assert found == {}

@@ -90,6 +90,8 @@ def run(session: Session, argv: list[str]) -> int:
 
 
 def set_status(row: Scholarship, status: str) -> None:
+    # 不寫變更紀錄（Change）：變更紀錄只記 changes.IMPORTANT_FIELDS 的欄位（學位清單、國籍、申請期等），
+    # 核對結果 verification 不在裡面；這裡也不改學位清單本身，和 extract.recheck_rules 的做法一樣
     verification = {**row.extracted.get("verification", {}), "degrees": status}
     row.extracted = {**row.extracted, "verification": verification}  # JSONB 整個重新指定
 

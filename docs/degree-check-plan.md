@@ -149,3 +149,4 @@
 7. 訪客隱藏「申請方式不確定」時，重點區的「怎麼申請」與資格區的「申請方式」兩列都不顯示（同一個判斷）。
 8. 類別（categories）裡的 `degree_not_in_quote:<學位>` 提示不在計畫範圍，照舊。
 9. 補 postgraduate 規則後，訪客可見列變成 supported 的是 28 不是預期的 26：除了 5683、5670（部分 → 全部），5608「Home Postgraduate Part Fee Scholarship」、5609「Postgraduate Sanctuary Scholarship」也從「沒提學位」變成「全部」，所以是 24 + 4 = 28；部分 1、沒提學位 20 與預期相同。
+10. 重算程式不寫變更紀錄（Gemini 審查第二輪要求寫）：變更紀錄只記 `changes.IMPORTANT_FIELDS`，`verification` 不在裡面，學位清單本身也不改；「覆寫與變更紀錄同一交易」適用於有變更紀錄的欄位。和 `extract.recheck_rules`／`recheck_amounts` 一樣，只在程式裡加註解說明。

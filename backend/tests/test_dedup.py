@@ -103,3 +103,25 @@ def test_programme_partial_grants_and_archived_cards_are_not_twins() -> None:
                         amount="每月 1,400 EUR（生活津貼）"),
     ])
     assert found == {}
+
+
+def test_portable_lead_card_points_to_the_official_card() -> None:
+    # 學校網頁上看到的 Chevening、Eiffel 是線索卡；官網那張已經在名單上，就指過去
+    found = dedup.find_duplicates([
+        # 官網卡 id 比線索卡大時，代表仍是官網卡（線索卡之後列表不顯示）
+        dedup.Candidate(9002, "UK Government", "Chevening Scholarship", None, tie="portable"),
+        dedup.Candidate(3898, "Foreign and Commonwealth Office (FCO)", "Chevening Scholarships", None,
+                        tie="portable", off_site=True),
+        dedup.Candidate(6035, "Foreign, Commonwealth & Development Office", "Chevening Scholarship", None,
+                        main=False, tie="portable", off_site=True),
+        dedup.Candidate(414, "French Ministry for Europe and Foreign Affairs",
+                        "France Excellence Eiffel scholarship program", None, tie="portable"),
+        dedup.Candidate(2483, "French Ministry of Foreign Affairs", "Eiffel Scholarships", None, main=False,
+                        tie="portable", off_site=True),
+        # 封存的官網卡不當代表：Chevening SIDS 是另一個獎學金，名字也不能被「Chevening」包含進去
+        dedup.Candidate(2549, "FCDO", "Chevening SIDS Scholarships", None, active=False, tie="portable"),
+        # 沒有官網卡的線索卡（Aziz）維持原樣
+        dedup.Candidate(5636, "Aziz Foundation", "Aziz Foundation scholarships", None, main=False,
+                        tie="portable", off_site=True),
+    ])
+    assert found == {3898: 9002, 6035: 9002, 2483: 414}

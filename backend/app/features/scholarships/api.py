@@ -444,6 +444,14 @@ def count_alone(session: Session, kind: str, value: str, english: list[str]) -> 
     return len(keyword_ranking(session, ids, value, english)) if kind == "q" else len(ids)
 
 
+def anywhere(session: Session, query: Select[Any], q: str | None, understood: Understood | None) -> bool:
+    """不看申請期時找不找得到：query 是套申請期條件前的範圍；搜尋字被 #112 全部轉成篩選時（q 是空的），有任何一筆就算。"""
+    ids = [row.id for row in session.scalars(query)]
+    if q and q.strip():
+        return bool(keyword_ranking(session, ids, q.strip(), understood.fields if understood else None))
+    return bool(ids)
+
+
 @router.get("")
 def list_scholarships(
     session: DbSession,
@@ -460,6 +468,9 @@ def list_scholarships(
     篩選：留學國家、學位看獎學金本身；只看開放中的、截止日範圍看真的（不是預估的）申請期。
     q：搜尋字，管理員登入時關鍵字與語意用 RRF 合併（ADR-069）；未登入只走關鍵字、零 AI 呼叫（ADR-154）。"""
     is_admin = user is not None and user.role == "admin"
+    # 搜不到排行（issue #118）要看訪客「打的字」與「自己選的篩選」，所以在 #112 改寫 q、國家、學位之前先記下
+    typed_q = q
+    only_query = not (country or degree or deadline_after or deadline_before or archived)
     understood = None
     if q and q.strip():
         # 搜尋字裡的國家、學位變成篩選，剩下的字才做關鍵字搜尋（#112）
@@ -517,16 +528,14 @@ def list_scholarships(
         else:
             far_future = datetime.max.replace(tzinfo=UTC)
             rows.sort(key=lambda r: (0 if r.next_deadline is not None else 1, r.next_deadline or far_future, r.id))
-    only_query = not (country or degree or deadline_after or deadline_before or archived)
-    if not is_admin and q and q.strip() and not rows and only_query and not (
-        # 列表頁預設帶「只看開放中」（#114）：拿掉這個條件再查一次，全站都沒有才算搜不到
-        open_only
-        and keyword_ranking(session, [row.id for row in session.scalars(without_cycle_filter)], q.strip())
+    if not is_admin and typed_q and typed_q.strip() and not rows and only_query and not (
+        # 列表頁預設帶「只看開放中」（#114）：拿掉這個條件再查一次（和上面一樣套 #112 的理解），全站都沒有才算搜不到
+        open_only and anywhere(session, without_cycle_filter, q, understood)
     ):
-        # 訪客只用搜尋字、網站真的沒有這個字的資料：記下來，管理員在紀錄頁看排行（issue #118）；
-        # 有其他篩選時 0 筆可能是篩選太嚴，不算搜不到
+        # 訪客只用搜尋字、網站真的沒有這個字的資料：記下訪客打的原字，管理員在紀錄頁看排行（issue #118）；
+        # 自己選了其他篩選時 0 筆可能是篩選太嚴，不算搜不到
         try:
-            record_miss(session, q)
+            record_miss(session, typed_q)
         except Exception:
             # 記錄只是附帶的統計，失敗也不能讓搜尋本身失敗：寫進日誌、放棄這次記錄，照常回傳結果
             logger.exception("記錄搜不到的字失敗")

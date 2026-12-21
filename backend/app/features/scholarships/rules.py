@@ -31,7 +31,12 @@ def deadline_year_in_quote(year: int, quote: str | None) -> bool:
 # 每種學位在原文裡常見的寫法（不分大小寫）
 DEGREE_KEYWORDS = {
     "bachelor": re.compile(r"bachelor|undergraduate|\bB\.?Sc\b|\bBA\b|學士|大學部", re.IGNORECASE),
-    "master": re.compile(r"master|\bM\.?Sc\b|\bMA\b|\bMBA\b|\bLLM\b|碩士", re.IGNORECASE),
+    "master": re.compile(
+        r"master|\bM\.?Sc\b|\bMA\b|\bMBA\b|\bLL\.?M\b|碩士"
+        # Erasmus Mundus 碩士學程的縮寫與正式名稱、英國的授課型碩士（issue #120）
+        r"|\bEMJMD?\b|Erasmus Mundus joint (master'?s? )?degree|postgraduate\W{0,3}taught|taught postgraduate|\bPGT\b",
+        re.IGNORECASE,
+    ),
     "phd": re.compile(r"ph\.?\s?d|doctor|doctoral|博士", re.IGNORECASE),
 }
 

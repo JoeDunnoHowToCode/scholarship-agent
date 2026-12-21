@@ -99,9 +99,10 @@ class MultiLLM(FakeLLM):
         return super().extract(prompt, schema)
 
 
-def test_other_scholarships_are_listed_on_detail_without_focus_extraction(tmp_path: Path) -> None:
+def test_other_scholarships_are_kept_without_focus_extraction(tmp_path: Path) -> None:
     """2026-12-14 使用者選 4C-1（修改 ADR-108）：不再用 focus 另外花錢抽同頁其他獎學金，
-    改在詳情 API 回傳 other_scholarships 清單；既有同頁獎學金原樣保留，不封存。"""
+    只在抽取結果保存 other_scholarships 清單（PR 3 找官網用；詳細頁改列 siblings，issue #127）；
+    既有同頁獎學金原樣保留，不封存。"""
     session = SessionLocal()
     try:
         source = source_with_page(session, tmp_path)
@@ -109,8 +110,7 @@ def test_other_scholarships_are_listed_on_detail_without_focus_extraction(tmp_pa
         extract_source(session, llm, source)
         rows = {row.key: row for row in session.scalars(select(Scholarship).where(Scholarship.source_id == source.id))}
         assert sorted(rows) == ["main"]
-        detail = api.read_scholarship(rows["main"].id, session)
-        assert [(o.name, o.evidence) for o in detail.other_scholarships] == [
+        assert [(o["name"], o["evidence"]) for o in rows["main"].extracted["other_scholarships"]] == [
             ("Regional Grant", "Regional Grant is also offered"),
         ]
         # 既有同頁其他獎學金原樣保留，即使新版頁面的清單沒再列出也不自動封存

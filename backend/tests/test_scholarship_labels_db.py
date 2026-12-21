@@ -94,3 +94,27 @@ def test_list_filters_by_tie() -> None:
     finally:
         session.rollback()
         session.close()
+
+
+def test_card_and_detail_say_tie_and_who_it_is_tied_to() -> None:
+    # 跟人走＝提供者；綁學校＝學校（提供者）；綁學程＝學程名（來源名稱）；不確定不寫
+    session = SessionLocal()
+    try:
+        cards = [
+            tied_card(session, "https://test-owner-a.example/", "Test owner A", "portable", provider="UK Government"),
+            tied_card(session, "https://test-owner-b.example/", "Test owner B", "school", provider="University of Bath"),
+            tied_card(session, "https://test-owner-c.example/", "Test owner C", "programme", provider="X Consortium"),
+            tied_card(session, "https://test-owner-d.example/", "Test owner D", "unclear", provider="Fulbright"),
+        ]
+        rows = {r.id: r for r in list_scholarships(session).rows}
+        expected = [
+            ("portable", "UK Government"),
+            ("school", "University of Bath"),
+            ("programme", "Test owner C programme"),
+            ("unclear", None),
+        ]
+        assert [(rows[c.id].tie, rows[c.id].tie_owner) for c in cards] == expected
+        assert [(d.tie, d.tie_owner) for d in (read_scholarship(c.id, session) for c in cards)] == expected
+    finally:
+        session.rollback()
+        session.close()

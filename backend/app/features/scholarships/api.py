@@ -642,6 +642,13 @@ def read_scholarship(
     row = session.scalars(
         select(Scholarship).where(Scholarship.id == scholarship_id).options(selectinload(Scholarship.cycles))
     ).first()
+    if row is not None and row.off_site:
+        # 線索卡（決定 4=A）：有官網那張代表就改給代表的內容（回傳的 id 不同，前端據此換網址）；沒有就當作不存在
+        representative = row.duplicate_of
+        row = None if representative is None else session.scalars(
+            select(Scholarship).where(Scholarship.id == representative, Scholarship.off_site.is_(False))
+            .options(selectinload(Scholarship.cycles))
+        ).first()
     if row is None:
         raise HTTPException(status_code=404, detail="找不到這筆獎學金")
     extracted = row.extracted

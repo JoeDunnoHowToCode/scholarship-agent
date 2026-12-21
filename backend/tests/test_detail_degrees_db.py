@@ -43,3 +43,14 @@ def test_detail_degrees_visitor_sees_only_degrees_with_evidence(session: Session
 
     assert (visitor.degrees, visitor.degrees_check) == (["master", "other"], None)
     assert (owner.degrees, owner.degrees_check) == (["master", "other", "phd"], "degree_not_in_quote")
+
+
+def test_detail_degrees_without_any_degree_in_the_quote_show_all_without_warning(session: Session) -> None:
+    # 使用者選 A：證據句完全沒提學位時，訪客照樣看到學位、不提示；工作台仍有警告
+    row = add(session, ["master"], "The GSS offers need‑assessed awards to support study at LSE.")
+
+    visitor = api.read_scholarship(row.id, session)
+    owner = api.read_scholarship(row.id, session, OWNER)
+
+    assert (visitor.degrees, visitor.degrees_check) == (["master"], None)
+    assert (owner.degrees, owner.degrees_check) == (["master"], "degree_not_in_quote")

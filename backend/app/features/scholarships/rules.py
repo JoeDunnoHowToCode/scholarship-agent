@@ -63,6 +63,16 @@ def degree_supported(degree: str, quotes: list[str | None]) -> bool:
     return degree == "master" and any(ENTRY_REQUIREMENT.search(text) for text in texts)
 
 
+def degree_evidence_kind(degrees: list[str], quotes: list[str | None]) -> Literal["all", "partial", "none"]:
+    """證據句支持幾個學位：全部、部分（至少一個有關鍵字的學位被支持）、完全沒提。
+    other 沒有關鍵字（一律通過），不算「證據句有提到學位」。"""
+    if all(degree_supported(d, quotes) for d in degrees):
+        return "all"
+    if any(d in DEGREE_KEYWORDS and degree_supported(d, quotes) for d in degrees):
+        return "partial"
+    return "none"
+
+
 MAX_CATEGORY_NAME = 20  # 中文類別名稱最多幾個字；更長的通常是把國家清單當成名稱
 MAX_CATEGORY_WORDS = 8  # 英文類別名稱最多幾個字（以空白分開的字）
 CJK = re.compile(r"[\u4e00-\u9fff]")

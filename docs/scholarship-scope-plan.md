@@ -401,7 +401,7 @@
   966 筆獎學金，其中 24 筆是重複：…
   這次變動 0 筆（id：原本 → 現在）：
   ```
-- [ ] PR 2 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+- [x] PR 2 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
   本機（2026-12-21）：
   ```
   FAILED tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database
@@ -409,7 +409,14 @@
   All checks passed!
   Success: no issues found in 145 source files
   ```
-  這 1 個失敗在 origin/main 的程式碼上也一樣失敗（依賴本機資料庫的到期來源），和去重無關；以 CI 結果為準，CI 綠了再勾。
+  這 1 個失敗在 origin/main 的程式碼上也一樣失敗（依賴本機資料庫的到期來源），和去重無關；以 CI 結果為準。
+  CI（PR #129，run 50828435409）：
+  ```
+  backend	pass	58s
+  frontend	pass	1m46s
+  pr-policy	pass	7s
+  ui	pass	48s
+  ```
 
 ### PR 3：找官網＋核對＋快篩＋加入來源
 

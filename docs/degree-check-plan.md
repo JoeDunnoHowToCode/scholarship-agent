@@ -77,14 +77,67 @@
 
 ## 8. 檢查清單
 
-- [ ] 隱形連字號拿掉後能認出 master -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
-- [ ] LL.M.、EMJMD、Erasmus Mundus joint degree、postgraduate taught 算碩士；學士班獎學金的句子不算 -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
-- [ ] 「要先有學士」的入學條件句算碩士，但不算博士、不算學士 -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
-- [ ] verify 對 EDISS 這類證據句的學位狀態變成 supported -> verify: `cd backend && uv run pytest tests/test_verify.py -q`
-- [ ] 重算程式預設只出報告、原本通過的不倒退、`--apply` 先備份、`--restore` 可還原 -> verify: `cd backend && uv run pytest tests/test_recheck_degrees.py -q`
-- [ ] 訪客只看到有證據的學位，工作台看到全部 -> verify: `cd backend && uv run pytest -q -k detail`
-- [ ] 證據句沒提學位時，訪客看到學位且不掛提示；工作台仍有警告 -> verify: `cd backend && uv run pytest -q -k detail`
-- [ ] 訪客看不到年份推算的提示，工作台和 Telegram 照舊 -> verify: `cd backend && uv run pytest -q`
-- [ ] 訪客看不到「申請方式不確定」那一列，工作台照舊 -> verify: `cd frontend && npm run test:scripts`
-- [ ] 對目前 DB 跑 `--dry-run`，報告附在 PR：24／3／22、0 倒退 -> verify: `cd backend && uv run python scripts/<重算程式>.py --dry-run`
-- [ ] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
+- [x] 隱形連字號拿掉後能認出 master -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
+  ```
+  12 passed in 0.15s
+  ```
+- [x] LL.M.、EMJMD、Erasmus Mundus joint degree、postgraduate taught 算碩士；學士班獎學金的句子不算 -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
+  ```
+  13 passed in 0.04s
+  ```
+- [x] 「要先有學士」的入學條件句算碩士，但不算博士、不算學士 -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
+  ```
+  14 passed in 0.04s
+  ```
+- [x] verify 對 EDISS 這類證據句的學位狀態變成 supported -> verify: `cd backend && uv run pytest tests/test_verify.py -q`
+  ```
+  11 passed in 0.06s
+  （用修正前的 rules.py 跑：1 failed, 10 passed —— 見第 9 節第 1 點）
+  ```
+- [x] 重算程式預設只出報告、原本通過的不倒退、`--apply` 先備份、`--restore` 可還原 -> verify: `cd backend && uv run pytest tests/test_recheck_degrees.py -q`
+  ```
+  3 passed in 0.10s
+  ```
+- [x] 訪客只看到有證據的學位，工作台看到全部 -> verify: `cd backend && uv run pytest -q -k detail`（實際跑 `uv run pytest tests/test_detail_degrees_db.py -q`）
+  ```
+  1 passed, 1 warning in 0.20s
+  ```
+- [x] 證據句沒提學位時，訪客看到學位且不掛提示；工作台仍有警告 -> verify: 同上
+  ```
+  2 passed, 1 warning in 0.20s
+  ```
+- [x] 訪客看不到年份推算的提示，工作台和 Telegram 照舊 -> verify: `cd backend && uv run pytest tests/test_detail_year_inferred_db.py tests/test_notification_rules.py tests/test_detail_summary_db.py -q`
+  ```
+  12 passed, 1 warning in 1.02s
+  ```
+- [x] 訪客看不到「申請方式不確定」那一列，工作台照舊 -> verify: `cd frontend && node --test scripts/how-to-apply.test.mjs`
+  ```
+  ℹ pass 2
+  ℹ fail 0
+  ```
+- [x] 對目前 DB 跑 `--dry-run`，報告附在 PR：24／3／22、0 倒退 -> verify: `cd backend && uv run python scripts/recheck_degrees.py --dry-run`
+  ```
+  變成 supported 68 筆；倒退 0 筆
+  只出報告（--dry-run）；要寫入請加 --apply
+  只看訪客可見的 322 筆（details.json 的 id）：supported/all 24、degree_not_in_quote/partial 3、degree_not_in_quote/none 22
+  ```
+- [x] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
+  ```
+  1 failed, 557 passed, 2 warnings  ← test_unreachable_db 的既有失敗，見第 9 節第 4 點
+  All checks passed!
+  Success: no issues found in 140 source files
+  ✓ built in 623ms
+  Test Files  12 passed (12) / Tests  64 passed (64)
+  ℹ tests 70 / ℹ pass 70 / ℹ fail 0
+  ```
+
+## 9. Agent 自行決定與實作發現
+
+1. 清單第 4 項（verify 整體）的行為由第 3 項的規則帶出，測試寫好就通過、沒有紅燈；改用「換回修正前的 rules.py 會失敗」證明測試有效，以一般 `test:` commit 收錄。
+2. 重算程式只重跑程式規則那一關：規則通過就記 `supported`，不重跑「引用在原文」與 AI 兩關（計畫禁止呼叫 AI）。只重算 `supported` 與 `degree_not_in_quote` 兩種狀態，其他狀態不是學位規則決定的，不動。
+3. `other` 沒有關鍵字規則（一律通過），不算「證據句有提到學位」；否則 [master, other] 這種列會被判成「部分支持」而只剩 other。部分支持的列，訪客看到被支持的學位加上 other。
+4. `tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database` 在換回 base 版程式後一樣失敗：是跟真實資料庫內容有關的既有問題，不在本任務範圍。
+5. DB 全部列的數字（68／82／135）比計畫多，是因為 DB 還有封存、重複等訪客看不到的列；只看訪客可見的 322 筆就是 24／3／22、0 倒退，和預估一致。
+6. 「要先有學士」規則也讓 id 5653（「hold a conditional offer for an undergraduate or postgraduate degree course」）的碩士變成有證據；原文有 postgraduate，結果正確。
+7. 訪客隱藏「申請方式不確定」時，重點區的「怎麼申請」與資格區的「申請方式」兩列都不顯示（同一個判斷）。
+8. 類別（categories）裡的 `degree_not_in_quote:<學位>` 提示不在計畫範圍，照舊。

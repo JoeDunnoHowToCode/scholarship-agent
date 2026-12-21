@@ -24,6 +24,12 @@ def test_degree_keywords_must_appear_in_the_quotes() -> None:
     assert not rules.degree_supported("master", [None])
 
 
+def test_soft_hyphens_do_not_hide_the_degree() -> None:
+    # 官網用隱形連字號（U+00AD）斷字：「Mas\xadter」看起來是 Master，程式要認得（issue #120）
+    quote = "The Euro\xadpean Mas\xadter in Sus\xadtain\xadable Sys\xadtems Engi\xadneer\xading (EMSSE)"
+    assert rules.degree_supported("master", [quote])
+
+
 def test_category_name_must_be_short_and_in_the_source() -> None:
     source = "(1)北歐國家(丹麥、瑞典、挪威、芬蘭、冰島)：10 名。\n甲、 印尼、菲律賓、泰國、馬來西亞、汶萊、越南、緬甸、柬埔寨、寮國：15 名。"
     assert rules.category_name_issue("北歐國家", source) is None

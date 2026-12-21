@@ -55,6 +55,16 @@ def test_bachelor_entry_requirement_counts_as_master_only() -> None:
     assert not rules.degree_supported("bachelor", [first_cycle])
 
 
+def test_postgraduate_research_is_phd_and_postgraduate_alone_is_master() -> None:
+    # 真實證據句（5670、5683，issue #120 選 B）：Postgraduate research 是博士，單獨的 Postgraduate 算碩士
+    colfuturo = "Qualification level\nPostgraduate research and Postgraduate taught"
+    assert rules.degree_supported("phd", [colfuturo])
+    assert rules.degree_supported("master", ["Study level Undergraduate and Postgraduate"])
+    assert rules.degree_supported("phd", ["PGR students can apply"])
+    # 反例：只寫 Postgraduate research 不能算碩士
+    assert not rules.degree_supported("master", ["Qualification level: Postgraduate research"])
+
+
 def test_category_name_must_be_short_and_in_the_source() -> None:
     source = "(1)北歐國家(丹麥、瑞典、挪威、芬蘭、冰島)：10 名。\n甲、 印尼、菲律賓、泰國、馬來西亞、汶萊、越南、緬甸、柬埔寨、寮國：15 名。"
     assert rules.category_name_issue("北歐國家", source) is None

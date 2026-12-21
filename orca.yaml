@@ -1,0 +1,10 @@
+# Orca 專案設定（第一次使用與每次修改後，都要在 Orca 核准才會執行）
+# 為什麼要 setup：Orca 更新 main 時用 core.hooksPath=/dev/null 關掉所有 git hook，
+# .githooks/post-merge 不會跑；改成每次開新 worktree 時，到 main checkout 清掉已合併的 worktree（#122）。
+scripts:
+  setup: |
+    # cleanup_worktrees.py 只在 main 分支動作，所以先到 main checkout
+    cd "$ORCA_ROOT_PATH"
+    # 同步遠端已刪除的分支，squash 合併的 worktree 才會被認出（[gone]）
+    GIT_TERMINAL_PROMPT=0 git fetch --prune --quiet origin
+    python3 scripts/cleanup_worktrees.py

@@ -39,7 +39,7 @@ from app.features.scholarships.schemas import Degree
 from app.features.search.find import find, next_deadline
 from app.features.search.fusion import rrf
 from app.features.search_misses.service import record_miss
-from app.features.sources.models import Snapshot
+from app.features.sources.models import Snapshot, Source
 from app.shared.db import get_session
 from app.shared.settings import settings
 
@@ -86,6 +86,8 @@ class ScholarshipRow(BaseModel):
     amount_headline: str | None  # 大概的金額，例如「每月 1,400 EUR」；只看核對通過的（ADR-070）
     official_url: str | None
     has_unseen_changes: bool = False
+    tie: Literal["portable", "school", "programme", "unclear"] | None = None  # 綁在哪（scope.py）；還沒判斷是 None
+    tie_owner: str | None = None  # 綁在誰身上：跟人走＝提供者、綁學校＝學校、綁學程＝學程名
 
 
 class Understood(BaseModel):
@@ -257,6 +259,8 @@ class ScholarshipDetail(BaseModel):
     requirements: list[RequirementOut]
     scores: list[ScoreOut]
     changes: list[ChangeOut]
+    tie: Literal["portable", "school", "programme", "unclear"] | None = None
+    tie_owner: str | None = None
     other_scholarships: list[OtherScholarshipOut] = []
 
 
@@ -375,11 +379,25 @@ def unseen_scholarship_ids(session: Session, scholarship_ids: list[int], today: 
     return unseen
 
 
+def tie_owner(row: Scholarship, programme_name: str | None) -> str | None:
+    """卡片小字「綁在誰身上」：綁學程用學程名（來源名稱）；跟人走、綁學校用提供者；不確定不寫（計畫「介面」）。"""
+    if row.tie == "programme":
+        return programme_name
+    return row.provider if row.tie in ("portable", "school") else None
+
+
+def programme_names(session: Session, rows: list[Scholarship]) -> dict[int, str]:
+    """綁學程的卡的來源 id → 來源名稱（學程名），一次查完，避免每張卡各查一次。"""
+    ids = {row.source_id for row in rows if row.tie == "programme" and row.source_id}
+    return dict(session.execute(select(Source.id, Source.name).where(Source.id.in_(ids))).tuples().all()) if ids else {}
+
+
 def to_row(
     row: Scholarship, match: Match | None, today: date, nationality: str | None, now: datetime,
     last_seen: datetime | None = None,
     has_unseen_changes: bool = False,
     workbench: bool = False,
+    programme_name: str | None = None,
 ) -> ScholarshipRow:
     time_check = match.checks["time"] if match else None
     shown = card_cycle(list(row.cycles), nationality)
@@ -404,6 +422,8 @@ def to_row(
         amount_headline=amounts.headline(amount_items(row.extracted)),
         official_url=row.official_url,
         has_unseen_changes=has_unseen_changes,
+        tie=row.tie,
+        tie_owner=tie_owner(row, programme_name),
     )
 
 
@@ -510,6 +530,7 @@ def list_scholarships(
     semantic = False
     seen = last_seen_by_source(session, [r.source_id for r in found.values() if r.no_date_reason == "unreachable" and r.source_id])
     unseen_ids = unseen_scholarship_ids(session, list(found), today) if is_admin else set()
+    programmes = programme_names(session, list(found.values()))
     if q and q.strip():
         keyword = keyword_ranking(session, list(found), q.strip(), understood.fields if understood else None)
         if is_admin:
@@ -521,13 +542,14 @@ def list_scholarships(
         rows = [
             to_row(found[scholarship_id], best.get(scholarship_id), today, nationality, now,
                    seen.get(found[scholarship_id].source_id or 0),
-                   scholarship_id in unseen_ids, workbench=is_admin)
+                   scholarship_id in unseen_ids, workbench=is_admin,
+                   programme_name=programmes.get(found[scholarship_id].source_id or 0))
             for scholarship_id in ranked
         ]
     else:
         rows = [
             to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids,
-                   workbench=is_admin)
+                   workbench=is_admin, programme_name=programmes.get(row.source_id or 0))
             for row in found.values()
         ]
         if is_admin:
@@ -741,6 +763,8 @@ def read_scholarship(
         requirements=requirements,
         scores=scores,
         changes=changes,
+        tie=row.tie,
+        tie_owner=tie_owner(row, programme_names(session, [row]).get(row.source_id or 0)),
         other_scholarships=[
             OtherScholarshipOut(name=o["name"], evidence=o.get("evidence"))
             for o in extracted.get("other_scholarships", [])

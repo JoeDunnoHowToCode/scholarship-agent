@@ -378,12 +378,38 @@
 
 ### PR 2：去重依類型
 
-- [ ] 綁學程分身指向主角（名稱或金額同）；Partial grants 不算 -> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k programme`
-- [ ] 跟人走線索卡指向官網主角（#3898、#6035→#2；#2483→#414）-> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k portable`
-- [ ] 「不是重複」名單維持分開 -> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k not_duplicate`
-- [ ] 每日 `dedup.main()` 重跑結果不變 -> verify: `cd backend && uv run pytest tests/test_dedup_db.py -q`
-- [ ] 跑一次去重，PR 本文列出變動的 id（供還原）-> verify: `cd backend && uv run python -m app.features.scholarships.dedup`
+- [x] 綁學程分身指向主角（名稱或金額同）；Partial grants 不算 -> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k programme`
+  ```
+  2 passed, 7 deselected in 0.11s
+  ```
+- [x] 跟人走線索卡指向官網主角（#3898、#6035→#2；#2483→#414）-> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k portable`
+  ```
+  1 passed, 8 deselected in 0.11s
+  ```
+  不建 `official_lookups`，改用名稱核心字包含（「Agent 自行決定」第 22 點）；PR 3 建表後改用官網來源 id。
+- [x] 「不是重複」名單維持分開 -> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k not_duplicate`
+  ```
+  2 passed, 7 deselected in 0.05s
+  ```
+- [x] 每日 `dedup.main()` 重跑結果不變 -> verify: `cd backend && uv run pytest tests/test_dedup_db.py -q`
+  ```
+  1 passed in 1.23s
+  ```
+- [x] 跑一次去重，PR 本文列出變動的 id（供還原）-> verify: `cd backend && uv run python -m app.features.scholarships.dedup`
+  變動 13 筆（原本都是空白，#2789 原本指向 #2544）：84→6155、2385→17、2466→69、2467→36、2483→414、2516→108、2538→171、2544→171、2789→171、3898→2、6035→2、6131→29、6141→49。看得到的卡 322→311。再跑一次：
+  ```
+  966 筆獎學金，其中 24 筆是重複：…
+  這次變動 0 筆（id：原本 → 現在）：
+  ```
 - [ ] PR 2 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  本機（2026-12-21）：
+  ```
+  FAILED tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database
+  1 failed, 585 passed, 2 warnings in 15.00s
+  All checks passed!
+  Success: no issues found in 145 source files
+  ```
+  這 1 個失敗在 origin/main 的程式碼上也一樣失敗（依賴本機資料庫的到期來源），和去重無關；以 CI 結果為準，CI 綠了再勾。
 
 ### PR 3：找官網＋核對＋快篩＋加入來源
 

@@ -34,10 +34,12 @@ DEGREE_KEYWORDS = {
     "master": re.compile(
         r"master|\bM\.?Sc\b|\bMA\b|\bMBA\b|\bLL\.?M\b|碩士"
         # Erasmus Mundus 碩士學程的縮寫與正式名稱、英國的授課型碩士（issue #120）
-        r"|\bEMJMD?\b|Erasmus Mundus joint (master'?s? )?degree|postgraduate\W{0,3}taught|taught postgraduate|\bPGT\b",
+        r"|\bEMJMD?\b|Erasmus Mundus joint (master'?s? )?degree|postgraduate\W{0,3}taught|taught postgraduate|\bPGT\b"
+        # 單獨的 postgraduate 算碩士；postgraduate research 是博士，不算（issue #120 選 B）
+        r"|postgraduate(?!\W{0,3}research)",
         re.IGNORECASE,
     ),
-    "phd": re.compile(r"ph\.?\s?d|doctor|doctoral|博士", re.IGNORECASE),
+    "phd": re.compile(r"ph\.?\s?d|doctor|doctoral|博士|postgraduate\W{0,3}research|\bPGR\b", re.IGNORECASE),
 }
 
 

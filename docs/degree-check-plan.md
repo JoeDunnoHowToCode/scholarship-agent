@@ -19,7 +19,7 @@
 | # | 改什麼 | 改哪裡 | 改之前 | 改之後 |
 | --- | --- | --- | --- | --- |
 | 1 | 比對前先拿掉隱形連字號 U+00AD | `rules.py` `degree_supported` | 「Euro­pean Mas­ter」認不出 master | 先移除 U+00AD 再比對 |
-| 2 | 認得碩士的其他寫法 | `rules.py` `DEGREE_KEYWORDS["master"]` | 只認 master、MSc、MA、MBA、LLM、碩士 | 加上 `LL.M.`、`EMJM`／`EMJMD`、`Erasmus Mundus joint (master's) degree`、`postgraduate taught`／`taught postgraduate`／`PGT` |
+| 2 | 認得碩士的其他寫法 | `rules.py` `DEGREE_KEYWORDS["master"]` | 只認 master、MSc、MA、MBA、LLM、碩士 | 加上 `LL.M.`、`EMJM`／`EMJMD`、`Erasmus Mundus joint (master's) degree`、`postgraduate taught`／`taught postgraduate`／`PGT`、單獨的 `postgraduate`（後面接 research 的不算）；博士加上 `postgraduate research`／`PGR`（2026-12-21 使用者選 B 補上） |
 | 3 | 「要先有學士」的入學條件句算碩士的證據（只用在碩士，不算博士、不算學士） | `rules.py` 新規則 | 句子只提到 Bachelor 就判碩士沒證據 | 「hold／obtain／complete … bachelor／undergraduate／first-cycle degree」「bachelor … degree … required／equivalent／ECTS」「minimum／at least … bachelor」這類入學條件句，算碩士的證據 |
 | 4 | 已存的檢查結果重算 | 新增一次性程式（`backend/scripts/` 下） | DB 記著舊結果 | 用存好的 `degrees_evidence` 與新規則重算 `verification["degrees"]`；不呼叫 AI；學位與證據句不改、不刪資料 |
 | 5 | AI 多填的學位，訪客只看到有證據的那些 | `api.py` 詳細頁回傳（約 603 行） | 碩士學程被多標博士時整欄掛警告 | 訪客：證據句至少支持一個學位時，只回傳被支持的學位，且不掛警告；工作台照舊看到全部與警告 |
@@ -39,9 +39,9 @@
 
 | 結果 | 頁數 |
 | --- | --- |
-| 警告消失（第 1～3 條） | 24 |
-| 只顯示有證據的學位（第 5 條） | 3 |
-| 證據句沒提學位，照樣顯示不提示（第 8 條） | 22 |
+| 警告消失（第 1～3 條） | 26（補規則前 24） |
+| 只顯示有證據的學位（第 5 條） | 1（補規則前 3） |
+| 證據句沒提學位，照樣顯示不提示（第 8 條） | 20（補規則前 22） |
 | 原本通過、改後變不通過 | 0（共 251 筆原本通過） |
 
 ## 4. 改錯怎麼辦
@@ -74,6 +74,7 @@
 ## 7. 使用者的選擇
 
 - 證據句沒提學位的 22 頁：**A 照樣顯示，不提示**（2026-12-21）。
+- 驗證 PR #121 時發現第 5 條讓 5683（Undergraduate and Postgraduate）少了碩士、5670（Postgraduate research and Postgraduate taught）少了博士：**「B，合併前補規則」**（2026-12-21）——碩士認單獨的 postgraduate（後面接 research 的不算），博士認 postgraduate research／PGR。
 
 ## 8. 檢查清單
 
@@ -121,6 +122,7 @@
   只出報告（--dry-run）；要寫入請加 --apply
   只看訪客可見的 322 筆（details.json 的 id）：supported/all 24、degree_not_in_quote/partial 3、degree_not_in_quote/none 22
   ```
+- [ ] 「Postgraduate research／PGR」算博士；單獨的「Postgraduate」算碩士，「Postgraduate research」不算碩士 -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
 - [x] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
   ```
   1 failed, 557 passed, 2 warnings  ← test_unreachable_db 的既有失敗，見第 9 節第 4 點

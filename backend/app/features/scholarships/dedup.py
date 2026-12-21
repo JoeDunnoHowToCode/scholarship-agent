@@ -3,6 +3,7 @@
 用法：uv run python -m app.features.scholarships.dedup
 """
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
@@ -49,6 +50,32 @@ class Candidate:
     official_url: str | None
     main: bool = True  # 是不是頁面的主角（ADR-108）；同一頁的其他獎學金網址和主角一樣，不拿網址比對
     active: bool = True  # 使用中（不是封存）；同一組裡優先當代表（總檢查 A4）
+    tie: str | None = None  # 綁在哪（scope.py）；不同類型不合併
+    source_id: int | None = None  # 抽自哪個來源；綁學程的分身只跟同來源的主角比
+    amount: str | None = None  # 金額原文
+    deadline: str | None = None  # 截止日（抽取結果的 deadline）
+
+
+def amount_items(amount: str | None) -> frozenset[str]:
+    """金額拆成項目、去掉括號裡的條件，比較時不管順序。
+
+    例如「每月 1,400 EUR（生活津貼）；總額 18,000 EUR（學費補助）」→ {"每月 1,400 EUR", "總額 18,000 EUR"}。
+    """
+    if not amount:
+        return frozenset()
+    return frozenset(re.sub(r"（[^（）]*）", "", part).strip() for part in amount.split("；"))
+
+
+def programme_twin(card: Candidate, main: Candidate) -> bool:
+    """學程網站上的非主角卡，其實就是主角的同一個獎學金（分身）。
+
+    名稱相同、金額項目相同，或兩張都沒金額但截止日相同（#6141/#49）。
+    """
+    if normalize_name(card.name) == normalize_name(main.name):
+        return True
+    if card.amount or main.amount:
+        return amount_items(card.amount) == amount_items(main.amount)
+    return card.deadline is not None and card.deadline == main.deadline
 
 
 def find_duplicates(items: list[Candidate]) -> dict[int, int]:
@@ -71,6 +98,12 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
             item_id = parent[item_id]
         return item_id
 
+    def join(a: int, b: int) -> None:
+        # 合併兩組：排在後面的組長改掛到排在前面的組長底下（使用中的優先，再比 id）
+        winner, loser = sorted((leader(a), leader(b)), key=rank)
+        if winner != loser:
+            parent[loser] = winner
+
     first_with_key: dict[tuple[str, ...], int] = {}  # 比對鍵 → 第一個有這個鍵的 id
     for item in items:
         keys: list[tuple[str, ...]] = []
@@ -82,9 +115,13 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
             if key not in first_with_key:
                 first_with_key[key] = item.id
                 continue
-            # 合併兩組：排在後面的組長改掛到排在前面的組長底下（使用中的優先，再比 id）
-            winner, loser = sorted((leader(first_with_key[key]), leader(item.id)), key=rank)
-            parent[loser] = winner
+            join(first_with_key[key], item.id)
+    # 綁學程：使用中的非主角卡跟同來源的主角比（封存的不比，避免金額剛好相同的舊卡被誤判）
+    mains = {item.source_id: item for item in items if item.tie == "programme" and item.main and item.source_id}
+    for item in items:
+        main = mains.get(item.source_id)
+        if item.tie == "programme" and not item.main and item.active and main and programme_twin(item, main):
+            join(item.id, main.id)
     return {item.id: leader(item.id) for item in items if leader(item.id) != item.id}
 
 

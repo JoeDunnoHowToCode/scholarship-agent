@@ -72,7 +72,8 @@ test('0 筆而且是好幾個條件加起來：列出每個條件單獨的筆數
   const page = await open(`scholarships?${new URLSearchParams({ q: '德國 zzz' })}`)
   const link = page.getByRole('link', { name: '可以去德國的有 61 筆' })
   await link.waitFor()
-  assert.equal(await link.getAttribute('href'), '/scholarships?country=DE')
+  // 筆數不含「只看開放中」，所以連結要寫 open=0（#114 起沒寫 open 就是只看開放中）
+  assert.equal(await link.getAttribute('href'), '/scholarships?country=DE&open=0')
   await page.close()
 })
 

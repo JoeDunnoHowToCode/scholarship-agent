@@ -113,4 +113,6 @@
 
 - 搜不到排行（2026-12-20，issue #118，PR #119）：訪客只用搜尋字、搜到 0 筆時（預設的「只看開放中」不算篩選，但要拿掉它再查一次，全站真的沒有才記；使用者選 B。#112 把搜尋字裡的國家、學位轉成篩選時仍算只有搜尋字，記訪客打的原字），把正規化過的字（去前後空白、連續空白縮成一個、轉小寫、最長 100 字）記進新表 `search_misses`（只存字、次數、第一次與最後一次時間，不存是誰搜的），同一個字用 upsert 加次數；最多留 1,000 個字，超過刪最舊的；記錄失敗只寫日誌，搜尋照常回應。管理員在紀錄頁的「搜不到排行」看前 50 名（`GET /api/search-misses`，沒登入 401、非管理員 403）。合併後要在 main checkout 跑 `cd backend && uv run alembic upgrade head` 再重開 API。
 
+- 開新 worktree 時清理已合併的 worktree（2026-12-21，issue #122，計畫 `docs/orca-setup-cleanup-plan.md`）：Orca 更新 main 時關掉所有 git hook，`post-merge` 不會跑；新增 `orca.yaml`，`scripts.setup` 到 main checkout 跑 `git fetch --prune` 與 `cleanup_worktrees.py`，每行吞掉錯誤（Orca 用 `set -e` 執行），失敗不擋 worktree 建立。合併後要在 Orca 核准一次 `orca.yaml` 才會生效。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

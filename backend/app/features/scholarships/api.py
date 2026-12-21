@@ -411,7 +411,8 @@ def listed_countries(session: Session) -> list[str]:
     """列表裡（代表的、沒封存的）出現過的留學國家；和列表頁國家選單的選項一樣。"""
     code = func.unnest(Scholarship.countries)
     query = select(code).where(
-        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED
+        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED,
+        Scholarship.off_site.is_(False),
     )
     return list(session.scalars(query.distinct()))
 
@@ -433,7 +434,8 @@ def cycle_filter(open_only: bool, deadline_after: date | None, deadline_before: 
 def count_alone(session: Session, kind: str, value: str, english: list[str]) -> int:
     """只套一個條件（不含已封存）時有幾筆；搜尋字只走關鍵字，不呼叫付費的語意搜尋。"""
     query = select(Scholarship.id).where(
-        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED
+        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED,
+        Scholarship.off_site.is_(False),
     )
     if kind == "country":
         query = query.where(literal(value) == any_(Scholarship.countries))
@@ -482,8 +484,8 @@ def list_scholarships(
         q = understood.q
     query = (
         select(Scholarship)
-        # 只看代表的那筆（ADR-048），而且是從來源抽出來的
-        .where(Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None))
+        # 只看代表的那筆（ADR-048），而且是從來源抽出來的；線索卡（off_site）等找到官網才出現（決定 4=A）
+        .where(Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.off_site.is_(False))
         .options(selectinload(Scholarship.cycles))
     )
     if not archived:

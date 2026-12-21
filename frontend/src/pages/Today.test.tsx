@@ -133,3 +133,10 @@ test("訪客開 /today 是找不到頁面", async () => {
   await openApp("/today");
   expect(await screen.findByRole("heading", { name: "找不到這個頁面" })).toBeTruthy();
 });
+
+test("「看全部獎學金」連到關掉「只看開放中」的列表（列表預設只看開放中，issue #113）", async () => {
+  fakeBackend({ "/api/auth/me": owner, "/api/scholarships": listOf(open(1, "Alpha Grant", "2027-01-08")), "/api/events": [] });
+  await openApp("/today");
+  const link = await screen.findByRole("link", { name: /看全部獎學金/ });
+  expect(link.getAttribute("href")).toBe("/scholarships?open=0");
+});

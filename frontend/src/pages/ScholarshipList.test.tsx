@@ -15,14 +15,15 @@ test("按篩選鈕會帶著條件重新查詢，選中的鈕標成已按下", as
   const calls = fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(sampleRow({ name: "Alpha Grant" })) });
   await openApp("/scholarships");
 
+  // issue #113：沒有參數時「只看開放中」預設是開的，按一下變成關
   const openOnly = await screen.findByRole("button", { name: "只看開放中" });
-  expect(openOnly.getAttribute("aria-pressed")).toBe("false");
+  expect(openOnly.getAttribute("aria-pressed")).toBe("true");
   await userEvent.click(openOnly);
   await userEvent.click(screen.getByRole("button", { name: "碩士" }));
 
-  expect(openOnly.getAttribute("aria-pressed")).toBe("true");
+  expect(openOnly.getAttribute("aria-pressed")).toBe("false");
   expect(screen.getByRole("button", { name: "碩士" }).getAttribute("aria-pressed")).toBe("true");
-  await waitFor(() => expect(calls).toContain("/api/scholarships?degree=master&open_only=true"));
+  await waitFor(() => expect(calls).toContain("/api/scholarships?degree=master"));
 });
 
 test("管理員可以改成依截止日排序", async () => {

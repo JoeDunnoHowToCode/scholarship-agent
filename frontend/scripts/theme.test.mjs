@@ -10,7 +10,7 @@ import { checkContrast } from './check-ui.mjs'
 // 訪客看到的最少資料：沒有登入、獎學金列表是空的
 const FAKE_API = {
   '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
-  '/api/scholarships': { rows: [], scores_outdated: false, semantic: false },
+  '/api/scholarships': { rows: [], scores_outdated: false, semantic: false, understood: null, alternatives: [] },
 }
 
 let browser, app, home

@@ -82,7 +82,7 @@
 
 - 雲端資料庫改用 Neon（2026-12-18，ADR-162 取代 ADR-146）：為了省下 Cloud SQL 每月約 US$9.37，改用 Neon 免費方案（新加坡、PostgreSQL 17、固定 0.25 CU、1 GB）；`docs/cloud-deploy-plan.md` 的階段 3、5、6 已改寫，階段 3 不再新增套件。還沒建立 Neon 專案，要使用者自己開帳號
 
-- 本機與 CI 改用 PostgreSQL 18（2026-12-19，issue #99，ADR-163，計畫 `docs/pg18-upgrade-plan.md`）：Neon 專案建好後是 18.7、不能改版本，使用者選 C 讓三邊一致；映像改成固定標籤 `pgvector/pgvector:0.8.7-pg18-trixie`（浮動標籤 12-08 起已是 pgvector 1.0.0），本機改掛新資料卷 `pgdata18`。合併前用暫時容器預演：20 張表筆數與 17 完全一致，完整測試在 18 上 536 passed。**本機資料待搬**：PR 合併後照計畫 S1–S9 搬，舊 17 資料卷先留著
+- 本機與 CI 改用 PostgreSQL 18（2026-12-19，issue #99，ADR-163，計畫 `docs/pg18-upgrade-plan.md`）：Neon 專案建好後是 18.7、不能改版本，使用者選 C 讓三邊一致；映像改成固定標籤 `pgvector/pgvector:0.8.7-pg18-trixie`（浮動標籤 12-08 起已是 pgvector 1.0.0），本機改掛新資料卷 `pgdata18`。合併前用暫時容器預演：20 張表筆數與 17 完全一致，完整測試在 18 上 536 passed。**本機資料已搬完**（issue #116）：2026-12-19 晚上照計畫 S1–S9 搬，20 張表搬遷前後筆數一致，本機現在是 18.7、alembic 在 head；2026-12-20 使用者選 A 刪除舊 17 資料卷（309 MB），備份 dump 保留在 `backend/data/backups/pg18/`
 
 - 全站 UI/UX 重新設計（2026-12-16，計畫 `docs/ui-redesign-plan.md`，ADR-156–159，計畫 12-16 核准；段 0 測試工具 PR #56、段 1 配色字體與主要按鈕 PR #61、段 2 訪客區與工作台外框 PR #63、段 3 登機證卡片與訪客首頁與列表頁 PR #65、段 4 詳細頁一頁捲動 PR #67、段 5「今天」頁 PR #69、段 6 問答與通知 PR #73、段 7 個人資料與設定與紀錄 PR #75、段 8 關於頁 PR #77、段 9 總檢查 issue #78，全部做完）：選定視覺方向 C1「航線圖」，設計系統寫在 `design-system/scholarship-agent/MASTER.md`；訪客區與工作台分開、新增「今天」與「關於」頁、詳細頁改單頁捲動；前端測試用 Vitest＋Testing Library（`npm test`）與 playwright-core 腳本（`npm run test:scripts`）兩種；這次不做訪客登入，畫面上不出現任何登入連結。
 
@@ -108,6 +108,7 @@
 
 - 列表分組（2026-12-20，issue #113）：沒有參數打開 `/scholarships` 時預設「只看開放中」，關掉寫 `open=0`（舊網址的 `open=1` 照樣是開）；沒有搜尋字時依卡片的「剩 N 天」分成 30 天內截止、3 個月內截止、之後、還沒有截止日（管理員依適合度時維持原本的適合度分組）；先顯示 20 張，`IntersectionObserver` 監看最下面的「再顯示 20 筆」按鈕，往下滑自動再加 20 張（沒加套件、沒有動畫）；已顯示張數以瀏覽紀錄的 `location.key` 為鍵存在 `sessionStorage`，按上一頁回來先恢復張數，瀏覽器捲得回原位。測試在 `frontend/scripts/list-grouping.test.mjs`。
 
+- 搜尋看得懂國家、學位與中文領域（2026-12-20，issue #112、PR #115）：後端 `search_words.understand` 把搜尋字裡的國名（和國家選單同一份中文名，加英文寫法）、學位說法（學士／大學、碩士／研究所、博士／phd）變成篩選，「台灣」「獎學金」忽略，剩下的字才做關鍵字搜尋；中文領域對照表 `FIELD_WORDS`（約 45 個說法，依 fields 統計選的）讓「資工」也比對 computer science。列表頁把認出的條件搬到網址與篩選列（首頁搜尋同樣轉到 `?q=`，舊連結照用）；0 筆時列出各條件單獨的筆數連結，否則給「德國」「碩士」「資工」例子。本機訪客：德國 61、博士 16、德國碩士 61、資工 18。管理員搜尋只剩國家、學位時不跑語意搜尋。
 
 - 開新 worktree 時清理已合併的 worktree（2026-12-21，issue #122，計畫 `docs/orca-setup-cleanup-plan.md`）：Orca 更新 main 時關掉所有 git hook，`post-merge` 不會跑；新增 `orca.yaml`，`scripts.setup` 到 main checkout 跑 `git fetch --prune` 與 `cleanup_worktrees.py`，每行吞掉錯誤（Orca 用 `set -e` 執行），失敗不擋 worktree 建立。合併後要在 Orca 核准一次 `orca.yaml` 才會生效。
 

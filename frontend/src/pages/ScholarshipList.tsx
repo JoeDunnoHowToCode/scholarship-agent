@@ -421,10 +421,11 @@ export default function ScholarshipList() {
 
 type Alternative = Schemas["Alternative"];
 
-// 只套這一個條件的列表網址，例如 /scholarships?country=DE
+// 只套這一個條件的列表網址，例如 /scholarships?country=DE&open=0
+// 後端的筆數不含「只看開放中」，網址沒寫 open 時預設是開的（#113），所以其他條件要寫 open=0 筆數才對得上
 function alternativeLink(alternative: Alternative): string {
-  const name = alternative.kind === "open_only" ? "open" : alternative.kind;
-  return `/scholarships?${new URLSearchParams({ [name]: alternative.value })}`;
+  if (alternative.kind === "open_only") return "/scholarships?open=1";
+  return `/scholarships?${new URLSearchParams({ [alternative.kind]: alternative.value, open: "0" })}`;
 }
 
 // 條件寫成一句話的開頭，例如「可以去德國」「收碩士」；國名用國家選單的中文名

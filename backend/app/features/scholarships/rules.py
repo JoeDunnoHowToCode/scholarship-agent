@@ -41,13 +41,26 @@ DEGREE_KEYWORDS = {
 }
 
 
+# 「要先有學士才能申請」的入學條件句：這是碩士班的條件，只當成碩士的證據（issue #120）
+_FIRST_DEGREE = r"(bachelor|undergraduate|first[- ]cycle)"
+ENTRY_REQUIREMENT = re.compile(
+    rf"\b(holds?|holders?|holding|obtain\w*|complet\w*)\b[^;\n]{{0,80}}?{_FIRST_DEGREE}"  # must hold a bachelor
+    rf"|{_FIRST_DEGREE}[^;\n]{{0,80}}?degree[^;\n]{{0,200}}?(required|equivalent|ECTS)"  # bachelor degree (180 ECTS)
+    rf"|(minimum|at least)[^;\n]{{0,40}}?{_FIRST_DEGREE}",  # a minimum three-year bachelor
+    re.IGNORECASE,
+)
+
+
 def degree_supported(degree: str, quotes: list[str | None]) -> bool:
     """這個學位的關鍵字要出現在任一句引用裡（例如原文沒寫「學士」就不能填 bachelor）。
+    碩士另外接受「要先有學士」的入學條件句。
     other（不是學士、碩士、博士的課程，ADR-107）沒有固定的關鍵字，程式不擋，交給核對的 AI。"""
     pattern = DEGREE_KEYWORDS.get(degree)
     # 官網用隱形連字號（U+00AD）斷字，例如「Mas­ter」，比對前先拿掉
     texts = [quote.replace("\u00ad", "") for quote in quotes if quote]
-    return pattern is None or any(pattern.search(text) for text in texts)
+    if pattern is None or any(pattern.search(text) for text in texts):
+        return True
+    return degree == "master" and any(ENTRY_REQUIREMENT.search(text) for text in texts)
 
 
 MAX_CATEGORY_NAME = 20  # 中文類別名稱最多幾個字；更長的通常是把國家清單當成名稱

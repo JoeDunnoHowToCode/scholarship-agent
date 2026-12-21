@@ -9,9 +9,12 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.features.scholarships.models import MAIN_KEY, Scholarship, ScholarshipStatus
+from app.features.scholarships.scope import school_domain
 from app.features.search.similar import similar_pairs
+from app.features.sources.models import Source
 from app.shared.db import SessionLocal
 
 
@@ -140,7 +143,7 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
                 continue
             join(first_with_key[key], item.id)
     # 綁學程：使用中的非主角卡跟同來源的主角比（封存的不比，避免金額剛好相同的舊卡被誤判）
-    mains = {item.source_id: item for item in items if item.tie == "programme" and item.main and item.source_id}
+    mains: dict[int | None, Candidate] = {i.source_id: i for i in items if i.tie == "programme" and i.main and i.source_id}
     for item in items:
         main = mains.get(item.source_id)
         if item.tie == "programme" and not item.main and item.active and main and programme_twin(item, main):
@@ -158,23 +161,41 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
 SIMILAR_THRESHOLD = 0.95  # 向量相似度門檻（第 5 天，實測後再調）
 
 
+def mark(session: Session) -> dict[int, int]:
+    """依規則標記重複（ADR-048）：重複的那筆的 duplicate_of 指向代表的那筆。回傳 {重複: 代表}；呼叫的人負責 commit。"""
+    rows = session.execute(
+        select(Scholarship, Source.url).join(Source, Scholarship.source_id == Source.id)
+    ).tuples().all()
+    found = find_duplicates(
+        [
+            Candidate(
+                r.id, r.provider, r.name, r.official_url, r.key == MAIN_KEY, r.status == ScholarshipStatus.ACTIVE,
+                tie=r.tie, source_id=r.source_id, amount=r.amount, deadline=(r.extracted or {}).get("deadline"),
+                group=school_domain(url), off_site=r.off_site,
+            )
+            for r, url in rows
+        ]
+    )
+    for row, _ in rows:
+        row.duplicate_of = found.get(row.id)
+    return found
+
+
 def main() -> None:
-    """依規則標記重複（ADR-048）：重複的那筆的 duplicate_of 指向代表的那筆。"""
+    """標記重複，印出這次 duplicate_of 有變動的 id（原值 → 新值，供還原），再列出向量相似的可能重複。"""
     with SessionLocal() as session, session.begin():
+        before = dict(session.execute(select(Scholarship.id, Scholarship.duplicate_of)).tuples().all())
+        found = mark(session)
         rows = session.scalars(select(Scholarship).where(Scholarship.source_id.is_not(None))).all()
-        found = find_duplicates(
-            [
-                Candidate(r.id, r.provider, r.name, r.official_url, r.key == MAIN_KEY, r.status == ScholarshipStatus.ACTIVE)
-                for r in rows
-            ]
-        )
-        for row in rows:
-            row.duplicate_of = found.get(row.id)
+        changed = {r.id: (before[r.id], found.get(r.id)) for r in rows if before[r.id] != found.get(r.id)}
         # 第 5 天：向量相似度的「可能重複」只列出、不自動標記（docs/day-05.md「Claude 自行決定」第 16 點）
         vectors = {r.id: list(r.embedding) for r in rows if r.embedding is not None and r.id not in found}
         names = {r.id: r.name for r in rows}
         pairs = similar_pairs(vectors, SIMILAR_THRESHOLD)
     print(f"{len(rows)} 筆獎學金，其中 {len(found)} 筆是重複：{found or '無'}")
+    print(f"這次變動 {len(changed)} 筆（id：原本 → 現在）：")
+    for i, (old, new) in sorted(changed.items()):
+        print(f"  {i}: {old} → {new}")
     print(f"向量相似度 ≥ {SIMILAR_THRESHOLD} 的可能重複：{len(pairs)} 對")
     for a, b, similarity in pairs[:20]:
         print(f"  {similarity:.3f}  {a} {names[a][:40]}  ↔  {b} {names[b][:40]}")

@@ -195,5 +195,5 @@ def test_a_master_entry_requirement_quote_passes_the_degree_rule() -> None:
             return Verdicts(verdicts=[ClaimVerdict(claim=c, supported=True, reason="") for c in claims])
 
     ediss = draft([], quote).model_copy(update={"degrees": ["master"]})
-    status = verify.verify(Judge(), ediss, f"Entry requirements. {quote}. More.", [])  # type: ignore[arg-type]
+    status = verify.verify(Judge(), ediss, f"Entry requirements. {quote}. More.", [])
     assert status["degrees"] == "supported"

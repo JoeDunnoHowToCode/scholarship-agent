@@ -41,6 +41,20 @@ def test_other_ways_of_writing_master_count() -> None:
     assert not rules.degree_supported("master", ["Bachelor programmes: €2,000 scholarship"])
 
 
+def test_bachelor_entry_requirement_counts_as_master_only() -> None:
+    # 「要先有學士才能申請」是碩士班的入學條件（EDISS 的真實證據句，issue #120）
+    ediss = ("A Bachelor’s or equivalent undergraduate degree (at least 180 ECTS) from an accredited university, "
+             "in computer science, software engineering or equivalent subject.")
+    assert rules.degree_supported("master", [ediss])
+    assert rules.degree_supported("master", ["Applicants must hold a Bachelor of Science, preferably in physics."])
+    assert rules.degree_supported("master", ["A minimum three- or four-years bachelor’s degree from an accredited university"])
+    first_cycle = "The Programme is open to holders of a first cycle higher education degree in the field of biosciences."
+    assert rules.degree_supported("master", [first_cycle])
+    # 入學條件句不能當成博士或學士的證據
+    assert not rules.degree_supported("phd", [ediss])
+    assert not rules.degree_supported("bachelor", [first_cycle])
+
+
 def test_category_name_must_be_short_and_in_the_source() -> None:
     source = "(1)北歐國家(丹麥、瑞典、挪威、芬蘭、冰島)：10 名。\n甲、 印尼、菲律賓、泰國、馬來西亞、汶萊、越南、緬甸、柬埔寨、寮國：15 名。"
     assert rules.category_name_issue("北歐國家", source) is None

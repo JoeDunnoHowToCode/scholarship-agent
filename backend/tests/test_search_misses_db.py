@@ -167,3 +167,25 @@ def test_ranking_lists_top_50_words_by_count_for_admin(db: Session, monkeypatch:
 def test_ranking_is_hidden_from_visitors(db: Session) -> None:
     # 和其他工作台 API 一致（ADR-154）：沒登入回 401
     assert TestClient(app, raise_server_exceptions=False).get("/api/search-misses").status_code == 401
+
+
+def test_open_only_zero_results_counted_when_word_is_nowhere(db: Session) -> None:
+    # 列表頁預設帶「只看開放中」（#114）；網站完全沒有這個字的資料，才算搜不到
+    word = f"nowhere-{uuid4().hex}"
+    TestClient(app).get("/api/scholarships", params={"q": word, "open_only": "true"})
+    assert miss_count(db, word) == 1
+
+
+def test_open_only_zero_results_not_counted_when_word_exists_but_closed(db: Session) -> None:
+    # 有這筆獎學金，只是現在沒有開放中的申請期：被「只看開放中」擋掉，不算網站缺資料
+    tag = uuid4().hex
+    source = Source(name=f"Miss Test Source {tag}", url=f"https://miss-test-{tag}.example/", kind=SourceKind.UNIVERSITY)
+    db.add(source)
+    db.flush()
+    db.add(Scholarship(source_id=source.id, name=f"ClosedGrant-{tag}", countries=["FR"], degrees=["master"],
+                       nationality_scope="all", nationalities=[], extracted={}))
+    db.flush()
+
+    response = TestClient(app).get("/api/scholarships", params={"q": f"ClosedGrant-{tag}", "open_only": "true"})
+    assert response.json()["rows"] == []
+    assert db.scalar(select(func.count()).select_from(SearchMiss)) == 0

@@ -17,6 +17,7 @@ def test_list_hides_archived_unless_asked() -> None:
                 Scholarship.status == ScholarshipStatus.ARCHIVED,
                 Scholarship.duplicate_of.is_(None),
                 Scholarship.source_id.is_not(None),
+                Scholarship.off_site.is_(False),  # 線索卡不在列表裡（issue #127）
             )
         )
         default = api.list_scholarships(session)

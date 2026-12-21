@@ -18,7 +18,8 @@ def test_detail_summary_matches_the_list_card() -> None:
     with SessionLocal() as session:
         rows = session.scalars(
             select(Scholarship)
-            .where(Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None))
+            # 列表看得到的範圍：線索卡（off_site）打開會換成官網那張，不在列表裡（issue #127）
+            .where(Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.off_site.is_(False))
             .options(selectinload(Scholarship.cycles))
         ).all()
         profile = get_profile(session, CURRENT_USER_ID)

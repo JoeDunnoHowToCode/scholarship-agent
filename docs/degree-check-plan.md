@@ -118,17 +118,22 @@
   ```
 - [x] 對目前 DB 跑 `--dry-run`，報告附在 PR：24／3／22、0 倒退 -> verify: `cd backend && uv run python scripts/recheck_degrees.py --dry-run`
   ```
-  變成 supported 68 筆；倒退 0 筆
+  變成 supported 118 筆；倒退 0 筆
   只出報告（--dry-run）；要寫入請加 --apply
-  只看訪客可見的 322 筆（details.json 的 id）：supported/all 24、degree_not_in_quote/partial 3、degree_not_in_quote/none 22
+  只看訪客可見的 322 筆（details.json 的 id）：supported/all 28、degree_not_in_quote/partial 1（114）、degree_not_in_quote/none 20
+  （補 postgraduate 規則前是 24／3／22；預期的 26 少算了 5608、5609 這 2 筆 none → all，見第 9 節第 9 點）
   ```
-- [ ] 「Postgraduate research／PGR」算博士；單獨的「Postgraduate」算碩士，「Postgraduate research」不算碩士 -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
+- [x] 「Postgraduate research／PGR」算博士；單獨的「Postgraduate」算碩士，「Postgraduate research」不算碩士 -> verify: `cd backend && uv run pytest tests/test_rules.py -q`
+  ```
+  紅燈：1 failed, 14 passed（degree_supported('phd', ['Qualification level\nPostgraduate research and Postgraduate taught']) 是 False）
+  綠燈：15 passed in 0.05s
+  ```
 - [x] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
   ```
-  1 failed, 557 passed, 2 warnings  ← test_unreachable_db 的既有失敗，見第 9 節第 4 點
+  1 failed, 558 passed, 2 warnings  ← test_unreachable_db 的既有失敗，見第 9 節第 4 點
   All checks passed!
   Success: no issues found in 140 source files
-  ✓ built in 623ms
+  ✓ built in 754ms
   Test Files  12 passed (12) / Tests  64 passed (64)
   ℹ tests 70 / ℹ pass 70 / ℹ fail 0
   ```
@@ -143,3 +148,4 @@
 6. 「要先有學士」規則也讓 id 5653（「hold a conditional offer for an undergraduate or postgraduate degree course」）的碩士變成有證據；原文有 postgraduate，結果正確。
 7. 訪客隱藏「申請方式不確定」時，重點區的「怎麼申請」與資格區的「申請方式」兩列都不顯示（同一個判斷）。
 8. 類別（categories）裡的 `degree_not_in_quote:<學位>` 提示不在計畫範圍，照舊。
+9. 補 postgraduate 規則後，訪客可見列變成 supported 的是 28 不是預期的 26：除了 5683、5670（部分 → 全部），5608「Home Postgraduate Part Fee Scholarship」、5609「Postgraduate Sanctuary Scholarship」也從「沒提學位」變成「全部」，所以是 24 + 4 = 28；部分 1、沒提學位 20 與預期相同。

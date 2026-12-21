@@ -423,6 +423,8 @@ def list_scholarships(
         query = query.where(literal(country.upper()) == any_(Scholarship.countries))
     if degree:
         query = query.where(literal(degree) == any_(Scholarship.degrees))
+    # 套申請期條件前的範圍：「只看開放中」下搜不到時，用它確認全站是不是真的沒有（issue #118）
+    without_cycle_filter = query
     if open_only or deadline_after or deadline_before:
         query = query.where(cycle_filter(open_only, deadline_after, deadline_before, datetime.now(UTC)).exists())
     found = {row.id: row for row in session.scalars(query)}
@@ -458,9 +460,13 @@ def list_scholarships(
         else:
             far_future = datetime.max.replace(tzinfo=UTC)
             rows.sort(key=lambda r: (0 if r.next_deadline is not None else 1, r.next_deadline or far_future, r.id))
-    only_query = not (country or degree or open_only or deadline_after or deadline_before or archived)
-    if not is_admin and q and q.strip() and not rows and only_query:
-        # 訪客只用搜尋字、搜不到東西：記下這個字，管理員在紀錄頁看排行（issue #118）；
+    only_query = not (country or degree or deadline_after or deadline_before or archived)
+    if not is_admin and q and q.strip() and not rows and only_query and not (
+        # 列表頁預設帶「只看開放中」（#114）：拿掉這個條件再查一次，全站都沒有才算搜不到
+        open_only
+        and keyword_ranking(session, [row.id for row in session.scalars(without_cycle_filter)], q.strip())
+    ):
+        # 訪客只用搜尋字、網站真的沒有這個字的資料：記下來，管理員在紀錄頁看排行（issue #118）；
         # 有其他篩選時 0 筆可能是篩選太嚴，不算搜不到
         try:
             record_miss(session, q)

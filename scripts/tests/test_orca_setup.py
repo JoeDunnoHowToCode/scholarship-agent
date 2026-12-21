@@ -104,3 +104,18 @@ def test_setup_removes_squash_merged_worktree_and_keeps_new_one(tmp_path: Path) 
     assert result.returncode == 0, result.stderr
     assert not old_wt.exists(), "已 squash 合併且遠端分支已刪的 worktree 應被移除"
     assert new_wt.exists(), "剛建立的新 worktree 不可被刪"
+
+
+def test_setup_exits_zero_when_fetch_and_cleanup_fail(tmp_path: Path) -> None:
+    env = _git_env(tmp_path)
+    _origin, main = _make_main_checkout(tmp_path, env)
+    new_wt = tmp_path / "wt-new"
+    _git(env, main, "worktree", "add", "-b", "new-task", str(new_wt))
+    # origin 指向不存在的位置（抓取一定失敗），並拿掉清理腳本（python 一定失敗）
+    _git(env, main, "remote", "set-url", "origin", str(tmp_path / "missing.git"))
+    (main / "scripts" / "cleanup_worktrees.py").unlink()
+
+    result = _run_orca_setup(env, main, new_wt, tmp_path)
+
+    assert result.returncode == 0, "setup 失敗會擋住 worktree 建立，必須以 0 結束"
+    assert new_wt.exists()

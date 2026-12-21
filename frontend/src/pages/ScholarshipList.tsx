@@ -1,7 +1,7 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocation, useSearchParams } from "react-router";
 
 import { api, unwrap, type Schemas } from "@/api/client";
 import { BoardingPass } from "@/components/boarding-pass";
@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
 import { DEGREE_NAMES } from "@/lib/labels";
+import { daysBetween, parseDeadline, taipeiDate } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 
 type Row = Schemas["ScholarshipRow"];
@@ -36,6 +37,24 @@ function shownGroup(row: Row): ShownGroup {
   if (row.group === "unclear") return row.deadline_line ? "unclear_dated" : "unclear_none";
   return row.group === "pass" || row.group === "fail" ? row.group : "none";
 }
+
+// 依截止日分組（issue #113）：天數和卡片上的「剩 N 天」同一個算法（台灣時間的今天、卡片上那一行的截止日）。
+// 卡片上沒有「剩 N 天」的（沒有日期、已截止、只是預估）算「還沒有截止日」
+function daysLeft(row: Row): number | null {
+  const deadline = parseDeadline(row.deadline_line);
+  return deadline?.left ? daysBetween(taipeiDate(new Date()), deadline.date) : null;
+}
+function deadlineGroup(days: number | null): string {
+  if (days === null) return "還沒有截止日";
+  if (days <= 30) return "30 天內截止";
+  return days <= 90 ? "3 個月內截止" : "之後";
+}
+
+// 一次多顯示幾張卡（issue #113）：後端一次給全部，前端分批畫，手機頁面不會一打開就十萬像素高
+const PAGE = 20;
+
+// 這一筆瀏覽紀錄上次顯示到第幾張；沒記過就是 20
+const savedCount = (key: string) => Number(sessionStorage.getItem(`list-shown:${key}`)) || PAGE;
 
 // 下拉選單的「全部」：API 收到時當成沒有篩選
 const ALL = "all";
@@ -69,7 +88,7 @@ function filtersFrom(params: URLSearchParams): Filters {
     q: params.get("q") ?? "",
     country: params.get("country") ?? ALL,
     degree: params.get("degree") ?? ALL,
-    openOnly: params.get("open") === "1",
+    openOnly: params.get("open") !== "0", // 預設開（issue #113）；關掉時網址寫 open=0，舊網址的 open=1 照樣是開
     after: params.get("after") ?? "",
     before: params.get("before") ?? "",
     archived: params.get("archived") === "1",
@@ -77,12 +96,14 @@ function filtersFrom(params: URLSearchParams): Filters {
   };
 }
 
-// 預設值（空字串、「全部」、關閉）不寫進網址，網址保持乾淨
+// 預設值（空字串、「全部」、關閉；「只看開放中」是開）不寫進網址，網址保持乾淨
 function paramsFrom(filters: Filters): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, name] of Object.entries(PARAM_NAMES) as [keyof Filters, string][]) {
     const value = filters[key];
-    if (value === true) params.set(name, "1");
+    if (key === "openOnly") {
+      if (!value) params.set(name, "0");
+    } else if (value === true) params.set(name, "1");
     else if (typeof value === "string" && value !== "" && value !== ALL) params.set(name, value);
   }
   return params;
@@ -129,15 +150,46 @@ export default function ScholarshipList() {
   };
   const searching = filters.q !== "";
   const byDeadline = isAdmin && filters.sort === "deadline";
-  // 僅管理員、未搜尋、依適合度時照分組排；公開檢視或搜尋時維持後端順序（sort 是穩定排序，同組裡維持後端的分數順序）
+  // 僅管理員、未搜尋、依適合度時照分組排；搜尋時維持後端順序（sort 是穩定排序，同組裡維持後端的分數順序）
   const showGroups = isAdmin && !searching && !byDeadline;
+  // 其他沒有搜尋的時候（訪客、管理員依截止日）依剩幾天分組，剩越少越前面；同一天再比 next_deadline
+  const byDays = !searching && !showGroups;
+  const days = new Map((list.data?.rows ?? []).map((row) => [row.id, daysLeft(row)]));
   const rows = showGroups
     ? [...(list.data?.rows ?? [])].sort((a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)))
-    : byDeadline
+    : byDays
+      ? [...(list.data?.rows ?? [])].sort(
+          (a, b) => (days.get(a.id) ?? Infinity) - (days.get(b.id) ?? Infinity) || (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"),
+        )
+      : byDeadline
       ? // 截止日近的在前；沒有還能申請的截止日的排最後
         [...(list.data?.rows ?? [])].sort((a, b) => (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"))
       : (list.data?.rows ?? []);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
+  // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始。
+  // 也存進 sessionStorage：點進詳細頁時這一頁會被拆掉，按上一頁回來先把張數恢復，瀏覽器才捲得回原位
+  const { key } = useLocation();
+  const [more, setMore] = useState(() => ({ key, count: savedCount(key) }));
+  const shown = more.key === key ? more.count : savedCount(key);
+  const showMore = () => setMore((current) => ({ key, count: (current.key === key ? current.count : savedCount(key)) + PAGE }));
+  useEffect(() => sessionStorage.setItem(`list-shown:${key}`, String(shown)), [key, shown]);
+  const visible = rows.slice(0, shown);
+  // 往下滑自動載入：最下面的「再顯示 20 筆」離畫面底部 600px 內就自動按一次。
+  // 每次多顯示後重新監看：新的監看會先回報一次目前位置，按鈕還在附近（例如螢幕很高）就再載入一批
+  const moreButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const button = moreButton.current;
+    if (!button || typeof IntersectionObserver === "undefined") return; // 測試用的假瀏覽器（jsdom）沒有，只留按鈕
+    const observer = new IntersectionObserver((entries) => entries[0].isIntersecting && showMore(), { rootMargin: "0px 0px 600px 0px" });
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [key, shown, rows.length]);
+  // 每張卡片屬於哪個分組標題；不分組時是 null
+  const groupOf = showGroups
+    ? (row: Row) => SHOWN_GROUPS[shownGroup(row)]
+    : byDays
+      ? (row: Row) => deadlineGroup(days.get(row.id) ?? null)
+      : null;
   const hiddenActive = [filters.country !== ALL, filters.after, filters.before, filters.archived].filter(Boolean).length;
 
   return (
@@ -297,18 +349,18 @@ export default function ScholarshipList() {
       )}
       {/* 卡片標題是 h3（首頁也用同一張卡片，放在 h2「開放申請中」下面）。沒有分組標題時補一個只給螢幕閱讀器的 h2，
           標題層級才不會從 h1 跳到 h3；畫面上看不到 */}
-      {!showGroups && rows.length > 0 && <h2 className="sr-only">獎學金列表</h2>}
+      {!groupOf && rows.length > 0 && <h2 className="sr-only">獎學金列表</h2>}
       {/* 寬螢幕一排兩張；分組標題橫跨整排 */}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-5">
-        {rows.map((row, index) => (
+        {visible.map((row, index) => (
           <div key={row.id} className="contents">
-            {/* 僅管理員、沒有搜尋、依適合度時，分組換了就寫一個分組標題；其他時候改在卡片上標 */}
-            {showGroups && (index === 0 || shownGroup(rows[index - 1]) !== shownGroup(row)) && (
+            {/* 沒有搜尋時，分組換了就寫一個分組標題（管理員依適合度、其他依截止日）；管理員的適合度分組在其他時候改在卡片上標 */}
+            {groupOf && (index === 0 || groupOf(rows[index - 1]) !== groupOf(row)) && (
               <h2 className="col-span-full pt-3 font-heading text-lg font-bold">
-                {SHOWN_GROUPS[shownGroup(row)]}
+                {groupOf(row)}
                 {/* 每組幾筆（UI 計畫 C1） */}
                 <span className="ml-1 font-sans text-base font-normal text-muted-foreground tabular-nums">
-                  （{rows.filter((r) => shownGroup(r) === shownGroup(row)).length}）
+                  （{rows.filter((r) => groupOf(r) === groupOf(row)).length}）
                 </span>
               </h2>
             )}
@@ -316,6 +368,17 @@ export default function ScholarshipList() {
           </div>
         ))}
       </div>
+      {/* 還有沒顯示的：寫出顯示了幾筆，按鈕給鍵盤與螢幕閱讀器用，也是自動載入的觸發點。新卡片直接出現、沒有動畫 */}
+      {rows.length > shown && (
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-sm text-muted-foreground tabular-nums">
+            已顯示 {shown} / {rows.length} 筆
+          </p>
+          <Button ref={moreButton} variant="outline" onClick={showMore}>
+            再顯示 {PAGE} 筆
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -144,7 +144,7 @@ export default function Today() {
                 ))
               }
             />
-            <MoreLink to="/scholarships">看全部獎學金</MoreLink>
+            <MoreLink to="/scholarships?open=0">看全部獎學金</MoreLink>
           </SectionCard>
         </div>
         <div className="min-w-0 flex-[1_1_300px]">

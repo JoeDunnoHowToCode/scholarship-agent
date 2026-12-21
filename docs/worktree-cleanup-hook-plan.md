@@ -7,6 +7,8 @@
 - 目前本機有 2 個額外 worktree：`scholarship-agent-gemini-md`（`docs/add-gemini-md`）與 `scholarship-agent-slim-layer1`（`feat/slim-down-layer1`）
 - 目標：當你在本機 `main` 執行 `git pull` / `git merge` 時，`.githooks/post-merge` 自動呼叫 Python 腳本，安全移除「已合併且 working tree 完全乾淨」的殘留 worktree。
 
+> **2026-12-21 更新（#122）**：Orca 更新 main 時用 `git -c core.hooksPath=/dev/null ... merge --ff-only`，所有 git hook 都被關掉，`post-merge` 在 Orca 路徑上從不執行（PR #109、#111 合併後 worktree 沒被清就是這個原因）。改由 repo 根目錄的 `orca.yaml` 的 `scripts.setup` 觸發：Orca 每次建立 worktree 時，到 `$ORCA_ROOT_PATH`（main checkout）執行 `git fetch --prune origin` 與 `scripts/cleanup_worktrees.py`，失敗也以 0 結束。`post-merge` 保留給手動 `git pull`。詳見 `docs/orca-setup-cleanup-plan.md`。
+
 ---
 
 ## 設計草圖（Design Sketch）

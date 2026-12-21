@@ -33,10 +33,20 @@ scripts:
 
 ## Checklist
 
-- [ ] 臨時 repo 中，已 squash 合併且遠端分支已刪除的 worktree 被移除，新 worktree 保留 -> verify: `cd backend && uv run pytest -q ../scripts/tests/test_orca_setup.py -k removes`
-- [ ] 抓取失敗且清理腳本不存在時，setup 仍以 0 結束 -> verify: `cd backend && uv run pytest -q ../scripts/tests/test_orca_setup.py -k exits_zero`
-- [ ] `docs/worktree-cleanup-hook-plan.md` 記錄 Orca 關掉 git hook、改由 `orca.yaml` setup 觸發 -> verify: `grep -n "orca.yaml" docs/worktree-cleanup-hook-plan.md`
-- [ ] 完整測試與檢查通過 -> verify: `cd backend && uv run pytest -q && uv run pytest -q ../scripts/tests && uv run ruff check . && uv run mypy app`
+- [x] 臨時 repo 中，已 squash 合併且遠端分支已刪除的 worktree 被移除，新 worktree 保留 -> verify: `cd backend && uv run pytest -q ../scripts/tests/test_orca_setup.py -k removes`
+  ```
+  1 passed in 1.68s
+  ```
+- [x] 抓取失敗且清理腳本不存在時，setup 仍以 0 結束 -> verify: `cd backend && uv run pytest -q ../scripts/tests/test_orca_setup.py -k exits_zero`
+  ```
+  （red）assert 128 == 0
+  （green，整個檔案）2 passed in 1.73s
+  ```
+- [x] `docs/worktree-cleanup-hook-plan.md` 記錄 Orca 關掉 git hook、改由 `orca.yaml` setup 觸發 -> verify: `grep -n "orca.yaml" docs/worktree-cleanup-hook-plan.md`
+  ```
+  10:> **2026-12-21 更新（#122）**：Orca 更新 main 時用 `git -c core.hooksPath=/dev/null ... merge --ff-only`，所有 git hook 都被關掉…改由 repo 根目錄的 `orca.yaml` 的 `scripts.setup` 觸發…
+  ```
+- [ ] 完整測試與檢查通過 -> verify: `cd backend && uv run pytest -q && uv run pytest -q ../scripts/tests && uv run ruff check . && uv run mypy app`（本機：`1 failed, 547 passed`——失敗的是 `tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database`，它拿本機開發資料庫的第一筆來源來測，本分支沒改 `backend/`；`scripts/tests` 51 passed；ruff `All checks passed!`；mypy `Success: no issues found in 140 source files`。等 CI 乾淨資料庫的結果再勾）
 - [ ] 實測（使用者合併後）：Orca 核准 `orca.yaml` → 開新任務 → 已合併的 worktree 被清掉 -> verify: PR 內的實測步驟
 
 ## Agent 自行決定
@@ -44,3 +54,4 @@ scripts:
 1. **指令直接寫在 `orca.yaml`，不另開 shell 腳本檔**：只有三行，另開檔案多一層；測試直接讀 yaml，改指令就會被測到。
 2. **測試用 PyYAML 解析 `orca.yaml`**：已是 `uv.lock` 裡的間接依賴，不新增依賴；用真正的 YAML 解析才能抓到縮排錯誤。
 3. **`cd` 失敗時 `exit 0`**：找不到 main checkout 就什麼都不做，不擋 worktree 建立。
+4. **不用 `orca vm env doctor --run-setup` 實跑**：它會在真實 main checkout 刪掉已合併的 worktree；只跑不帶 `--run-setup` 的檢查，結果 `setup.run warn Setup script is configured but has not run here.`，表示 Orca 解析得到 `scripts.setup`。

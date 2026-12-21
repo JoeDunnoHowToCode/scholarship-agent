@@ -229,3 +229,68 @@ def test_award_keys_match_without_generic_words() -> None:
     assert same_award("asiatopupscholarships", "asiascholarships") is True
     assert same_award("centralasiatopupscholarships", "asiascholarships") is False  # 中亞和亞洲是不同的名額
     assert same_award("latinamericascholarships", "latinamericascholarship") is True
+
+
+def visible_card(session: Session, source: Source, key: str, tie: str, **change: Any) -> Scholarship:
+    row = scholarship(source.id, key)
+    row.tie = tie
+    for field, value in change.items():
+        setattr(row, field, value)
+    session.add(row)
+    session.flush()
+    return row
+
+
+def new_source(session: Session, url: str) -> Source:
+    source = Source(name=f"Test {url}", url=url, kind=SourceKind.UNIVERSITY)
+    session.add(source)
+    session.flush()
+    return source
+
+
+def test_programme_detail_lists_the_other_visible_cards_of_the_same_programme() -> None:
+    # 同學程＝同一個來源；看不到的（重複、封存、線索卡）不列
+    session = SessionLocal()
+    try:
+        site = new_source(session, "https://test-siblings-programme.example/")
+        main = visible_card(session, site, "main", "programme")
+        other = visible_card(session, site, "partialgrant", "programme", name_zh="部分獎學金")
+        visible_card(session, site, "copy", "programme", duplicate_of=main.id)
+        visible_card(session, site, "old", "programme", status=ScholarshipStatus.ARCHIVED)
+        visible_card(session, site, "lead", "portable", off_site=True)
+        visible_card(session, new_source(session, "https://test-siblings-elsewhere.example/"), "main", "programme")
+        detail = api.read_scholarship(main.id, session)
+        assert [(s.id, s.name, s.name_zh) for s in detail.siblings] == [(other.id, "Test partialgrant", "部分獎學金")]
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_school_detail_lists_cards_from_the_same_school_domain_up_to_20() -> None:
+    # 同校＝同網域組（education.test-siblings.ac.uk 和 www.test-siblings.ac.uk 是同一所）；最多 20 張
+    session = SessionLocal()
+    try:
+        main = visible_card(session, new_source(session, "https://education.test-siblings.ac.uk/fees"), "main", "school")
+        same = [
+            visible_card(session, new_source(session, f"https://www.test-siblings.ac.uk/s{n}"), "main", "school")
+            for n in range(21)
+        ]
+        visible_card(session, new_source(session, "https://www.test-other-siblings.ac.uk/"), "main", "school")
+        detail = api.read_scholarship(main.id, session)
+        assert [s.id for s in detail.siblings] == [row.id for row in same[:20]]
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_portable_detail_has_no_siblings() -> None:
+    # 跟人走不屬於哪一所學校或學程；決定 3：不寫「哪些學校也提到它」
+    session = SessionLocal()
+    try:
+        site = new_source(session, "https://test-siblings-portable.example/")
+        main = visible_card(session, site, "main", "portable")
+        visible_card(session, site, "other", "portable")
+        assert api.read_scholarship(main.id, session).siblings == []
+    finally:
+        session.rollback()
+        session.close()

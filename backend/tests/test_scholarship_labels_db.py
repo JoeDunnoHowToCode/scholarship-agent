@@ -2,8 +2,11 @@
 
 from datetime import UTC, date, datetime
 
-from app.features.scholarships.api import read_scholarship, to_row
+from sqlalchemy.orm import Session
+
+from app.features.scholarships.api import list_scholarships, read_scholarship, to_row
 from app.features.scholarships.models import Scholarship
+from app.features.sources.models import Source, SourceKind
 from app.shared.db import SessionLocal
 
 
@@ -48,6 +51,33 @@ def test_an_unreachable_site_says_the_day_it_was_last_reached() -> None:
         session.add(row)
         session.flush()
         assert read_scholarship(row.id, session).no_date_text == "官網最近抓不到，資料停在 2026-10-11，請直接看官網"
+    finally:
+        session.rollback()
+        session.close()
+
+
+def tied_card(session: Session, url: str, name: str, tie: str, off_site: bool = False, provider: str | None = None) -> Scholarship:
+    """建一個來源和它的主角卡（綁在哪測試用）。"""
+    source = Source(name=f"{name} programme", url=url, kind=SourceKind.UNIVERSITY)
+    session.add(source)
+    session.flush()
+    row = Scholarship(name=name, provider=provider, countries=["FR"], degrees=["master"], nationality_scope="all",
+                      nationalities=[], source_id=source.id, extracted={}, tie=tie, off_site=off_site)
+    session.add(row)
+    session.flush()
+    return row
+
+
+def test_list_hides_off_site_tie_cards_even_with_archived() -> None:
+    # 決定 4=A：只在別人網頁看到、還沒找到官網的線索卡，列表一律不顯示
+    session = SessionLocal()
+    try:
+        official = tied_card(session, "https://test-tie-official.example/", "Test tie official", "portable")
+        lead = tied_card(session, "https://test-tie-lead.example/", "Test tie lead", "portable", off_site=True)
+        for archived in (False, True):
+            ids = {r.id for r in list_scholarships(session, archived=archived).rows}
+            assert official.id in ids
+            assert lead.id not in ids
     finally:
         session.rollback()
         session.close()

@@ -189,3 +189,35 @@ def test_open_only_zero_results_not_counted_when_word_exists_but_closed(db: Sess
     response = TestClient(app).get("/api/scholarships", params={"q": f"ClosedGrant-{tag}", "open_only": "true"})
     assert response.json()["rows"] == []
     assert db.scalar(select(func.count()).select_from(SearchMiss)) == 0
+
+
+def add_closed_scholarship(db: Session, name: str, countries: list[str], fields: list[str]) -> None:
+    """一筆沒有任何申請期的獎學金：全站找得到，但「只看開放中」時看不到。"""
+    tag = uuid4().hex
+    source = Source(name=f"Miss Test Source {tag}", url=f"https://miss-test-{tag}.example/", kind=SourceKind.UNIVERSITY)
+    db.add(source)
+    db.flush()
+    db.add(Scholarship(source_id=source.id, name=name, countries=countries, degrees=["master"], fields=fields,
+                       nationality_scope="all", nationalities=[], extracted={}))
+    db.flush()
+
+
+def test_country_word_turned_into_filter_still_counts_as_only_query(db: Session) -> None:
+    # #112：搜尋字裡的「法國」會變成國家篩選；那是訪客打的字，不是訪客選的篩選，搜不到仍要記原本打的字
+    add_closed_scholarship(db, f"FranceGrant-{uuid4().hex}", ["FR"], [])
+    word = f"nowhere-{uuid4().hex}"
+
+    response = TestClient(app).get("/api/scholarships", params={"q": f"法國 {word}"})
+
+    assert response.json()["rows"] == []
+    assert miss_count(db, f"法國 {word}") == 1
+
+
+def test_open_only_recheck_understands_chinese_field_words(db: Session) -> None:
+    # #112：「設計」會用英文 design 找領域；「只看開放中」拿掉後全站有 design 的獎學金，就不算搜不到
+    add_closed_scholarship(db, f"ArtsGrant-{uuid4().hex}", ["FR"], ["Design"])
+
+    response = TestClient(app).get("/api/scholarships", params={"q": "設計", "open_only": "true"})
+
+    assert all("ArtsGrant" not in row["name"] for row in response.json()["rows"])
+    assert miss_count(db, "設計") is None

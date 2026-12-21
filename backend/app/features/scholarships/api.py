@@ -350,6 +350,7 @@ def to_row(
     row: Scholarship, match: Match | None, today: date, nationality: str | None, now: datetime,
     last_seen: datetime | None = None,
     has_unseen_changes: bool = False,
+    workbench: bool = False,
 ) -> ScholarshipRow:
     time_check = match.checks["time"] if match else None
     shown = card_cycle(list(row.cycles), nationality)
@@ -363,7 +364,7 @@ def to_row(
         status=row.status.value,
         stale=stale_of(row, today),
         next_deadline=next_deadline(list(row.cycles)),
-        deadline_line=describe_cycle(shown, now, label=False) if shown else None,
+        deadline_line=describe_cycle(shown, now, label=False, inferred_note=workbench) if shown else None,
         no_date_text=no_date_sentence(row.no_date_reason, row.extracted, last_seen=last_seen),
         score=match.total if match else None,
         category=match.category_name if match else None,
@@ -441,12 +442,13 @@ def list_scholarships(
         rows = [
             to_row(found[scholarship_id], best.get(scholarship_id), today, nationality, now,
                    seen.get(found[scholarship_id].source_id or 0),
-                   scholarship_id in unseen_ids)
+                   scholarship_id in unseen_ids, workbench=is_admin)
             for scholarship_id in ranked
         ]
     else:
         rows = [
-            to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids)
+            to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids,
+                   workbench=is_admin)
             for row in found.values()
         ]
         if is_admin:
@@ -493,7 +495,7 @@ def read_scholarship(
     ]
     cycles = [
         CycleOut(
-            description=describe_cycle(c),
+            description=describe_cycle(c, inferred_note=is_admin),
             intake=c.intake,
             label=c.label,
             opens_at=c.opens_at,
@@ -579,7 +581,7 @@ def read_scholarship(
     profile = get_profile(session, CURRENT_USER_ID) if is_admin else None
     shown = card_cycle(list(row.cycles), profile.nationality if profile else None)  # 國籍只在本機用來挑申請期
     return ScholarshipDetail(
-        deadline_line=describe_cycle(shown, datetime.now(UTC), label=False) if shown else None,
+        deadline_line=describe_cycle(shown, datetime.now(UTC), label=False, inferred_note=is_admin) if shown else None,
         amount_headline=amounts.headline(amount_items(row.extracted)),
         id=row.id,
         has_unseen_changes=any(c.unseen for c in changes),

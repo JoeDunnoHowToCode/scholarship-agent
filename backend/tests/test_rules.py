@@ -30,6 +30,17 @@ def test_soft_hyphens_do_not_hide_the_degree() -> None:
     assert rules.degree_supported("master", [quote])
 
 
+def test_other_ways_of_writing_master_count() -> None:
+    # 真實的證據句：碩士學程常用的其他寫法（issue #120）
+    assert rules.degree_supported("master", ["LL.M. in Law & Economics"])
+    assert rules.degree_supported("master", ["Candidates for the NucPhys EMJMD must hold: a university qualification"])
+    assert rules.degree_supported("master", ["MULTICOM graduates obtain an Erasmus Mundus joint degree, co-funded by the European Union"])
+    assert rules.degree_supported("master", ["You must commence your studies of a postgraduate taught degree in September 2027."])
+    assert rules.degree_supported("master", ["Level\nPostgraduate (taught)"])
+    # 講學士班獎學金的句子不能算碩士
+    assert not rules.degree_supported("master", ["Bachelor programmes: €2,000 scholarship"])
+
+
 def test_category_name_must_be_short_and_in_the_source() -> None:
     source = "(1)北歐國家(丹麥、瑞典、挪威、芬蘭、冰島)：10 名。\n甲、 印尼、菲律賓、泰國、馬來西亞、汶萊、越南、緬甸、柬埔寨、寮國：15 名。"
     assert rules.category_name_issue("北歐國家", source) is None

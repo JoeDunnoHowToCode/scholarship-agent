@@ -5,6 +5,7 @@
 有搜尋字時，關鍵字與語意各排一次名次，用 RRF 合併，依相關程度排（ADR-069）。
 """
 
+import logging
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
@@ -22,7 +23,7 @@ from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
 from app.features.pipeline import breaker
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
-from app.features.scholarships import amounts, countries, groups, search_words
+from app.features.scholarships import amounts, countries, groups, rules, search_words
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -37,12 +38,15 @@ from app.features.scholarships.models import (
 from app.features.scholarships.schemas import Degree
 from app.features.search.find import find, next_deadline
 from app.features.search.fusion import rrf
+from app.features.search_misses.service import record_miss
 from app.features.sources.models import Snapshot
 from app.shared.db import get_session
 from app.shared.settings import settings
 
 # FastAPI 的依賴注入：每個請求自動拿到一個資料庫 Session
 DbSession = Annotated[Session, Depends(get_session)]
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/scholarships", tags=["獎學金"])
 
@@ -375,6 +379,7 @@ def to_row(
     row: Scholarship, match: Match | None, today: date, nationality: str | None, now: datetime,
     last_seen: datetime | None = None,
     has_unseen_changes: bool = False,
+    workbench: bool = False,
 ) -> ScholarshipRow:
     time_check = match.checks["time"] if match else None
     shown = card_cycle(list(row.cycles), nationality)
@@ -388,7 +393,7 @@ def to_row(
         status=row.status.value,
         stale=stale_of(row, today),
         next_deadline=next_deadline(list(row.cycles)),
-        deadline_line=describe_cycle(shown, now, label=False) if shown else None,
+        deadline_line=describe_cycle(shown, now, label=False, inferred_note=workbench) if shown else None,
         no_date_text=no_date_sentence(row.no_date_reason, row.extracted, last_seen=last_seen),
         score=match.total if match else None,
         category=match.category_name if match else None,
@@ -440,6 +445,14 @@ def count_alone(session: Session, kind: str, value: str, english: list[str]) -> 
     return len(keyword_ranking(session, ids, value, english)) if kind == "q" else len(ids)
 
 
+def anywhere(session: Session, query: Select[Any], q: str | None, understood: Understood | None) -> bool:
+    """不看申請期時找不找得到：query 是套申請期條件前的範圍；搜尋字被 #112 全部轉成篩選時（q 是空的），有任何一筆就算。"""
+    ids = [row.id for row in session.scalars(query)]
+    if q and q.strip():
+        return bool(keyword_ranking(session, ids, q.strip(), understood.fields if understood else None))
+    return bool(ids)
+
+
 @router.get("")
 def list_scholarships(
     session: DbSession,
@@ -456,6 +469,9 @@ def list_scholarships(
     篩選：留學國家、學位看獎學金本身；只看開放中的、截止日範圍看真的（不是預估的）申請期。
     q：搜尋字，管理員登入時關鍵字與語意用 RRF 合併（ADR-069）；未登入只走關鍵字、零 AI 呼叫（ADR-154）。"""
     is_admin = user is not None and user.role == "admin"
+    # 搜不到排行（issue #118）要看訪客「打的字」與「自己選的篩選」，所以在 #112 改寫 q、國家、學位之前先記下
+    typed_q = q
+    only_query = not (country or degree or deadline_after or deadline_before or archived)
     understood = None
     if q and q.strip():
         # 搜尋字裡的國家、學位變成篩選，剩下的字才做關鍵字搜尋（#112）
@@ -476,6 +492,8 @@ def list_scholarships(
         query = query.where(literal(country.upper()) == any_(Scholarship.countries))
     if degree:
         query = query.where(literal(degree) == any_(Scholarship.degrees))
+    # 套申請期條件前的範圍：「只看開放中」下搜不到時，用它確認全站是不是真的沒有（issue #118）
+    without_cycle_filter = query
     if open_only or deadline_after or deadline_before:
         query = query.where(cycle_filter(open_only, deadline_after, deadline_before, datetime.now(UTC)).exists())
     found = {row.id: row for row in session.scalars(query)}
@@ -498,12 +516,13 @@ def list_scholarships(
         rows = [
             to_row(found[scholarship_id], best.get(scholarship_id), today, nationality, now,
                    seen.get(found[scholarship_id].source_id or 0),
-                   scholarship_id in unseen_ids)
+                   scholarship_id in unseen_ids, workbench=is_admin)
             for scholarship_id in ranked
         ]
     else:
         rows = [
-            to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids)
+            to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids,
+                   workbench=is_admin)
             for row in found.values()
         ]
         if is_admin:
@@ -511,6 +530,18 @@ def list_scholarships(
         else:
             far_future = datetime.max.replace(tzinfo=UTC)
             rows.sort(key=lambda r: (0 if r.next_deadline is not None else 1, r.next_deadline or far_future, r.id))
+    if not is_admin and typed_q and typed_q.strip() and not rows and only_query and not (
+        # 列表頁預設帶「只看開放中」（#114）：拿掉這個條件再查一次（和上面一樣套 #112 的理解），全站都沒有才算搜不到
+        open_only and anywhere(session, without_cycle_filter, q, understood)
+    ):
+        # 訪客只用搜尋字、網站真的沒有這個字的資料：記下訪客打的原字，管理員在紀錄頁看排行（issue #118）；
+        # 自己選了其他篩選時 0 筆可能是篩選太嚴，不算搜不到
+        try:
+            record_miss(session, typed_q)
+        except Exception:
+            # 記錄只是附帶的統計，失敗也不能讓搜尋本身失敗：寫進日誌、放棄這次記錄，照常回傳結果
+            logger.exception("記錄搜不到的字失敗")
+            session.rollback()
     outdated = is_admin and profile is not None and bool(
         session.scalar(
             select(exists().where(Match.user_id == CURRENT_USER_ID, Match.profile_version < profile.version))
@@ -570,7 +601,7 @@ def read_scholarship(
     ]
     cycles = [
         CycleOut(
-            description=describe_cycle(c),
+            description=describe_cycle(c, inferred_note=is_admin),
             intake=c.intake,
             label=c.label,
             opens_at=c.opens_at,
@@ -646,10 +677,17 @@ def read_scholarship(
                     unseen=is_admin and (seen_at is None or change.changed_at > seen_at),
                 )
             )
+    degrees, degrees_check = list(row.degrees), verification.get("degrees")
+    if not is_admin and degrees_check == "degree_not_in_quote":
+        # issue #120：訪客只看證據句支持的學位、不看「可能不能讀」；工作台照舊看全部與警告
+        quotes = [extracted.get("degrees_evidence")]
+        if rules.degree_evidence_kind(degrees, quotes) == "partial":
+            degrees = [d for d in degrees if rules.degree_supported(d, quotes)]
+        degrees_check = None  # 證據句完全沒提學位時照樣顯示全部（使用者選 A）
     profile = get_profile(session, CURRENT_USER_ID) if is_admin else None
     shown = card_cycle(list(row.cycles), profile.nationality if profile else None)  # 國籍只在本機用來挑申請期
     return ScholarshipDetail(
-        deadline_line=describe_cycle(shown, datetime.now(UTC), label=False) if shown else None,
+        deadline_line=describe_cycle(shown, datetime.now(UTC), label=False, inferred_note=is_admin) if shown else None,
         amount_headline=amounts.headline(amount_items(row.extracted)),
         id=row.id,
         has_unseen_changes=any(c.unseen for c in changes),
@@ -657,7 +695,7 @@ def read_scholarship(
         name_zh=row.name_zh,
         provider=row.provider,
         countries=country_list(row.countries),
-        degrees=list(row.degrees),
+        degrees=degrees,
         fields=list(row.fields),
         coverage=row.coverage,
         amount=row.amount,
@@ -678,7 +716,7 @@ def read_scholarship(
         nationality_evidence=extracted.get("nationality_evidence"),
         nationality_check=verification.get("nationality"),
         degrees_evidence=extracted.get("degrees_evidence"),
-        degrees_check=verification.get("degrees"),
+        degrees_check=degrees_check,
         official_url=row.official_url,
         status=row.status.value,
         stale=stale_of(row, today),

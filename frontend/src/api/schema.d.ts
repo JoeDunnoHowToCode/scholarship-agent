@@ -517,6 +517,21 @@ export interface components {
             output_tokens: number;
         };
         /**
+         * Alternative
+         * @description 0 筆時的出路（#112）：其中一個條件單獨有幾筆，前端寫成「可以去德國的有 61 筆」並附連結。
+         */
+        Alternative: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "country" | "degree" | "q" | "open_only";
+            /** Value */
+            value: string;
+            /** Count */
+            count: number;
+        };
+        /**
          * AmountOut
          * @description 獎學金給你的一筆錢與核對結果（ADR-070）。
          */
@@ -1054,6 +1069,12 @@ export interface components {
             scores_outdated: boolean;
             /** Semantic */
             semantic: boolean;
+            understood?: components["schemas"]["Understood"] | null;
+            /**
+             * Alternatives
+             * @default []
+             */
+            alternatives: components["schemas"]["Alternative"][];
         };
         /**
          * ScholarshipRow
@@ -1184,6 +1205,23 @@ export interface components {
             text: string;
             /** Evidence */
             evidence: string;
+        };
+        /**
+         * Understood
+         * @description 搜尋字裡認出來的條件（#112）；前端用它把網址與篩選列改成這些條件，訪客看得到、也能自己取消。
+         */
+        Understood: {
+            /** Country */
+            country: string | null;
+            /** Degree */
+            degree: ("bachelor" | "master" | "phd" | "other") | null;
+            /** Q */
+            q: string;
+            /**
+             * Fields
+             * @default []
+             */
+            fields: string[];
         };
         /** ValidationError */
         ValidationError: {

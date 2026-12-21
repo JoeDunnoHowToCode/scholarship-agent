@@ -23,7 +23,7 @@ from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
 from app.features.pipeline import breaker
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
-from app.features.scholarships import amounts, countries, groups
+from app.features.scholarships import amounts, countries, groups, search_words
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -88,10 +88,29 @@ class ScholarshipRow(BaseModel):
     has_unseen_changes: bool = False
 
 
+class Understood(BaseModel):
+    """搜尋字裡認出來的條件（#112）；前端用它把網址與篩選列改成這些條件，訪客看得到、也能自己取消。"""
+
+    country: str | None  # 國碼，例如 DE
+    degree: Degree | None  # 學位代碼，例如 master
+    q: str  # 剩下做關鍵字搜尋的字；空字串表示只套篩選
+    fields: list[str] = []  # 中文領域對應的英文說法，例如「資工」→ computer science（也拿去比對）
+
+
+class Alternative(BaseModel):
+    """0 筆時的出路（#112）：其中一個條件單獨有幾筆，前端寫成「可以去德國的有 61 筆」並附連結。"""
+
+    kind: Literal["country", "degree", "q", "open_only"]
+    value: str  # 國碼、學位代碼或搜尋字；只看開放中時是 "1"
+    count: int
+
+
 class ScholarshipList(BaseModel):
     rows: list[ScholarshipRow]
     scores_outdated: bool  # 個人資料改過，評分還在背景更新
     semantic: bool  # 有搜尋字時，語意搜尋有沒有用上（沒網路、斷路器打開時只用關鍵字）；沒有搜尋字時是 false
+    understood: Understood | None = None  # 有搜尋字時才有
+    alternatives: list[Alternative] = []  # 多個條件加起來 0 筆時，單獨有結果的條件
 
 
 class CycleOut(BaseModel):
@@ -287,12 +306,18 @@ def best_matches(session: Session) -> dict[int, Match]:
     return best
 
 
-def keyword_ranking(session: Session, ids: list[int], q: str) -> list[int]:
-    """關鍵字比對名稱、中文名稱、提供單位、領域（資料只有 188 筆，不需要全文索引）；名稱裡有的排前面。"""
+def keyword_ranking(session: Session, ids: list[int], q: str, english: list[str] | None = None) -> list[int]:
+    """關鍵字比對名稱、中文名稱、提供單位、領域（資料只有 188 筆，不需要全文索引）；名稱裡有的排前面。
+    english：中文領域對應的英文說法（#112），整個字相符就算，例如 art 不會配到 artificial。"""
     fields_text = func.array_to_string(Scholarship.fields, " ", type_=Text)
     # autoescape：搜尋字裡的 % 和 _ 當成一般字元，不當成萬用字元
     in_name = or_(Scholarship.name.icontains(q, autoescape=True), Scholarship.name_zh.icontains(q, autoescape=True))
     elsewhere = or_(Scholarship.provider.icontains(q, autoescape=True), fields_text.icontains(q, autoescape=True))
+    for word in english or []:
+        # PostgreSQL 的 \m 是字的開頭、\M 是字的結尾；結尾可多一個 s（computer science 也配到 computer sciences）
+        pattern = rf"\m{word}s?\M"
+        in_name = or_(in_name, Scholarship.name.regexp_match(pattern, flags="i"))
+        elsewhere = or_(elsewhere, Scholarship.provider.regexp_match(pattern, flags="i"), fields_text.regexp_match(pattern, flags="i"))
     return list(
         session.scalars(
             select(Scholarship.id)
@@ -381,6 +406,15 @@ def to_row(
     )
 
 
+def listed_countries(session: Session) -> list[str]:
+    """列表裡（代表的、沒封存的）出現過的留學國家；和列表頁國家選單的選項一樣。"""
+    code = func.unnest(Scholarship.countries)
+    query = select(code).where(
+        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED
+    )
+    return list(session.scalars(query.distinct()))
+
+
 def cycle_filter(open_only: bool, deadline_after: date | None, deadline_before: date | None, now: datetime) -> Select[Any]:
     """列表篩選用的申請期條件（不含程式預估的）：只看開放中的、截止日範圍。"""
     cycle = select(Cycle.id).where(Cycle.scholarship_id == Scholarship.id, Cycle.estimated.is_(false()))
@@ -393,6 +427,21 @@ def cycle_filter(open_only: bool, deadline_after: date | None, deadline_before: 
         # 截止日當天也算：上限是隔天 0 點
         cycle = cycle.where(Cycle.closes_at < start_of(deadline_before + timedelta(days=1)))
     return cycle
+
+
+def count_alone(session: Session, kind: str, value: str, english: list[str]) -> int:
+    """只套一個條件（不含已封存）時有幾筆；搜尋字只走關鍵字，不呼叫付費的語意搜尋。"""
+    query = select(Scholarship.id).where(
+        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED
+    )
+    if kind == "country":
+        query = query.where(literal(value) == any_(Scholarship.countries))
+    elif kind == "degree":
+        query = query.where(literal(value) == any_(Scholarship.degrees))
+    elif kind == "open_only":
+        query = query.where(cycle_filter(True, None, None, datetime.now(UTC)).exists())
+    ids = list(session.scalars(query))
+    return len(keyword_ranking(session, ids, value, english)) if kind == "q" else len(ids)
 
 
 @router.get("")
@@ -411,6 +460,14 @@ def list_scholarships(
     篩選：留學國家、學位看獎學金本身；只看開放中的、截止日範圍看真的（不是預估的）申請期。
     q：搜尋字，管理員登入時關鍵字與語意用 RRF 合併（ADR-069）；未登入只走關鍵字、零 AI 呼叫（ADR-154）。"""
     is_admin = user is not None and user.role == "admin"
+    understood = None
+    if q and q.strip():
+        # 搜尋字裡的國家、學位變成篩選，剩下的字才做關鍵字搜尋（#112）
+        understood_words = search_words.understand(q.strip(), listed_countries(session))
+        understood = Understood.model_validate(vars(understood_words))
+        country = understood.country or country
+        degree = understood.degree or degree
+        q = understood.q
     query = (
         select(Scholarship)
         # 只看代表的那筆（ADR-048），而且是從來源抽出來的
@@ -437,7 +494,7 @@ def list_scholarships(
     seen = last_seen_by_source(session, [r.source_id for r in found.values() if r.no_date_reason == "unreachable" and r.source_id])
     unseen_ids = unseen_scholarship_ids(session, list(found), today) if is_admin else set()
     if q and q.strip():
-        keyword = keyword_ranking(session, list(found), q.strip())
+        keyword = keyword_ranking(session, list(found), q.strip(), understood.fields if understood else None)
         if is_admin:
             meaning, semantic = semantic_ranking(session, q.strip())
             # 語意的結果也要符合篩選條件
@@ -479,7 +536,27 @@ def list_scholarships(
             select(exists().where(Match.user_id == CURRENT_USER_ID, Match.profile_version < profile.version))
         )
     )
-    return ScholarshipList(rows=rows, scores_outdated=outdated, semantic=semantic)
+    alternatives: list[Alternative] = []
+    conditions = [
+        (kind, value)
+        for kind, value in (
+            ("country", country.upper() if country else None),
+            ("degree", degree),
+            ("q", q.strip() if q else None),
+            ("open_only", "1" if open_only else None),
+        )
+        if value
+    ]
+    if not rows and len(conditions) >= 2:
+        # 多個條件加起來才 0 筆：算每個條件單獨有幾筆，有結果的才列（#112）
+        english = understood.fields if understood else []
+        for kind, value in conditions:
+            count = count_alone(session, kind, value, english)
+            if count:
+                alternatives.append(Alternative(kind=kind, value=value, count=count))
+    return ScholarshipList(
+        rows=rows, scores_outdated=outdated, semantic=semantic, understood=understood, alternatives=alternatives
+    )
 
 
 @router.get("/{scholarship_id}")

@@ -153,16 +153,40 @@ from information_schema.tables where table_schema = 'public' and table_type = 'B
 
 ### 合併後（主目錄的本機資料，執行前我會先在對話說「要開始停 worker」）
 
-- [ ] S1 停 api、worker、cron -> verify: `for p in api worker cron; do launchctl bootout gui/$(id -u)/local.scholarship-agent.$p; done; launchctl list | rg -c scholarship-agent || echo STOPPED`
-- [ ] S2 搬遷前紀錄 -> verify: `mkdir -p ~/Develop/scholarship-agent/backend/data/backups/pg18 && docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "<COUNTS_SQL>" > ~/Develop/scholarship-agent/backend/data/backups/pg18/before.txt && (cd ~/Develop/scholarship-agent/backend && uv run alembic current) && wc -l ~/Develop/scholarship-agent/backend/data/backups/pg18/before.txt`
-- [ ] S3 完整備份（18 版 pg_dump），檔案可讀 -> verify: `docker run --rm --network scholarship-agent_default -e PGPASSWORD=scholar pgvector/pgvector:0.8.7-pg18-trixie pg_dump -h postgres -U scholar -d scholar -Fc > ~/Develop/scholarship-agent/backend/data/backups/pg18/scholar-pg17-2026-12-xx.dump && docker run --rm -i pgvector/pgvector:0.8.7-pg18-trixie pg_restore --list < ~/Develop/scholarship-agent/backend/data/backups/pg18/scholar-pg17-2026-12-xx.dump | rg -c "TABLE DATA"`
-- [ ] S4 主目錄更新並換成 18 容器 -> verify: `cd ~/Develop/scholarship-agent && git pull --ff-only && docker compose up -d --wait postgres && docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "show server_version"`（18.7）
-- [ ] S5 還原並重建統計 -> verify: `docker exec -i scholarship-agent-postgres-1 pg_restore -U scholar -d scholar --exit-on-error < ~/Develop/scholarship-agent/backend/data/backups/pg18/scholar-pg17-2026-12-xx.dump && docker exec scholarship-agent-postgres-1 vacuumdb -U scholar -d scholar --analyze-in-stages && echo RESTORE_OK`
-- [ ] S6 筆數一致 -> verify: `docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "<COUNTS_SQL>" > ~/Develop/scholarship-agent/backend/data/backups/pg18/after.txt && diff ~/Develop/scholarship-agent/backend/data/backups/pg18/before.txt ~/Develop/scholarship-agent/backend/data/backups/pg18/after.txt && echo COUNTS_SAME`
-- [ ] S7 `alembic current` 是 head、vector 0.8.7 -> verify: `cd ~/Develop/scholarship-agent/backend && uv run alembic current && uv run alembic heads && docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "select extversion from pg_extension where extname='vector'"`
-- [ ] S8 開回 3 個程式並確認在跑 -> verify: `for p in api worker cron; do launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.scholarship-agent.$p.plist; done; sleep 5; launchctl list | rg scholarship-agent && curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/`
-- [ ] S9 舊 17 資料卷還在（等使用者決定） -> verify: `docker volume ls | rg "scholarship-agent_pgdata$"`
-- [ ] S10 `docs/progress.md` 記錄搬遷結果（另一個小 PR，或併入本 PR 若合併前就搬——見待決定 1） -> verify: `rg -n "PostgreSQL 18" docs/progress.md`
+- [x] S1 停 api、worker、cron -> verify: `for p in api worker cron; do launchctl bootout gui/$(id -u)/local.scholarship-agent.$p; done; launchctl list | rg -c scholarship-agent || echo STOPPED`
+  - 當時沒留下輸出，**由搬遷結果間接證明**：S6 的 `before.txt` 與 `after.txt` 完全一致（20 張表）。若匯出到算筆數之間 worker 還在寫入，筆數會有差異（P5 預演時就提醒過這點），所以可推定搬遷期間 3 個程式已停。
+- [x] S2 搬遷前紀錄 -> verify: `mkdir -p ~/Develop/scholarship-agent/backend/data/backups/pg18 && docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "<COUNTS_SQL>" > ~/Develop/scholarship-agent/backend/data/backups/pg18/before.txt && (cd ~/Develop/scholarship-agent/backend && uv run alembic current) && wc -l ~/Develop/scholarship-agent/backend/data/backups/pg18/before.txt`
+  - 2026-12-20 唯讀查證：`backend/data/backups/pg18/before.txt` 存在，共 20 張表（S6 的 `diff` 即以它為基準）。當時的 `alembic current` 輸出沒有留下，現在的版本見 S7。
+- [x] S3 完整備份（18 版 pg_dump），檔案可讀 -> verify: `docker run --rm --network scholarship-agent_default -e PGPASSWORD=scholar pgvector/pgvector:0.8.7-pg18-trixie pg_dump -h postgres -U scholar -d scholar -Fc > ~/Develop/scholarship-agent/backend/data/backups/pg18/scholar-pg17-2026-12-xx.dump && docker run --rm -i pgvector/pgvector:0.8.7-pg18-trixie pg_restore --list < ~/Develop/scholarship-agent/backend/data/backups/pg18/scholar-pg17-2026-12-xx.dump | rg -c "TABLE DATA"`
+  - 當時沒留下輸出，**由搬遷結果間接證明**，加上 2026-12-20 事後唯讀查證備份檔：
+  ```
+  backend/data/backups/pg18/scholar-pg17-2026-12-19.dump   108 MB
+  pg_restore --list | rg -c "TABLE DATA"  ->  20
+  ```
+- [x] S4 主目錄更新並換成 18 容器 -> verify: `cd ~/Develop/scholarship-agent && git pull --ff-only && docker compose up -d --wait postgres && docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "show server_version"`（18.7）
+  - 當時沒留下輸出，**由搬遷結果間接證明**：2026-12-20 唯讀查證容器已換成新的映像與資料卷：
+  ```
+  映像：pgvector/pgvector:0.8.7-pg18-trixie
+  show server_version  ->  18.7
+  掛載資料卷：scholarship-agent_pgdata18
+  ```
+- [x] S5 還原並重建統計 -> verify: `docker exec -i scholarship-agent-postgres-1 pg_restore -U scholar -d scholar --exit-on-error < ~/Develop/scholarship-agent/backend/data/backups/pg18/scholar-pg17-2026-12-xx.dump && docker exec scholarship-agent-postgres-1 vacuumdb -U scholar -d scholar --analyze-in-stages && echo RESTORE_OK`
+  - 當時沒留下輸出，**由搬遷結果間接證明**：新的 `pgdata18` 一開始是空的，S6 的 20 張表筆數卻與搬遷前完全一致（scholarships 967 筆），資料只可能來自 S3 的備份還原。`vacuumdb` 是否執行過沒有直接證據。
+- [x] S6 筆數一致 -> verify: `docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "<COUNTS_SQL>" > ~/Develop/scholarship-agent/backend/data/backups/pg18/after.txt && diff ~/Develop/scholarship-agent/backend/data/backups/pg18/before.txt ~/Develop/scholarship-agent/backend/data/backups/pg18/after.txt && echo COUNTS_SAME`
+  ```
+  diff backend/data/backups/pg18/before.txt backend/data/backups/pg18/after.txt  ->  無差異（20 張表）
+  ```
+- [x] S7 `alembic current` 是 head、vector 0.8.7 -> verify: `cd ~/Develop/scholarship-agent/backend && uv run alembic current && uv run alembic heads && docker exec scholarship-agent-postgres-1 psql -U scholar -d scholar -Atc "select extversion from pg_extension where extname='vector'"`
+  ```
+  alembic current  ->  a2aee1c94d3f (head)
+  vector extversion  ->  0.8.7
+  ```
+- [x] S8 開回 3 個程式並確認在跑 -> verify: `for p in api worker cron; do launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.scholarship-agent.$p.plist; done; sleep 5; launchctl list | rg scholarship-agent && curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/`
+  - 2026-12-20 唯讀查證：`local.scholarship-agent.{api,worker,cron}` 三個 launchd 程式都在跑。
+- [x] S9 舊 17 資料卷已依使用者選 A 刪除（2026-12-20） -> verify: `docker volume ls | rg "scholarship-agent_pgdata$" || echo DELETED`
+  - 舊資料卷 `scholarship-agent_pgdata`（309 MB，沒有容器使用）已於 2026-12-20 依使用者選 A 刪除（使用者原話：「A」，記在 issue #116）。備份檔 `backend/data/backups/pg18/scholar-pg17-2026-12-19.dump` 保留。
+- [x] S10 `docs/progress.md` 記錄搬遷結果（另一個小 PR，或併入本 PR 若合併前就搬——見待決定 1） -> verify: `rg -n "PostgreSQL 18" docs/progress.md`
+  - 已補進 `docs/progress.md`（issue #116，即第六節選 A 的「搬完再開一個只改文件的小 PR」）。
 
 ## 五、搬遷後才會問的門檻問題（現在不用回）
 

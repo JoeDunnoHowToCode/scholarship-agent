@@ -6,13 +6,24 @@
 """
 
 import logging
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import Text, any_, exists, false, func, literal, or_, select
+from sqlalchemy import (
+    SQLColumnExpression,
+    Text,
+    any_,
+    exists,
+    false,
+    func,
+    literal,
+    or_,
+    select,
+)
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.sql import Select
 
@@ -324,9 +335,9 @@ def keyword_ranking(session: Session, ids: list[int], words: search_words.Unders
     名稱裡有的排前面，其他依 id。"""
     q = words.keywords
     fields_text = func.array_to_string(Scholarship.fields, " ", type_=Text)
-    # autoescape：搜尋字裡的 % 和 _ 當成一般字元，不當成萬用字元；q 是空的（只有領域）時每一筆都符合
-    in_name = or_(Scholarship.name.icontains(q, autoescape=True), Scholarship.name_zh.icontains(q, autoescape=True))
-    elsewhere = or_(Scholarship.provider.icontains(q, autoescape=True), fields_text.icontains(q, autoescape=True))
+    # q 是空的（只有領域）時每一筆都符合
+    in_name = or_(contains(Scholarship.name, q), contains(Scholarship.name_zh, q))
+    elsewhere = or_(contains(Scholarship.provider, q), contains(fields_text, q))
     rows = session.execute(
         select(Scholarship.id, Scholarship.name, Scholarship.fields, in_name.label("in_name"))
         .where(Scholarship.id.in_(ids), or_(in_name, elsewhere))
@@ -335,6 +346,14 @@ def keyword_ranking(session: Session, ids: list[int], words: search_words.Unders
     # 名稱排前面的條件：關鍵字在名稱裡，而且名稱本身也看得出是這個領域（例如名稱寫 Artificial Intelligence）
     matched = [(not (row.in_name and has_tags([row.name], words.tags)), row.id) for row in rows if has_tags(row.fields, words.tags)]
     return [scholarship_id for _, scholarship_id in sorted(matched)]
+
+
+def contains(text: SQLColumnExpression[Any], q: str) -> SQLColumnExpression[bool]:
+    """text 裡有沒有 q，不分大小寫；3 個字母以內的英文要整個字相符，縮寫才不會配到單字中間（#134）。"""
+    if re.fullmatch(r"[A-Za-z]{1,3}", q):
+        return text.regexp_match(rf"\m{q}\M", flags="i")  # PostgreSQL 的 \m 是字的開頭、\M 是字的結尾
+    # autoescape：搜尋字裡的 % 和 _ 當成一般字元，不當成萬用字元
+    return text.icontains(q, autoescape=True)
 
 
 def has_tags(fields: list[str], tags: list[str]) -> bool:

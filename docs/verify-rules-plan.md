@@ -55,4 +55,12 @@
 - [ ] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm run build && npm test && npm run test:scripts`
 
 ## Agent 自行決定
-（實作時記在這裡）
+1. **計畫補一項：截止日的值要帶國家群組。** 做考題時發現，`verify.window_value` 只列國碼、不列群組，
+   71、93、158 這些頁面送給核對 AI 的是「適用國籍：excluded」或「listed」，後面是空的，AI 不知道是哪些人。
+   國籍那一項在 ADR-109 已經修過，截止日漏掉了。改成和國籍一樣列出群組代號。
+2. 拿掉句尾標點後，如果最後是數字，原文的數字也要在那裡結束，避免「January 1.」對到「January 15」。
+3. 表格的寬鬆找法只跟著忽略大小寫，不拿掉句尾標點，免得更寬。
+4. `reasons` 只存 AI 判斷沒過的理由；程式就能判斷的（例如 `quote_not_found`）狀態本身就是原因，
+   重複存的話，之後重算狀態時會留下過期的理由。
+5. 考題一題問一次，題目之間不互相影響；每個版本每次最多 NT$1。
+6. 沒收進考題的：626、657 原本的引用講的是學費，不是獎學金資格，算不算有依據看法不一。

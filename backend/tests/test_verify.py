@@ -197,3 +197,15 @@ def test_a_master_entry_requirement_quote_passes_the_degree_rule() -> None:
     ediss = draft([], quote).model_copy(update={"degrees": ["master"]})
     status = verify.verify(Judge(), ediss, f"Entry requirements. {quote}. More.", [])
     assert status["degrees"] == "supported"
+
+
+def test_category_degree_issues_can_be_checked_without_the_page_source() -> None:
+    # issue #132：重算程式和抽取共用同一個函式，只需要學位與證據句。句子取自真實資料
+    taught = "The scholarships are available to applicants applying for any of our full-time, 12-month postgraduate taught programmes."
+    entry = "A Bachelor’s or equivalent undergraduate degree (at least 180 ECTS) from an accredited university"
+    slogan = "SPOT offers you the unique opportunity to become pioneers of social change"
+
+    assert verify.category_degree_issues(["master"], taught, None, multiple=True) == []  # id 3554 Great Scholarship
+    assert verify.category_degree_issues(["master"], entry, None, multiple=True) == []  # 碩士班的入學條件句
+    assert verify.category_degree_issues(["master"], slogan, taught, multiple=True) == ["degree_not_in_quote:master"]  # id 7
+    assert verify.category_degree_issues(["master"], slogan, taught, multiple=False) == []  # 只有一類才能借用整個獎學金的

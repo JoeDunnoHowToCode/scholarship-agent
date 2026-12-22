@@ -9,14 +9,16 @@
 import re
 from dataclasses import dataclass
 
-from app.features.scholarships import countries
+from app.features.scholarships import countries, field_tags
 
 
 @dataclass
 class Understood:
     country: str | None  # 認出的國碼，例如 DE；沒有就是 None
     degree: str | None  # 認出的學位代碼：bachelor、master、phd
-    q: str  # 拿掉認出來的字之後，剩下要做關鍵字搜尋的字
+    q: str  # 拿掉國家、學位之後留在搜尋框的字（領域說法還在裡面）
+    tags: list[str]  # 認出的領域分類（#134），例如 ["人工智慧"]
+    keywords: str  # q 再拿掉領域說法之後的字；空字串表示不用做關鍵字比對
     fields: list[str]  # 剩下的字裡有中文領域時，對應的英文說法（一起拿去比對領域與名稱）
 
 
@@ -90,6 +92,12 @@ def field_words(text: str) -> list[str]:
 IGNORED_WORDS = ["台灣", "臺灣", "獎學金"]
 
 
+# 最籠統的那一類：有認出更細的領域時就不用它
+GENERAL_ENGINEERING = "工程（綜合）"
+# 兩個領域中間的連接詞，例如「AI 與 法律」
+CONNECTORS = {"與", "和", "及", "或", "跟"}
+
+
 def country_names(codes: list[str]) -> dict[str, str]:
     """寫法 → 國碼。中文名和網頁上顯示的一樣（country_list 用的 chinese_name），英文名用 names_for（例如 Germany、UK）。"""
     names: dict[str, str] = {}
@@ -115,6 +123,27 @@ def _take(text: str, words: dict[str, str]) -> tuple[str | None, str]:
     return None, text
 
 
+def _take_tags(text: str) -> tuple[list[str], str]:
+    """找出 text 裡全部的領域說法，回傳（分類, 剩下的字）。例：「AI 與 應用數學 Eiffel」→（[人工智慧, 數學], "Eiffel"）。"""
+    words = {word: tag for tag, listed in field_tags.SEARCH_WORDS.items() for word in listed}
+    tags: list[str] = []
+    left: list[str] = []
+    for token in text.split():
+        rest, before = token, len(tags)
+        while True:
+            tag, rest = _take(rest, words)
+            if tag is None:
+                break
+            tags.append(tag)
+        # 和領域說法連在一起的中文（應用數學的「應用」）與標點不當關鍵字，連在一起的英文數字才留；沒認出領域的字原樣保留
+        left.append(" ".join(re.findall(r"[A-Za-z0-9]+", rest)) if len(tags) > before else token)
+    if len(set(tags)) > 1:
+        tags = [tag for tag in tags if tag != GENERAL_ENGINEERING]  # 「機械工程」是機械，不用再要求工程（綜合）
+    if tags:
+        left = [word for word in left if word not in CONNECTORS]
+    return list(dict.fromkeys(tags)), " ".join(" ".join(left).split())
+
+
 def understand(q: str, codes: list[str]) -> Understood:
     """codes：資料裡出現過的留學國家；只認這些，和列表頁的國家選單一致。"""
     for word in IGNORED_WORDS:
@@ -122,4 +151,5 @@ def understand(q: str, codes: list[str]) -> Understood:
     country, rest = _take(q, country_names(codes))
     degree, rest = _take(rest, DEGREE_WORDS)
     rest = " ".join(rest.split())
-    return Understood(country=country, degree=degree, q=rest, fields=field_words(rest))
+    tags, keywords = _take_tags(rest)
+    return Understood(country=country, degree=degree, q=rest, tags=tags, keywords=keywords, fields=field_words(rest))

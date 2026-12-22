@@ -58,7 +58,7 @@ def window_value(window: WindowDraft) -> str | None:
     if not (window.closes_year and window.closes_month and window.closes_day):
         return None
     date = f"{window.closes_year:04d}-{window.closes_month:02d}-{window.closes_day:02d}"
-    who = f"{window.nationality_scope} {', '.join(window.nationalities)}".strip()
+    who = f"{window.nationality_scope} {', '.join([*window.nationalities, *window.nationality_groups])}".strip()
     return f"{date}（適用國籍：{who}；申請類型：{window.funding}）"
 
 

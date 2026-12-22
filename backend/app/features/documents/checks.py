@@ -3,8 +3,8 @@
 import re
 import unicodedata
 
-# 刪節號：連續三個以上的半形點（句點後接刪節號會有四個），或一個「…」
-ELLIPSIS = re.compile(r"\.{3,}|…")
+# 刪節號：三個半形點，或一個「…」
+ELLIPSIS = re.compile(r"\.\.\.|…")
 
 # 數字：可以帶千分位逗號或小數點，例如 16,000、25.5
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")

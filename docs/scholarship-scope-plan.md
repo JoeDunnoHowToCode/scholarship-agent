@@ -474,10 +474,42 @@ PR 4 Agent 自行決定：
 
 ### PR 5：列表標籤與篩選＋截圖
 
-- [ ] 卡片白話標籤、`unclear` 不顯示 -> verify: `cd frontend && npm test -- ScholarshipList`
-- [ ] 篩選「可帶去多所學校／只限學校／只限學程」-> verify: `cd frontend && npm test -- ScholarshipList`
-- [ ] 截圖（不含評分理由與個人資料）-> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> http://127.0.0.1:8000/scholarships`
-- [ ] PR 5 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app && cd ../frontend && npm test && npm run build`
+（issue #135、PR #136；2026-12-22）
+
+- [x] 卡片白話標籤、`unclear` 不顯示 -> verify: `cd frontend && npm test -- ScholarshipList`
+  ```
+   Test Files  1 passed (1)
+        Tests  7 passed (7)
+  ```
+- [x] 篩選「可帶去多所學校／只限學校／只限學程」-> verify: `cd frontend && npm test -- ScholarshipList`
+  ```
+   Test Files  1 passed (1)
+        Tests  8 passed (8)
+  ```
+  用本機資料在 Chrome 實際按過（關掉「只看開放中」）：3／107／190 筆，和 API 的筆數一致；手機寬度沒有水平捲軸。
+- [x] 截圖（不含評分理由與個人資料）-> verify: `cd frontend && node scripts/screenshot.mjs --pr 136 http://127.0.0.1:8001/scholarships`
+  ```
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-136/scholarships-desktop.png
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-136/scholarships-desktop-dark.png
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-136/scholarships-mobile.png
+  /Users/joe/Develop/scholarship-agent/.screenshots/pr-136/scholarships-mobile-dark.png
+  ```
+  用 8001 不用 8000：8000 跑的是 main checkout 的網頁，拍不到這個分支。
+- [x] PR 5 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app && cd ../frontend && npm test && npm run build`（各段分開跑）
+  ```
+  593 passed, 2 warnings in 13.34s
+  All checks passed!
+  Success: no issues found in 145 source files
+   Test Files  12 passed (12)
+        Tests  69 passed (69)
+  ✓ built in 449ms
+  ```
+
+PR 5 Agent 自行決定：
+
+1. 三顆鈕放在篩選第二排，標題寫「可以用在哪裡」；手機上和國家、日期一起收在「更多篩選」（沿用 ADR-106），第一排不會變長。
+2. 三種一次只能選一種（API 的 `tie` 只收一個值），再按一次取消；網址參數名稱和 API 一樣用 `tie`。
+3. 標籤寫在共用的卡片元件，所以首頁的卡片也會顯示。沒有單位名稱時只寫標籤，不留「・」。
 
 ### 收尾
 

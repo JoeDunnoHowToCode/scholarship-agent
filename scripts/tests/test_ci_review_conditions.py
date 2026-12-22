@@ -128,3 +128,8 @@ def test_failed_tests_are_not_reviewed(tmp_path: Path, failed_job: str) -> None:
 
 def test_push_to_main_is_not_reviewed(tmp_path: Path) -> None:
     assert _reviews_that_run(tmp_path, event_name="push") == set()
+
+
+def test_draft_turned_ready_during_ci_is_reviewed(tmp_path: Path) -> None:
+    """重現 PR #142：CI 開始時還是草稿，測試跑完前已改成可審查。"""
+    assert _reviews_that_run(tmp_path, draft_at_trigger=True, fake_gh="echo false") == set(REVIEW_JOBS)

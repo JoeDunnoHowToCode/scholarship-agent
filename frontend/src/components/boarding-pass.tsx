@@ -8,6 +8,9 @@ import { destination, parseDeadline } from "@/lib/trip";
 
 type Row = Schemas["ScholarshipRow"];
 
+// 這筆獎學金可以用在哪裡（API 的 tie）；unclear 和還沒判斷的不在這裡，卡片就不顯示
+const TIE_LABELS: Record<string, string> = { portable: "可帶去多所學校", school: "只限這所學校", programme: "只限這個學程" };
+
 function Stub({ row }: { row: Row }) {
   const deadline = parseDeadline(row.deadline_line);
   if (!deadline) {
@@ -36,6 +39,7 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
     ...row.unclear.map((check) => `${nameOf(CHECK_NAMES, check)}待確認`),
     ...row.failed.map((check) => `${nameOf(CHECK_NAMES, check)}不符合`),
   ];
+  const tieLabel = row.tie && TIE_LABELS[row.tie];
   const degrees = row.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、");
   return (
     // 整張卡片可點（UI 計畫 A2）：點任何地方都進詳細頁；鍵盤與螢幕閱讀器仍用標題連結，只停一次
@@ -54,6 +58,7 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
           </Link>
         </h3>
         <p className="text-sm text-muted-foreground">{[row.name_zh, [degrees, row.provider].filter(Boolean).join(" · ")].filter(Boolean).join("｜")}</p>
+        {tieLabel && <p className="text-xs text-muted-foreground">{[tieLabel, row.tie_owner].filter(Boolean).join("・")}</p>}
         {row.amount_headline && <p className="pt-1 text-[22px] leading-tight font-bold text-brand-text">{row.amount_headline}</p>}
         {(row.stale || row.status === "archived" || groupLabel || (isAdmin && flags.length > 0)) && (
           <div className="flex flex-wrap gap-2 pt-1">

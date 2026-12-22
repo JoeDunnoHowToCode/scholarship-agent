@@ -987,8 +987,6 @@ export interface components {
             has_unseen_changes: boolean;
             /** Name */
             name: string;
-            /** Name Zh */
-            name_zh: string | null;
             /** Provider */
             provider: string | null;
             /** Countries */
@@ -1099,8 +1097,6 @@ export interface components {
             id: number;
             /** Name */
             name: string;
-            /** Name Zh */
-            name_zh: string | null;
             /** Provider */
             provider: string | null;
             /** Countries */
@@ -1218,8 +1214,6 @@ export interface components {
             id: number;
             /** Name */
             name: string;
-            /** Name Zh */
-            name_zh: string | null;
         };
         /** SourceToggle */
         SourceToggle: {

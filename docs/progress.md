@@ -119,4 +119,6 @@
 
 - 名額類別的「待確認」（2026-12-22，issue #132，計畫 `docs/category-issues-plan.md`）：每一類的學位檢查抽成 `verify.category_degree_issues`，抽取與重算共用；`backend/scripts/recheck_degrees.py` 也重算 `verification["categories"]` 的學位警告（名稱、名額的警告不動；倒退就拒絕寫入；備份與還原包含類別，仍看得懂 #121 的舊備份）；訪客的詳細頁不再回傳類別的 `issues`，工作台照舊；`name_too_long` 改顯示中文。乾跑：152 類（148 筆）會變、警告 527 → 367、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
+- 移除獎學金中文名稱（2026-12-22，issue #141，ADR-164，使用者選 C、原話「C」）：全專案拿掉 `name_zh`，頁面只用原名稱；抽取 schema、合併、API（列表、詳細頁、同校／同學程清單）、關鍵字搜尋與前端都不再用中文名稱；遷移刪除 `scholarships.name_zh`（舊資料不可還原）；提示詞版本升到 extract-21、outline-14，依 ADR-104 不重抽全部獎學金；新增 ADR-164。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

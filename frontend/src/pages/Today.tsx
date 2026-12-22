@@ -107,7 +107,7 @@ export default function Today() {
                 closingSoon(data.rows).map(({ row, deadline }) => (
                   <Item key={row.id} id={row.id}>
                     <span className="min-w-0 flex-[1_1_200px]">
-                      <span className={nameClass}>{row.name_zh ?? row.name}</span>
+                      <span className={nameClass}>{row.name}</span>
                       <span className="text-sm text-muted-foreground">
                         {[destination(row.countries), row.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、")].filter(Boolean).join(" · ")}
                       </span>
@@ -134,7 +134,7 @@ export default function Today() {
                       {index + 1}
                     </span>
                     <span className="min-w-0 flex-[1_1_180px]">
-                      <span className={nameClass}>{row.name_zh ?? row.name}</span>
+                      <span className={nameClass}>{row.name}</span>
                       <span className="text-sm text-muted-foreground">{reason(row)}</span>
                     </span>
                     <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-brand-text">

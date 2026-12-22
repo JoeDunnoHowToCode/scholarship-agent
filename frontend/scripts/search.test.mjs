@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 
 import { serveBuiltApp } from './built-app.mjs'
 
-const row = { id: 1, name: 'Sample German Scholarship', name_zh: null, provider: null, countries: [{ code: 'DE', name: '德國' }],
+const row = { id: 1, name: 'Sample German Scholarship', provider: null, countries: [{ code: 'DE', name: '德國' }],
   degrees: ['master'], status: 'active', stale: false, next_deadline: null, deadline_line: null, no_date_text: null, score: null,
   category: null, group: null, time_reason: null, unclear: [], failed: [], amount_headline: null, official_url: null, has_unseen_changes: false }
 const nothing = { country: null, degree: null, q: '', tags: [] }

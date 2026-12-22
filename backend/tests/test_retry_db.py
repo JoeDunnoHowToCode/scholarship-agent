@@ -161,7 +161,7 @@ class LongDocumentLLM:
 
         if schema is Outline:
             self.outlines += 1
-            return Outline.model_validate({"name": "Test Long", "name_zh": None, "provider": None,
+            return Outline.model_validate({"name": "Test Long", "provider": None,
                                            "category_names": []})
         if isinstance(schema, type) and issubclass(schema, SectionFacts):
             return schema.model_validate({**SECTION, "degrees": ["master"], "degrees_evidence": "Master",

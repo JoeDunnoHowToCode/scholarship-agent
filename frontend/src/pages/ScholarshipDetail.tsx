@@ -108,8 +108,8 @@ export default function ScholarshipDetail() {
     section?.focus({ preventScroll: true });
   }, [loaded, target, location.key]);
 
-  // 分頁標題：有中文名稱用中文名稱，沒有用原名；還在讀或讀不到時先寫「獎學金」
-  const pageTitle = <title>{`${detail.data ? detail.data.name_zh || detail.data.name : "獎學金"} · 留學獎學金`}</title>;
+  // 分頁標題用獎學金原名稱；還在讀或讀不到時先寫「獎學金」
+  const pageTitle = <title>{`${detail.data ? detail.data.name : "獎學金"} · 留學獎學金`}</title>;
   if (auth.isLoading || detail.isPending)
     return (
       <>
@@ -134,7 +134,7 @@ export default function ScholarshipDetail() {
         <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>
         <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black wrap-anywhere">{d.name}</h1>
         <p className="text-muted-foreground">
-          {[d.name_zh, [d.provider, d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、")].filter(Boolean).join(" · ")].filter(Boolean).join("｜")}
+          {[d.provider, d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、")].filter(Boolean).join(" · ")}
         </p>
         {(d.stale || d.status === "archived" || d.offered === "no" || (isAdmin && d.has_unseen_changes)) && (
           <div className="flex flex-wrap gap-2">
@@ -356,7 +356,7 @@ export default function ScholarshipDetail() {
                     to={`/scholarships/${sibling.id}`}
                     className="flex min-h-11 items-center wrap-anywhere text-brand-text underline underline-offset-4"
                   >
-                    {sibling.name_zh || sibling.name}
+                    {sibling.name}
                   </Link>
                 </li>
               ))}

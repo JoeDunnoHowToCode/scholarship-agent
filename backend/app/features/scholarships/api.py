@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import (
+    ColumnElement,
     SQLColumnExpression,
     Text,
     any_,
@@ -87,7 +88,6 @@ class ScholarshipRow(BaseModel):
 
     id: int
     name: str
-    name_zh: str | None
     provider: str | None
     countries: list[Country]
     degrees: list[str]
@@ -231,14 +231,12 @@ class SiblingOut(BaseModel):
 
     id: int
     name: str
-    name_zh: str | None
 
 
 class ScholarshipDetail(BaseModel):
     id: int
     has_unseen_changes: bool = False
     name: str
-    name_zh: str | None
     provider: str | None
     countries: list[Country]
     degrees: list[str]
@@ -331,12 +329,12 @@ def best_matches(session: Session) -> dict[int, Match]:
 
 
 def keyword_ranking(session: Session, ids: list[int], words: search_words.Understood) -> list[int]:
-    """領域分類要全部符合（#134），剩下的關鍵字比對名稱、中文名稱、提供單位、領域（資料只有幾百筆，不需要全文索引）；
+    """領域分類要全部符合（#134），剩下的關鍵字比對名稱、提供單位、領域（資料只有幾百筆，不需要全文索引）；
     名稱裡有的排前面，其他依 id。"""
     q = words.keywords
     fields_text = func.array_to_string(Scholarship.fields, " ", type_=Text)
     # q 是空的（只有領域）時每一筆都符合
-    in_name = or_(contains(Scholarship.name, q), contains(Scholarship.name_zh, q))
+    in_name = contains(Scholarship.name, q)
     elsewhere = or_(contains(Scholarship.provider, q), contains(fields_text, q))
     rows = session.execute(
         select(Scholarship.id, Scholarship.name, Scholarship.fields, in_name.label("in_name"))
@@ -348,7 +346,7 @@ def keyword_ranking(session: Session, ids: list[int], words: search_words.Unders
     return [scholarship_id for _, scholarship_id in sorted(matched)]
 
 
-def contains(text: SQLColumnExpression[Any], q: str) -> SQLColumnExpression[bool]:
+def contains(text: SQLColumnExpression[Any], q: str) -> ColumnElement[bool]:
     """text 裡有沒有 q，不分大小寫；3 個字母以內的英文要整個字相符，縮寫才不會配到單字中間（#134）。"""
     if re.fullmatch(r"[A-Za-z]{1,3}", q):
         return text.regexp_match(rf"\m{q}\M", flags="i")  # PostgreSQL 的 \m 是字的開頭、\M 是字的結尾
@@ -434,7 +432,6 @@ def to_row(
     return ScholarshipRow(
         id=row.id,
         name=row.name,
-        name_zh=row.name_zh,
         provider=row.provider,
         countries=country_list(row.countries),
         degrees=list(row.degrees),
@@ -636,7 +633,7 @@ def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
     if row.tie not in ("programme", "school") or row.source_id is None:
         return []
     query = (
-        select(Scholarship.id, Scholarship.name, Scholarship.name_zh, Source.url)
+        select(Scholarship.id, Scholarship.name, Source.url)
         .join(Source, Scholarship.source_id == Source.id)
         .where(
             Scholarship.id != row.id, Scholarship.duplicate_of.is_(None), Scholarship.off_site.is_(False),
@@ -651,7 +648,7 @@ def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
         # 先用網址含網域在資料庫粗篩，再用同一套分組規則精確比對（例如 au.dk 不能把 aau.dk 算進來）
         nearby = session.execute(query.where(Source.url.contains(domain))).all()
         found = [r for r in nearby if scope.school_domain(r.url) == domain][:SIBLING_LIMIT]
-    return [SiblingOut(id=r.id, name=r.name, name_zh=r.name_zh) for r in found]
+    return [SiblingOut(id=r.id, name=r.name) for r in found]
 
 
 @router.get("/{scholarship_id}")
@@ -783,7 +780,6 @@ def read_scholarship(
         id=row.id,
         has_unseen_changes=any(c.unseen for c in changes),
         name=row.name,
-        name_zh=row.name_zh,
         provider=row.provider,
         countries=country_list(row.countries),
         degrees=degrees,

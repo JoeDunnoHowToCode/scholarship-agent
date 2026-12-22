@@ -68,7 +68,6 @@ erDiagram
   text language_requirements
   timestamp_with_time_zone last_verified_at
   text name
-  text name_zh
   text__ nationalities
   text nationality_conditions
   varchar_16_ nationality_scope

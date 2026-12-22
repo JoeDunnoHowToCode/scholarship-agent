@@ -37,7 +37,7 @@ def test_chinese_stuck_to_a_field_word_is_dropped(typed: str, tag: str) -> None:
     assert (understood.tags, understood.keywords) == ([tag], "")
 
 
-@pytest.mark.parametrize("typed", ["sustainable", "MAIA", "html"])
+@pytest.mark.parametrize("typed", ["sustainable", "MAIA", "html", "Grant-3ee7", "2cs"])
 def test_abbreviation_inside_a_word_is_not_a_field(typed: str) -> None:
     understood = understand(typed, CODES)
     assert (understood.tags, understood.keywords) == ([], typed)

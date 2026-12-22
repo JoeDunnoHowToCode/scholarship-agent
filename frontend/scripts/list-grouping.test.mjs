@@ -88,8 +88,11 @@ test('一開始只有 20 張卡；按「再顯示 20 筆」會變多', async () 
   await page.getByRole('link', { name: 'Grant 01' }).waitFor()
   const first = { cards: await page.locator('main article').count(), shown: await page.getByText('已顯示 20 / 100 筆').count() }
   assert.deepEqual(first, { cards: 20, shown: 1 })
-  await page.getByRole('button', { name: '再顯示 20 筆' }).click()
-  // 按下去之後卡片要變多（按鈕捲進畫面也可能觸發自動載入，所以只要求至少 40 張）
+  // 用鍵盤按（這顆按鈕本來就是給鍵盤與螢幕閱讀器用的）。不用滑鼠點：點之前按鈕被捲進畫面會觸發自動載入，
+  // 新卡片插在按鈕上方把它推走，Playwright 一直重捲、重試，連續載入到 100 張按鈕消失就逾時（#124）。
+  // 聚焦後就算按鈕被推走，焦點還在按鈕上，Enter 一定按得到。
+  await page.getByRole('button', { name: '再顯示 20 筆' }).press('Enter')
+  // 按下去之後卡片要變多（聚焦時按鈕捲進畫面也可能觸發自動載入，所以只要求至少 40 張）
   await page.waitForFunction(() => document.querySelectorAll('main article').length >= 40, null, { timeout: 3000 })
   await page.close()
 })

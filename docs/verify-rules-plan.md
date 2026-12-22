@@ -46,10 +46,22 @@
 - 不改抽取提示詞。
 
 ## 7. 清單
-- [ ] 大小寫、句尾標點不同仍算找到，改過的數字與日期仍擋下 -> verify: `cd backend && uv run pytest -q tests/test_checks.py`
-- [ ] 句點後接刪節號能比對 -> verify: `cd backend && uv run pytest -q tests/test_checks.py`
-- [ ] 沒過的理由和原答案有存下來，訪客 API 不回傳 -> verify: `cd backend && uv run pytest -q tests/test_verify.py`
-- [ ] 核對提示詞升到第 6 版 -> verify: `cd backend && uv run pytest -q tests/test_prompts.py`
+- [x] 大小寫、句尾標點不同仍算找到，改過的數字與日期仍擋下 -> verify: `cd backend && uv run pytest -q tests/test_checks.py`
+  ```
+  8 passed in 0.01s
+  ```
+- [x] 句點後接刪節號能比對 -> verify: `cd backend && uv run pytest -q tests/test_checks.py`
+  ```
+  8 passed in 0.01s
+  ```
+- [x] 沒過的理由和原答案有存下來，訪客 API 不回傳 -> verify: `cd backend && uv run pytest -q tests/test_verify.py`
+  ```
+  15 passed, 1 warning in 0.14s
+  ```
+- [x] 核對提示詞升到第 6 版 -> verify: `cd backend && uv run pytest -q tests/test_prompts.py`
+  ```
+  16 passed in 0.05s
+  ```
 - [ ] 真實案例新舊版對照，該擋的全部擋下 -> verify: `cd backend && uv run python scripts/verify_cases.py`
 - [ ] 四種文字各自正確顯示，附截圖 -> verify: `cd frontend && npm test`
 - [ ] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm run build && npm test && npm run test:scripts`
@@ -63,4 +75,5 @@
 4. `reasons` 只存 AI 判斷沒過的理由；程式就能判斷的（例如 `quote_not_found`）狀態本身就是原因，
    重複存的話，之後重算狀態時會留下過期的理由。
 5. 考題一題問一次，題目之間不互相影響；每個版本每次最多 NT$1。
-6. 沒收進考題的：626、657 原本的引用講的是學費，不是獎學金資格，算不算有依據看法不一。
+6. 考題還沒有結果：2026-12-22 執行時 Gemini 回 429，Google 專案已達每月花費上限；提示詞第 6 版尚未用真實案例驗證。
+7. 沒收進考題的：626、657 原本的引用講的是學費，不是獎學金資格，算不算有依據看法不一。

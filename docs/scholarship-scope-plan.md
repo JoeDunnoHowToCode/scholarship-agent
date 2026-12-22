@@ -183,6 +183,12 @@
 | 綁學校 | 維持既有「網址」與「提供者＋名稱」規則；只在同一網域組內比 | — |
 | 不比對 | 不同類型之間不合併；「不是重複」名單必須維持分開 | Erasmus+ #2477/#5681、Paris-Saclay #2500/#2551（兩張都是線索卡，各自等官網）、Bath #5492/#6133–6135、Cate Haste #6037/#6038、Madrid/Bordeaux #5405/#5406 |
 
+**PR 2 實作調整（2026-12-21，issue #128，資料查詢後）**：
+
+- 綁學程：只比**使用中**的非主角卡（封存的不比）；「金額相同」改成「去掉括號條件後的金額項目集合相同」；另加「兩張都沒金額且截止日相同」。例：#6131 與 #29 金額只差括號裡的「EMJM scholarship holders」→ 項目相同；#6141（IDOHNext）與 #49 都沒金額、截止日都是 2027-01-15、引用同一批快照 → 分身。
+- 跟人走：PR 3 的表還沒建，先用「線索卡（使用中、`off_site=true`）名稱的核心字（正規化後去掉 scholarship(s)／programme／program）包含在使用中官網卡（`off_site=false`）的核心字裡」連起來。例：`Chevening Scholarships`→`chevening` ⊂ `chevening`（#2）；`Eiffel Scholarships`→`eiffel` ⊂ `franceexcellenceeiffel`（#414）。PR 3 建表後改成用 `official_source_id`。
+- 代表的排序加一條：使用中優先 → **不是線索卡優先** → id 小優先（避免官網卡 id 較大時被線索卡蓋掉）。
+
 `duplicate_of` 預計變動：分身 5–8 筆＋已有官網的線索卡 3 筆＝**8–11 筆**；另外 `off_site=true` 19–29 筆。還原方式：把 `find_duplicates` 改回、`off_site` 設回 `false`（一行 SQL，id 清單記在 PR 2 的 PR 本文）。
 
 ### 資料流：找真正官網（PR 3）
@@ -372,12 +378,45 @@
 
 ### PR 2：去重依類型
 
-- [ ] 綁學程分身指向主角（名稱或金額同）；Partial grants 不算 -> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k programme`
-- [ ] 跟人走線索卡指向官網主角（#3898、#6035→#2；#2483→#414）-> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k portable`
-- [ ] 「不是重複」名單維持分開 -> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k not_duplicate`
-- [ ] 每日 `dedup.main()` 重跑結果不變 -> verify: `cd backend && uv run pytest tests/test_dedup_db.py -q`
-- [ ] 跑一次去重，PR 本文列出變動的 id（供還原）-> verify: `cd backend && uv run python -m app.features.scholarships.dedup`
-- [ ] PR 2 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+- [x] 綁學程分身指向主角（名稱或金額同）；Partial grants 不算 -> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k programme`
+  ```
+  2 passed, 7 deselected in 0.11s
+  ```
+- [x] 跟人走線索卡指向官網主角（#3898、#6035→#2；#2483→#414）-> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k portable`
+  ```
+  1 passed, 8 deselected in 0.11s
+  ```
+  不建 `official_lookups`，改用名稱核心字包含（「Agent 自行決定」第 22 點）；PR 3 建表後改用官網來源 id。
+- [x] 「不是重複」名單維持分開 -> verify: `cd backend && uv run pytest tests/test_dedup.py -q -k not_duplicate`
+  ```
+  2 passed, 7 deselected in 0.05s
+  ```
+- [x] 每日 `dedup.main()` 重跑結果不變 -> verify: `cd backend && uv run pytest tests/test_dedup_db.py -q`
+  ```
+  1 passed in 1.23s
+  ```
+- [x] 跑一次去重，PR 本文列出變動的 id（供還原）-> verify: `cd backend && uv run python -m app.features.scholarships.dedup`
+  變動 13 筆（原本都是空白，#2789 原本指向 #2544）：84→6155、2385→17、2466→69、2467→36、2483→414、2516→108、2538→171、2544→171、2789→171、3898→2、6035→2、6131→29、6141→49。看得到的卡 322→311。再跑一次：
+  ```
+  966 筆獎學金，其中 24 筆是重複：…
+  這次變動 0 筆（id：原本 → 現在）：
+  ```
+- [x] PR 2 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  本機（2026-12-21）：
+  ```
+  FAILED tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database
+  1 failed, 585 passed, 2 warnings in 15.00s
+  All checks passed!
+  Success: no issues found in 145 source files
+  ```
+  這 1 個失敗在 origin/main 的程式碼上也一樣失敗（依賴本機資料庫的到期來源），和去重無關；以 CI 結果為準。
+  CI（PR #129，run 50828435409）：
+  ```
+  backend	pass	58s
+  frontend	pass	1m46s
+  pr-policy	pass	7s
+  ui	pass	48s
+  ```
 
 ### PR 3：找官網＋核對＋快篩＋加入來源
 
@@ -442,3 +481,9 @@
 16. （PR 1）網域分組不列國家尾碼清單，改用通用規則：最後一段是兩字母國碼、倒數第二段是 `ac/co/edu/org/gov/com/net` 就保留三段（本機資料有 ac.uk、edu.pl、ac.be、ac.rs、ac.za、ac.ke、edu.tw）。
 17. （PR 1）`scope set` 的 `off_site`：只有選「跟人走」且來源不是政府／機構官網時為 `true`；選「綁學校」「綁學程」都是 `false`（學校頁或學程網站就是真正來源，決定 5）。
 18. （PR 1）`scope report` 先回填再統計（計畫寫「回填並印出」）；抽取存檔時在 `extract.save()` 最後判斷新卡，涵蓋所有存檔路徑。
+19. （PR 2）綁學程分身只比使用中的非主角卡：照計畫原文比所有卡，會多改 8 張封存卡，其中 #3748「Erasmus+ grant for student exchange」金額剛好等於學程主角，是誤判；封存卡本來就不顯示，不比較少誤判。
+20. （PR 2）金額比「去掉括號條件後的項目集合」而不是整串字：#6131/#29、#6155/#84 是同一個獎學金，只差括號裡的條件或項目順序；在使用中的卡上，這樣放寬沒有多抓到其他卡。
+21. （PR 2）「兩張都沒金額＋截止日相同」也算分身：只為了 #6141→#49（看過抽取原文：同一批快照、同樣 24 名、同截止日）；全部 966 張卡只有這一對符合。
+22. （PR 2）跟人走線索卡不建 `official_lookups`（遷移是門檻 1），改用名稱核心字包含：官網卡只取使用中、`off_site=false` 的跟人走卡（目前 3 張：#2、#311、#414），範圍小、誤判風險低；只比「線索 ⊂ 官網」單向，避免 `NL Scholarship`（核心字 `nl`）這種短名字反向包含一堆。
+23. （PR 2）既有「網址」「提供者＋名稱」規則的比對鍵加上 `tie`（不同類型不合併）；綁學校再加網域組（`scope.school_domain`）。`tie` 還沒判斷（空白）的卡自成一類，維持舊行為。
+24. （PR 2）#6155→#84 的方向：#84（主角）已封存、#6155 使用中，依既有「使用中優先當代表」規則，結果是 #84 的 `duplicate_of` 指向 #6155；列表效果相同（#84 本來就不顯示）。

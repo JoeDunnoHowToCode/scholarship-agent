@@ -3,14 +3,18 @@
 用法：uv run python -m app.features.scholarships.dedup
 """
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.features.scholarships.models import MAIN_KEY, Scholarship, ScholarshipStatus
+from app.features.scholarships.scope import school_domain
 from app.features.search.similar import similar_pairs
+from app.features.sources.models import Source
 from app.shared.db import SessionLocal
 
 
@@ -49,6 +53,51 @@ class Candidate:
     official_url: str | None
     main: bool = True  # 是不是頁面的主角（ADR-108）；同一頁的其他獎學金網址和主角一樣，不拿網址比對
     active: bool = True  # 使用中（不是封存）；同一組裡優先當代表（總檢查 A4）
+    tie: str | None = None  # 綁在哪（scope.py）；不同類型不合併
+    source_id: int | None = None  # 抽自哪個來源；綁學程的分身只跟同來源的主角比
+    amount: str | None = None  # 金額原文
+    deadline: str | None = None  # 截止日（抽取結果的 deadline）
+    group: str = ""  # 綁學校的學校網域組（scope.school_domain）；綁學校只在同一組內比
+    off_site: bool = False  # 線索卡：在別人網頁看到的；不當代表，跟人走的會指向官網卡
+
+
+def amount_items(amount: str | None) -> frozenset[str]:
+    """金額拆成項目、去掉括號裡的條件，比較時不管順序。
+
+    例如「每月 1,400 EUR（生活津貼）；總額 18,000 EUR（學費補助）」→ {"每月 1,400 EUR", "總額 18,000 EUR"}。
+    """
+    if not amount:
+        return frozenset()
+    return frozenset(re.sub(r"（[^（）]*）", "", part).strip() for part in amount.split("；"))
+
+
+GENERIC_WORDS = re.compile(r"scholarships?|programme|program")
+
+
+def core_name(name: str) -> str:
+    """名稱去掉 scholarship(s)／programme 這類通用字後的核心字：「Eiffel Scholarships」→ "eiffel"。"""
+    return GENERIC_WORDS.sub("", normalize_name(name))
+
+
+def same_portable(lead: Candidate, official: Candidate) -> bool:
+    """跟人走的線索卡名稱核心字，包含在官網卡的核心字裡（只比單向，避免短名字包含一堆）。
+
+    PR 3 建好找官網紀錄表後，改用官網來源 id 連起來。
+    """
+    core = core_name(lead.name)
+    return bool(core) and core in core_name(official.name)
+
+
+def programme_twin(card: Candidate, main: Candidate) -> bool:
+    """學程網站上的非主角卡，其實就是主角的同一個獎學金（分身）。
+
+    名稱相同、金額項目相同，或兩張都沒金額但截止日相同（#6141/#49）。
+    """
+    if normalize_name(card.name) == normalize_name(main.name):
+        return True
+    if card.amount or main.amount:
+        return amount_items(card.amount) == amount_items(main.amount)
+    return card.deadline is not None and card.deadline == main.deadline
 
 
 def find_duplicates(items: list[Candidate]) -> dict[int, int]:
@@ -62,52 +111,91 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
     parent = {item.id: item.id for item in items}
     active = {item.id: item.active for item in items}
 
-    def rank(item_id: int) -> tuple[bool, int]:
-        # 排越前面越適合當組長：使用中的（not True = False）排在封存的前面，再比 id
-        return not active[item_id], item_id
+    off_site = {item.id: item.off_site for item in items}
+
+    def rank(item_id: int) -> tuple[bool, bool, int]:
+        # 排越前面越適合當組長：使用中的（not True = False）排在封存的前面，再來不是線索卡的優先，最後比 id
+        return not active[item_id], off_site[item_id], item_id
 
     def leader(item_id: int) -> int:
         while parent[item_id] != item_id:
             item_id = parent[item_id]
         return item_id
 
+    def join(a: int, b: int) -> None:
+        # 合併兩組：排在後面的組長改掛到排在前面的組長底下（使用中的優先，再比 id）
+        winner, loser = sorted((leader(a), leader(b)), key=rank)
+        if winner != loser:
+            parent[loser] = winner
+
     first_with_key: dict[tuple[str, ...], int] = {}  # 比對鍵 → 第一個有這個鍵的 id
     for item in items:
+        # 比對鍵前面加上類型與學校網域組：不同類型不合併，綁學校只跟同一所學校比
+        scope = (item.tie or "", item.group if item.tie == "school" else "")
         keys: list[tuple[str, ...]] = []
         if item.official_url and item.main:
-            keys.append(("url", normalize_url(item.official_url)))
+            keys.append((*scope, "url", normalize_url(item.official_url)))
         if item.provider:
-            keys.append(("provider+name", normalize_name(item.provider), normalize_name(item.name)))
+            keys.append((*scope, "provider+name", normalize_name(item.provider), normalize_name(item.name)))
         for key in keys:
             if key not in first_with_key:
                 first_with_key[key] = item.id
                 continue
-            # 合併兩組：排在後面的組長改掛到排在前面的組長底下（使用中的優先，再比 id）
-            winner, loser = sorted((leader(first_with_key[key]), leader(item.id)), key=rank)
-            parent[loser] = winner
+            join(first_with_key[key], item.id)
+    # 綁學程：使用中的非主角卡跟同來源的主角比（封存的不比，避免金額剛好相同的舊卡被誤判）
+    mains: dict[int | None, Candidate] = {i.source_id: i for i in items if i.tie == "programme" and i.main and i.source_id}
+    for item in items:
+        main = mains.get(item.source_id)
+        if item.tie == "programme" and not item.main and item.active and main and programme_twin(item, main):
+            join(item.id, main.id)
+    # 跟人走：使用中的線索卡指向使用中的官網卡（封存的官網卡多是舊屆或別的計畫，不比）
+    officials = [item for item in items if item.tie == "portable" and not item.off_site and item.active]
+    for item in items:
+        if item.tie == "portable" and item.off_site and item.active:
+            for official in officials:
+                if same_portable(item, official):
+                    join(item.id, official.id)
     return {item.id: leader(item.id) for item in items if leader(item.id) != item.id}
 
 
 SIMILAR_THRESHOLD = 0.95  # 向量相似度門檻（第 5 天，實測後再調）
 
 
+def mark(session: Session) -> dict[int, int]:
+    """依規則標記重複（ADR-048）：重複的那筆的 duplicate_of 指向代表的那筆。回傳 {重複: 代表}；呼叫的人負責 commit。"""
+    rows = session.execute(
+        select(Scholarship, Source.url).join(Source, Scholarship.source_id == Source.id)
+    ).tuples().all()
+    found = find_duplicates(
+        [
+            Candidate(
+                r.id, r.provider, r.name, r.official_url, r.key == MAIN_KEY, r.status == ScholarshipStatus.ACTIVE,
+                tie=r.tie, source_id=r.source_id, amount=r.amount, deadline=(r.extracted or {}).get("deadline"),
+                group=school_domain(url), off_site=r.off_site,
+            )
+            for r, url in rows
+        ]
+    )
+    for row, _ in rows:
+        row.duplicate_of = found.get(row.id)
+    return found
+
+
 def main() -> None:
-    """依規則標記重複（ADR-048）：重複的那筆的 duplicate_of 指向代表的那筆。"""
+    """標記重複，印出這次 duplicate_of 有變動的 id（原值 → 新值，供還原），再列出向量相似的可能重複。"""
     with SessionLocal() as session, session.begin():
+        before = dict(session.execute(select(Scholarship.id, Scholarship.duplicate_of)).tuples().all())
+        found = mark(session)
         rows = session.scalars(select(Scholarship).where(Scholarship.source_id.is_not(None))).all()
-        found = find_duplicates(
-            [
-                Candidate(r.id, r.provider, r.name, r.official_url, r.key == MAIN_KEY, r.status == ScholarshipStatus.ACTIVE)
-                for r in rows
-            ]
-        )
-        for row in rows:
-            row.duplicate_of = found.get(row.id)
+        changed = {r.id: (before[r.id], found.get(r.id)) for r in rows if before[r.id] != found.get(r.id)}
         # 第 5 天：向量相似度的「可能重複」只列出、不自動標記（docs/day-05.md「Claude 自行決定」第 16 點）
         vectors = {r.id: list(r.embedding) for r in rows if r.embedding is not None and r.id not in found}
         names = {r.id: r.name for r in rows}
         pairs = similar_pairs(vectors, SIMILAR_THRESHOLD)
     print(f"{len(rows)} 筆獎學金，其中 {len(found)} 筆是重複：{found or '無'}")
+    print(f"這次變動 {len(changed)} 筆（id：原本 → 現在）：")
+    for i, (old, new) in sorted(changed.items()):
+        print(f"  {i}: {old} → {new}")
     print(f"向量相似度 ≥ {SIMILAR_THRESHOLD} 的可能重複：{len(pairs)} 對")
     for a, b, similarity in pairs[:20]:
         print(f"  {similarity:.3f}  {a} {names[a][:40]}  ↔  {b} {names[b][:40]}")

@@ -1,6 +1,6 @@
 # 獎學金分類重整計畫：「綁在哪」＋找真正官網（2026-12-19）
 
-狀態：**計畫已核准（使用者 2026-12-19 回「1b 2c」）**（issue #102）。PR 1、PR 2 可動工；**PR 3（快篩＋加入來源）動工前要再問使用者一次**。軌道：一般功能（Gate 1–3）。核准前不動 `backend/`、`frontend/`。
+狀態：**計畫已核准（使用者 2026-12-19 回「1b 2c」）**（issue #102）。PR 1、2、4 已合併；**PR 3 於 2026-12-22 改成「Claude 一次性人工找官網」，使用者已核准**（見「PR 3 改做法的決定」）。軌道：一般功能（Gate 1–3）。核准前不動 `backend/`、`frontend/`。
 
 ## 問題
 
@@ -53,6 +53,22 @@
 
 使用者原話：「1b 2c」
 
+### PR 3 改做法的決定（main chat 2026-12-22）
+
+| 題目 | 選擇 | 說明 |
+| --- | --- | --- |
+| PR 3 怎麼做 | **B** | A 自動化（建表＋快篩＋每日檢查）／**B Claude 做一次、只看連結**／C Claude 做一次、也可以搜尋 |
+| 決定 1B 的「動工前再問一次」 | 已核准 | 就是這一次的回覆 |
+| 決定 6（只從連結找） | 不變 | 不用搜尋、不用手動貼網址 |
+
+使用者原話：
+
+> 其實為什麼不要你直接做一做就好了，api就拿來維護就好？
+
+> B，你做一次只看連結
+
+後果：不建 `official_lookups` 表（沒有遷移）、不寫 `screen-1` 提示詞、不接每日檢查。以後新網頁上的提及不會自動找官網，要定期用 `leads missing` 指令列出來，再叫 Claude 補一次。決定 7 的「AI 快篩」改由 Claude 讀整頁判斷。
+
 另：Global-MINDS 這類「同學程分身」不是來源問題（學程網站本來就是真正來源），用去重規則處理。
 
 ## 設計草圖
@@ -75,7 +91,7 @@
 | `tie` | `String(16)`，可空 | `portable` 跟人走／`school` 綁學校／`programme` 綁學程／`unclear` 不確定；空值＝還沒判斷 |
 | `off_site` | `bool`，預設 `false` | `true`＝這張卡是在線索頁看到的，列表與搜尋不顯示，等官網那筆出現後改指向它（`duplicate_of`） |
 
-新表 `official_lookups`（找官網紀錄；每次提及一筆，讓背景工作冪等、也留下為什麼沒加的原因）：
+**（2026-12-22 取消，改用名單檔 `backend/data/leads/*.csv`）** 新表 `official_lookups`（找官網紀錄；每次提及一筆，讓背景工作冪等、也留下為什麼沒加的原因）：
 
 | 欄位 | 型別 | 意思 |
 | --- | --- | --- |
@@ -179,39 +195,49 @@
 | 類型 | 規則 | 例 |
 | --- | --- | --- |
 | 綁學程 | 同一個學程來源上，非主角卡的正規化名稱＝主角，**或**金額與主角完全相同（整個 `amount` 字串）→ 分身，指向主角 | #2385→#17、#2538/#2544→#171、#2466→#69、#2467→#36、#2516→#108；原型另找到 #6131→#29、#6155→#84、#6141→#49 待 PR 2 確認；#2463（Partial grants，金額不同）**不算** |
-| 跟人走 | 線索卡指向同一個官網來源的主角卡（由 `official_lookups.official_source_id` 連起來） | #3898、#6035→#2；#2483→#414 |
+| 跟人走 | 線索卡指向同一個官網來源的主角卡（用名稱核心字連，見 PR 2 實作調整） | #3898、#6035→#2；#2483→#414 |
 | 綁學校 | 維持既有「網址」與「提供者＋名稱」規則；只在同一網域組內比 | — |
 | 不比對 | 不同類型之間不合併；「不是重複」名單必須維持分開 | Erasmus+ #2477/#5681、Paris-Saclay #2500/#2551（兩張都是線索卡，各自等官網）、Bath #5492/#6133–6135、Cate Haste #6037/#6038、Madrid/Bordeaux #5405/#5406 |
 
 **PR 2 實作調整（2026-12-21，issue #128，資料查詢後）**：
 
 - 綁學程：只比**使用中**的非主角卡（封存的不比）；「金額相同」改成「去掉括號條件後的金額項目集合相同」；另加「兩張都沒金額且截止日相同」。例：#6131 與 #29 金額只差括號裡的「EMJM scholarship holders」→ 項目相同；#6141（IDOHNext）與 #49 都沒金額、截止日都是 2027-01-15、引用同一批快照 → 分身。
-- 跟人走：PR 3 的表還沒建，先用「線索卡（使用中、`off_site=true`）名稱的核心字（正規化後去掉 scholarship(s)／programme／program）包含在使用中官網卡（`off_site=false`）的核心字裡」連起來。例：`Chevening Scholarships`→`chevening` ⊂ `chevening`（#2）；`Eiffel Scholarships`→`eiffel` ⊂ `franceexcellenceeiffel`（#414）。PR 3 建表後改成用 `official_source_id`。
+- 跟人走：PR 3 的表還沒建，先用「線索卡（使用中、`off_site=true`）名稱的核心字（正規化後去掉 scholarship(s)／programme／program）包含在使用中官網卡（`off_site=false`）的核心字裡」連起來。例：`Chevening Scholarships`→`chevening` ⊂ `chevening`（#2）；`Eiffel Scholarships`→`eiffel` ⊂ `franceexcellenceeiffel`（#414）。（PR 3 2026-12-22 改成不建表，所以維持這個做法。）
 - 代表的排序加一條：使用中優先 → **不是線索卡優先** → id 小優先（避免官網卡 id 較大時被線索卡蓋掉）。
 
 `duplicate_of` 預計變動：分身 5–8 筆＋已有官網的線索卡 3 筆＝**8–11 筆**；另外 `off_site=true` 19–29 筆。還原方式：把 `find_duplicates` 改回、`off_site` 設回 `false`（一行 SQL，id 清單記在 PR 2 的 PR 本文）。
 
-### 資料流：找真正官網（PR 3）
+### 資料流：找真正官網（PR 3，2026-12-22 改成一次性人工）
 
 ```
-每日檢查抽完一個來源
-  → 主抽取 other_scholarships（名稱＋原文）＋ 這個來源上的線索卡
-  → official_lookups：同網址＋同快照雜湊做過就跳過（冪等）
-  → 找連結：快照 HTML 裡，連結文字含名稱，或連結就在引用原文所在的段落
-      （links.py 現在只列同站連結；新增 all_links，外站也列）
-      找不到 → step=no_link，卡片繼續不顯示
-  → 核對：抓那個連結，用 new_url.same_programme 的同一套比對確認頁面上有名稱與主辦單位
-      對不上 → step=mismatch
-  → 快篩（AI，只讀那一句原文＋名稱）：台灣人有沒有可能申請？
-      不可能 → step=not_eligible；可能或看不出來 → 往下
-  → 網址已是來源 → step=linked；不是 → 加成正式來源（discovery=lead、status=approved）→ step=added
-  → 下一輪每日檢查（新來源還沒獎學金 → 每天看）抓取並抽取
-  → dedup：官網那筆是代表，線索卡 duplicate_of 指過去
+主角頁的 other_scholarships ＋ 線索卡（封存的不做）
+  → Claude 在提到它的網頁快照裡找連結（連結文字含名稱，或連結在那段原文裡；外站也算）
+  → 打開連結，核對名稱、主辦單位、台灣人有沒有可能申請
+  → 名單 backend/data/leads/2026-12.csv（每筆一列，附一句理由，PR 裡給使用者審）
+  → 使用者同意花費後：leads add 把 added 加成正式來源（discovery=lead、status=approved）
+  → 下一輪每日檢查抓取並抽取 → dedup 把跟人走的線索卡指到官網卡
 ```
 
-- 綁學校類的提及（例：學程網站提到 Quantum UGA）也走同一條路；同站連結（例：學校頁連到自己的獎學金子頁）一樣可以加成來源。
-- 現有 77 個主角頁與 19–29 張線索卡：從**既有快照**補跑一次「找連結＋核對＋快篩」（指令 `python -m app.features.scholarships.officials backfill`），**不需要抽取 AI**；新來源留給下一輪每日檢查抽。
-- 每天最多加 20 個新來源（防止一次花太多；剩下的隔天繼續）。
+結果的意思：
+
+| 結果 | 意思 |
+| --- | --- |
+| `added` | 找到官網，要加成新來源 |
+| `linked` | 官網已經是來源（包括：就是這一頁、已有別的來源、和名單裡另一列同一頁） |
+| `no_link` | 提到它的網頁上沒有通往官網的連結 |
+| `mismatch` | 有連結，但打開後不是這個獎學金的官網 |
+| `not_eligible` | 原文或官網寫明台灣人不能申請（或已永久停辦） |
+| `fetch_failed` | 連結打不開、被擋，沒辦法核對 |
+
+判斷順序：原文就寫明限定別國國籍 → `not_eligible`（連結打不開也算）；看不出來就當可能。
+
+指令（`app/features/scholarships/leads.py`）：
+
+| 指令 | 做什麼 |
+| --- | --- |
+| `python -m app.features.scholarships.leads add <csv> --dry-run` | 只印要加幾個、預估費用，不寫入 |
+| `python -m app.features.scholarships.leads add <csv>` | 把 `added` 加成來源；重跑不重複；已被排除或停用的來源不動 |
+| `python -m app.features.scholarships.leads missing` | 列出資料庫有、`data/leads/*.csv` 還沒有的提及 |
 
 ### 介面
 
@@ -241,7 +267,7 @@
 - 同一個官網被多頁提到（Chevening 被 3 頁提到）→ 第二次起 `linked`，不重複加來源。
 - 官網被加入後抓不到（403／壞掉）→ 走既有 ADR-080／116 流程；線索卡繼續不顯示（決定 4）。
 - 官網抽出的名稱和線索卡不同（「Chevening Scholarships」vs「Chevening Scholarship」）→ 用正規化名稱＋官網來源 id 連，不比名稱字面。
-- 快篩只看一句原文，看不出國籍限制時回「看不出來」→ 當成可能（寧可多抽一個，也不漏掉）。
+- 讀整頁還是看不出國籍限制 → 當成可能（寧可多抽一個，也不漏掉）。
 - 線索頁本身消失（快照不再更新）→ 已加的官網來源不受影響。
 - `other_scholarships` 有、但頁面上沒有任何連結的 104 次（36%）→ 只記 `no_link`，不顯示、不加；PR 3 報告列出數量。
 - 學校網域分組：`en.aau.dk` 與 `masters.au.dk` 是不同學校（aau.dk、au.dk），不會被併。
@@ -257,13 +283,17 @@
 
 ## 費用（門檻 5）
 
-| 項目 | 單價 | 上限 | 一次性上限 |
-| --- | --- | --- | --- |
-| 快篩（一句原文＋名稱，Gemini 3.5 Flash-Lite） | 約 NT$0.007–0.016／句（參考同樣短的既有呼叫：`dedup` 平均 NT$0.0070、`verify` 平均 NT$0.0163，`llm_calls` 實測） | 只篩「找到連結＋核對過」的，最多 276 個名稱＋29 張線索卡 | < NT$5 |
-| 新官網來源首次抽取（含挑頁、抽取、首次 retry、說明） | 平均 NT$0.75、中位數 NT$0.40、最貴 NT$13.45／來源（`llm_calls` 實測：11 月後加入的 395 個來源，第一天平均 9.4 次 AI 呼叫；長 PDF 最貴） | 實際只有「找到連結＋核對過＋快篩通過」的才加；上限 276 | 最壞約 NT$210（276 × 0.75）；預期 < 100 個來源、約 NT$40–75 |
-| 之後每週檢查 | 原文沒變不花 AI（ADR-079、150） | — | 每月增加約 NT$0–10 |
+2026-12-21 main chat 實測：395 個新來源第一天的 `llm_calls`，扣掉已停用的 focus。
 
-實測方式：PR 3 合併後跑完 backfill，`cd backend && uv run python -m app.features.costs` 看 `screen-1` 與 `lead` 來源的抽取費用；PR 3 本文貼上 7 天的實際數字。月上限 NT$7,000（ADR-049）內遠低於。
+| 項目 | 平均 | 中位數 |
+| --- | --- | --- |
+| 一般網頁來源第一次抽取 | NT$0.41 | NT$0.32 |
+| 長 PDF 來源第一次抽取 | NT$6.21 | — |
+| 所有來源混合 | 約 NT$0.65 | — |
+| 快篩 | NT$0（取消，由 Claude 讀） | — |
+| 之後每週檢查 | 原文沒變不花 AI（ADR-079、150） | — |
+
+這次要加幾個、預估多少錢，見下面「PR 3 結果」。**正式寫入本機資料庫前，先在對話列出數字等使用者同意。**
 
 ## 架構審查（新增 ADR，計畫核准後才寫進 `docs/adr.md`）
 
@@ -272,9 +302,9 @@
 草稿：
 
 > ### ADR-164 獎學金依「綁在哪」分類，卡片來源一定是真正官網（issue #102，使用者 2026-12-18～19 選定）
-> - 決定：每張卡加 `tie`（跟人走／綁學校／綁學程／不確定，規則判斷、不花 AI）；第三方網頁只當線索，從線索頁的連結找官網、程式核對、AI 只讀一句原文快篩後自動加成正式來源（`discovery=lead`）；找不到官網的線索卡不顯示；去重依類型分開；詳細頁改列同校／同學程其他卡
+> - 決定：每張卡加 `tie`（跟人走／綁學校／綁學程／不確定，規則判斷、不花 AI）；第三方網頁只當線索，Claude 一次性從線索頁的連結找官網並核對，名單經使用者審過才加成正式來源（`discovery=lead`）；找不到官網的線索卡不顯示；去重依類型分開；詳細頁改列同校／同學程其他卡
 > - 理由：資料照網頁分造成重複與點不過去（Chevening ×3、Erasmus Mundus 分身、94 次提及點不過去）
-> - 後果：修改 ADR-048（去重改依類型，跟人走以官網來源連結）；修改 ADR-108／152（「同頁其他獎學金」純文字改成可點的同校／同學程卡）；修改 ADR-149（重新開一條**自動加入來源**，但只限從連結找到、核對過、快篩通過的官網，每天最多 20 個；逐校找、搜尋補漏仍關閉）；19–29 張卡在找到官網前從列表消失；新網頁上的外部獎學金不會自動成為線索（提示詞沒改）
+> - 後果：修改 ADR-048（去重改依類型，跟人走以官網來源連結）；修改 ADR-108／152（「同頁其他獎學金」純文字改成可點的同校／同學程卡）；ADR-149 不變（沒有自動加入來源；之後新網頁上的提及要定期叫 Claude 補）；19–29 張卡在找到官網前從列表消失；新網頁上的外部獎學金不會自動成為線索（提示詞沒改）
 
 和品質屬性的關係：
 
@@ -292,10 +322,8 @@
 | 綁學程分身：名稱或金額同主角→指向主角；Partial grants 不算 | `tests/test_dedup.py` |
 | 跟人走線索卡指向官網主角；「不是重複」名單維持分開 | `tests/test_dedup.py` |
 | 每日 `dedup.main()` 重跑不會洗掉新規則的結果 | `tests/test_dedup_db.py` |
-| 列出所有連結（含外站）；用名稱或原文段落找連結 | `tests/test_links.py` |
-| 核對：頁面找不到名稱／主辦單位就不採用 | `tests/test_officials.py` |
-| 快篩：不可能→不加；可能或看不出來→加；提示詞有版本號 | `tests/test_officials.py`、`tests/test_prompts.py`（AI 用假的 LLM，外部邊界） |
-| 已在名單→連結不新增；同網址＋同雜湊不重做（冪等）；每天最多 20 個 | `tests/test_officials_db.py` |
+| 名單檔格式正確、每筆有理由、`added` 的網址不重複 | `tests/test_leads.py` |
+| 只加 `added`、重跑不重複、不動已排除的來源、dry-run 不寫入、列出名單外的提及 | `tests/test_leads_db.py` |
 | 列表排除 `off_site`、`tie` 篩選、回傳 `tie_owner` | `tests/test_scholarship_labels_db.py`（既有的列表 API 測試檔） |
 | 詳細頁 `siblings` 同校／同學程、`off_site` 卡導向代表或 404 | `tests/test_multi_scholarship_db.py` |
 | 卡片標籤白話、`unclear` 不顯示；篩選；詳細頁同校卡可點 | `frontend/src/pages/ScholarshipList.test.tsx`、`ScholarshipDetail.test.tsx` |
@@ -418,20 +446,25 @@
   ui	pass	48s
   ```
 
-### PR 3：找官網＋核對＋快篩＋加入來源
+### PR 3：Claude 一次性人工找官網
 
-- [ ] 動工前再問使用者一次（決定 1B），附 PR 1–2 後的最新數字與費用估算 -> verify: 對話紀錄
-
-- [ ] 遷移：`official_lookups` 表 -> verify: `cd backend && uv run alembic upgrade head && uv run alembic check`
-- [ ] 列出所有連結（含外站）、依名稱或原文段落找連結 -> verify: `cd backend && uv run pytest tests/test_links.py -q`
-- [ ] 核對頁面名稱與主辦單位 -> verify: `cd backend && uv run pytest tests/test_officials.py -q -k verify`
-- [ ] 快篩提示詞 `screen-1`（版本號）與判斷 -> verify: `cd backend && uv run pytest tests/test_officials.py tests/test_prompts.py -q -k screen`
-- [ ] 已在名單就連結、不在就加來源、冪等、每天上限 20 -> verify: `cd backend && uv run pytest tests/test_officials_db.py -q`
-- [ ] 每日檢查抽完來源後接上找官網 -> verify: `cd backend && uv run pytest tests/test_officials_db.py -q -k pipeline`
-- [ ] 從既有快照補跑 backfill，印出各 `step` 數量 -> verify: `cd backend && uv run python -m app.features.scholarships.officials backfill`
-- [ ] 7 天後實測費用貼進 PR -> verify: `cd backend && uv run python -m app.features.costs`
-- [ ] 依實測找到率與費用，問使用者第 2 題（是否改提示詞讓外部資助也成為線索）-> verify: 對話紀錄
+- [x] 動工前再問使用者一次（決定 1B）-> verify: 對話紀錄
+  ```
+  使用者（main chat 2026-12-22）：B，你做一次只看連結
+  ```
+- [ ] 名單 `backend/data/leads/2026-12.csv`：線索卡與提及每筆都有結果與理由、格式正確 -> verify: `cd backend && uv run pytest tests/test_leads.py -q`
+- [ ] `leads add` 只加 `added`、重跑不重複、不動已排除的來源 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k add`
+- [ ] `--dry-run` 不寫入，印筆數與預估費用 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k dry_run`
+- [ ] `leads missing` 列出名單裡還沒有的提及 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k missing`
+- [ ] 名單涵蓋全部提及 -> verify: `cd backend && uv run python -m app.features.scholarships.leads missing`
+- [ ] 預估費用 -> verify: `cd backend && uv run python -m app.features.scholarships.leads add data/leads/2026-12.csv --dry-run`
 - [ ] PR 3 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+
+合併後（要使用者同意花費，不在 PR 內）：
+
+- [ ] 主目錄更新到有這個 PR 的 main 後，正式加來源 -> verify: `cd backend && uv run python -m app.features.scholarships.leads add data/leads/2026-12.csv`
+- [ ] 抽取完成後重跑去重，列出還沒指過去的線索卡 -> verify: `cd backend && uv run python -m app.features.scholarships.dedup`
+- [ ] 使用者決定第 2 題（是否改提示詞讓外部資助也成為線索）-> verify: 對話紀錄
 
 ### PR 4：API＋詳細頁
 
@@ -488,8 +521,8 @@ PR 4 Agent 自行決定：
 
 | 門檻 | 內容 | 規模 | 可逆性 |
 | --- | --- | --- | --- |
-| 1 資料表遷移 | `scholarships` 加 `tie`、`off_site`；新表 `official_lookups` | 2 次遷移（PR 1、PR 3） | 可回頭（`alembic downgrade`） |
-| 5 花錢 | 新增 AI 快篩呼叫；新官網來源首次抽取 | 一次性最壞約 NT$215，預期 NT$40–80；每月 +NT$0–10 | 可回頭（關掉接線即停） |
+| 1 資料表遷移 | `scholarships` 加 `tie`、`off_site`（`official_lookups` 2026-12-22 取消） | 1 次遷移（PR 1） | 可回頭（`alembic downgrade`） |
+| 5 花錢 | 新官網來源第一次抽取（快篩取消） | 見「PR 3 結果」；寫入前要使用者同意 | 可回頭（來源可停用；花掉的錢不行） |
 | 2 大量改資料 | `duplicate_of` 8–11 筆、`off_site=true` 19–29 筆；新增來源最多 276 個（預期 < 100） | 見上 | 可回頭（改回程式重跑去重；來源可停用） |
 | 8 全專案規矩 | ADR-164（修改 ADR-048、108／152、149） | — | 中等 |
 

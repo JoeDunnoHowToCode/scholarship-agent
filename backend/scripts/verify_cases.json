@@ -1,0 +1,349 @@
+[
+ {
+  "id": 5602,
+  "field": "nationality",
+  "value": "listed IN, ID, JP, KE, NG, KR, TW, TH, TR, VN, US",
+  "evidence": "The scholarship is available to all postgraduate taught offer holders from the following countries/regions: India, Indonesia, Japan, Kenya, Nigeria, South Korea, Taiwan, Thailand, Türkiye, Vietnam and USA.",
+  "expected": true,
+  "note": "國碼在資料裡已被清掉，照原文補回"
+ },
+ {
+  "id": 5602,
+  "field": "nationality",
+  "value": "listed CN, IN, ID, JP, KE, NG, KR, TW, TH, TR, VN, US",
+  "evidence": "The scholarship is available to all postgraduate taught offer holders from mainland China ... The scholarship is available to all postgraduate taught offer holders from the following countries/regions: India, Indonesia, Japan, Kenya, Nigeria, South Korea, Taiwan, Thailand, Türkiye, Vietnam and USA. To be eligible, you must be a national or permanent resident of, or have lived in, one of these countries/regions for the last three years.",
+  "expected": true,
+  "note": "國碼在資料裡已被清掉，照原文補回；引用換成人工改好的那一句，另外寫永久居民"
+ },
+ {
+  "id": 2512,
+  "field": "nationality",
+  "value": "all",
+  "evidence": "Outstanding EU and non-EU candidates may receive a fee waiver based the quality of their application and the availability of funds.",
+  "expected": true
+ },
+ {
+  "id": 5669,
+  "field": "nationality",
+  "value": "all",
+  "evidence": "University of Worcester EU and non-EU graduates who have successfully completed a BA, BSc or LLB award and then move on to a full-time Masters, or Masters students who progress to a full-time MPhil or PhD course, will receive a 20% reduction in their tuition fees if they apply without the help of an agent.",
+  "expected": true
+ },
+ {
+  "id": 6391,
+  "field": "nationality",
+  "value": "all",
+  "evidence": "The Professor Mike Walker OBE Scholarship 2027 UK & International",
+  "expected": true,
+  "note": "引用換成人工改好的那一句"
+ },
+ {
+  "id": 626,
+  "field": "nationality",
+  "value": "excluded EU, EEA",
+  "evidence": "Scholarships for non-EU/EEA students",
+  "expected": true,
+  "note": "引用換成人工改好的那一句"
+ },
+ {
+  "id": 2532,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "The European Master in Law, Data and Artificial Intelligence (EMILDAI) is an international interdisciplinary programme offered by six Partner Universities, supported by three Research Associate Partners, and involving more than seventy public and private organisations in the delivery of work placements, seminars, thematic weeks and summer schools.",
+  "expected": true
+ },
+ {
+  "id": 158,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "The Erasmus Mundus Master’s Program in Public Policy (Mundus MAPP) is a two-year-long international joint master’s program funded by the European Commission, and jointly offered by Central European University PU (Austria), the International Institute of Social Studies of Erasmus University Rotterdam (the Netherlands), the Institut Barcelona d’Estudis Internacionals (Spain), and [University of York]",
+  "expected": true
+ },
+ {
+  "id": 166,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "the IMFSE programme is: a 2-year full-time educational Master programme set up in the Erasmus+ framework offering an internationally recognized joint master degree commonly organized by 11 partners",
+  "expected": true
+ },
+ {
+  "id": 101,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "GrEnFIn EMJM-Greening Energy Market and Finance, Erasmus Mundus Joint Master",
+  "expected": true
+ },
+ {
+  "id": 168,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "Providing high-level qualification for future professionals and researchers focused on the safeguarding, conservation and reuse of 20th century urban and built heritage is the overarching goal of the 90 ECTS \"Architectural and Urban Contemporary Heritage-ARURCOHE\" Erasmus Mundus Joint Master to be jointly implemented by the Official and Associated Partners.",
+  "expected": true
+ },
+ {
+  "id": 54,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "The Intelligent Field Robotic Systems (IFRoS) is a 2-year joint master degree with 120 ECTS.",
+  "expected": true
+ },
+ {
+  "id": 3362,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "Hult Master's Degrees",
+  "expected": true,
+  "note": "引用換成人工改好的那一句"
+ },
+ {
+  "id": 101,
+  "field": "deadline:0",
+  "value": "2027-01-07（適用國籍：all；申請類型：scholarship）",
+  "evidence": "Call for applications edition 2027-2029 - Opening on October 14, 2026 (deadline: January 7, 2027)",
+  "expected": true
+ },
+ {
+  "id": 168,
+  "field": "deadline:0",
+  "value": "2027-02-28（適用國籍：all；申請類型：scholarship）",
+  "evidence": "The application period for the fifth edition will be launched the 1st of January 2027, until the 28th of February.",
+  "expected": true
+ },
+ {
+  "id": 71,
+  "field": "deadline:0",
+  "value": "2027-02-28（適用國籍：excluded；申請類型：self_funded）",
+  "evidence": "The application deadline for nationals of non-EEA countries to submit the application form as a self-funding student for intake September 2027 is 28 February 2027.",
+  "expected": true
+ },
+ {
+  "id": 71,
+  "field": "deadline:0",
+  "value": "2027-05-31（適用國籍：listed；申請類型：self_funded）",
+  "evidence": "The application deadline for nationals of European Economic Area (EEA) countries (all EU countries + Iceland, Liechtenstein, Norway) to submit the application form if applying as a self-funding student for intake September 2026 is 31 May 2027.",
+  "expected": true
+ },
+ {
+  "id": 93,
+  "field": "deadline:0",
+  "value": "2027-05-31（適用國籍：listed；申請類型：any）",
+  "evidence": "Deadline is May 31, 2027 for al EU students",
+  "expected": true
+ },
+ {
+  "id": 11,
+  "field": "deadline:0",
+  "value": "2027-04-30（適用國籍：excluded；申請類型：self_funded）",
+  "evidence": "Non-EEA students can apply until 30 April 2027 and EEA students can apply until 30 June 2027.",
+  "expected": true
+ },
+ {
+  "id": 158,
+  "field": "deadline:0",
+  "value": "2027-04-15（適用國籍：excluded；申請類型：self_funded）",
+  "evidence": "April 15, 2027: deadline for non-EU/EEA residents who do not wish to apply for financial aid",
+  "expected": true
+ },
+ {
+  "id": 158,
+  "field": "deadline:0",
+  "value": "2027-07-01（適用國籍：listed；申請類型：self_funded）",
+  "evidence": "July 1, 2027: deadline for EU/EEA residents who do not wish to apply for financial aid",
+  "expected": true
+ },
+ {
+  "id": 54,
+  "field": "deadline:0",
+  "value": "2027-04-12（適用國籍：all；申請類型：scholarship）",
+  "evidence": "Applications open for Consortium Grants: 11th January, 2027 Application deadline for Consortium Grants: 12th April, 2027",
+  "expected": true,
+  "note": "引用換成人工改好的那一句"
+ },
+ {
+  "id": 28,
+  "field": "deadline:0",
+  "value": "2027-01-15（適用國籍：all；申請類型：scholarship）",
+  "evidence": "Applications must be submitted through the online application portal no later than: 15 January 2027 (23:59 CET)",
+  "expected": true,
+  "note": "引用換成人工改好的那一句"
+ },
+ {
+  "id": 4803,
+  "field": "deadline:0",
+  "value": "2027-04-15（適用國籍：listed；申請類型：scholarship）",
+  "evidence": "Application deadline for a Scholarship with reduced fee is 15 April 2027, 23:59 CET for applicants from Partner Countries.",
+  "expected": true,
+  "note": "適用國籍換成人工改好的值"
+ },
+ {
+  "id": 4803,
+  "field": "deadline:0",
+  "value": "2027-04-15（適用國籍：all；申請類型：scholarship）",
+  "evidence": "Application deadline for a Scholarship with reduced fee is 15 April 2027, 23:59 CET for applicants from Partner Countries.",
+  "expected": false
+ },
+ {
+  "id": 54,
+  "field": "deadline:0",
+  "value": "2027-04-12（適用國籍：all；申請類型：scholarship）",
+  "evidence": "CONSORTIUM GRANT APPLICATION Opens 11th January, 2027",
+  "expected": false
+ },
+ {
+  "id": 101,
+  "field": "deadline:0",
+  "value": "2027-01-17（適用國籍：all；申請類型：scholarship）",
+  "evidence": "Call for applications edition 2027-2029 - Opening on October 14, 2026 (deadline: January 7, 2027)",
+  "expected": false,
+  "note": "把值改錯，確認會擋（1 月 7 日改成 17 日）"
+ },
+ {
+  "id": 93,
+  "field": "deadline:0",
+  "value": "2027-05-31（適用國籍：all；申請類型：any）",
+  "evidence": "Deadline is May 31, 2027 for al EU students",
+  "expected": false,
+  "note": "把值改錯，確認會擋（EU 學生改成不限國籍）"
+ },
+ {
+  "id": 3831,
+  "field": "nationality",
+  "value": "excluded GB",
+  "evidence": "Be an international fee paying student.",
+  "expected": false
+ },
+ {
+  "id": 5485,
+  "field": "nationality",
+  "value": "excluded GB",
+  "evidence": "Full-time taught MSc fee-paying international offer holders",
+  "expected": false
+ },
+ {
+  "id": 6031,
+  "field": "nationality",
+  "value": "excluded EU",
+  "evidence": "international students",
+  "expected": false
+ },
+ {
+  "id": 6130,
+  "field": "nationality",
+  "value": "excluded EU",
+  "evidence": "The scholarship is available to all self-funded full-time on campus Masters students classified as international fee status and starting their studies in in Academic Years 26/27 and 27/28.",
+  "expected": false
+ },
+ {
+  "id": 6161,
+  "field": "nationality",
+  "value": "excluded EU, EEA",
+  "evidence": "You must be classed as an International student for tuition fee purposes.",
+  "expected": false,
+  "note": "值裡的 EEN 是 EEA 的筆誤，改正後考"
+ },
+ {
+  "id": 5592,
+  "field": "nationality",
+  "value": "all",
+  "evidence": "Automatic scholarships for international master's students.",
+  "expected": false
+ },
+ {
+  "id": 6039,
+  "field": "nationality",
+  "value": "all",
+  "evidence": "Scholarships worth £5,000 available to international applicants",
+  "expected": false
+ },
+ {
+  "id": 6210,
+  "field": "nationality",
+  "value": "all",
+  "evidence": "Maritime Operations is excempted from the tution fee. See more information in the link below.",
+  "expected": false
+ },
+ {
+  "id": 3554,
+  "field": "nationality",
+  "value": "listed AT, BE, BG, HR, CY, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK, SI, ES, SE, IS, LI, NO, CH, CA, MX, US, CN, HK, JP, KR, TW, ID, MY, SG, TH, AU, NZ, BH, KW, OM, QA, SA, AE, MU, AR, BO, BR, CL, CO, EC, PY, PE, UY, VE, EG, KE, MA, ZA, JO, KH, IN, PH, VN, TR, UA",
+  "evidence": "Applicants holding a passport issued by one of the following countries or territories are eligible for this scholarship",
+  "expected": false,
+  "note": "國碼在資料裡已被清掉，照原文補回"
+ },
+ {
+  "id": 661,
+  "field": "nationality",
+  "value": "excluded EU, EEA",
+  "evidence": "Application fees were introduced from 1 January 2025. The fees apply to applicants from outside the EU/EEA area, read more on Studyinfo.fi.",
+  "expected": false
+ },
+ {
+  "id": 6135,
+  "field": "nationality",
+  "value": "listed GB",
+  "evidence": "have studied your undergraduate degree in the UK and live in the UK at the time of application",
+  "expected": false,
+  "note": "國碼在資料裡已被清掉，照原文補回"
+ },
+ {
+  "id": 5602,
+  "field": "nationality",
+  "value": "listed IN, ID, JP, KE, NG, KR, TW, TH, TR, VN, US",
+  "evidence": "The scholarship is available to all postgraduate taught offer holders from the following countries/regions: India, Indonesia, Japan, Kenya",
+  "expected": false,
+  "note": "國碼在資料裡已被清掉，照原文補回；引用截短成只抄到一半的國家"
+ },
+ {
+  "id": 5602,
+  "field": "nationality",
+  "value": "all",
+  "evidence": "The scholarship is available to all postgraduate taught offer holders from the following countries/regions: India, Indonesia, Japan, Kenya, Nigeria, South Korea, Taiwan, Thailand, Türkiye, Vietnam and USA.",
+  "expected": false,
+  "note": "把值改錯，確認會擋（列出的國家改成不限國籍）"
+ },
+ {
+  "id": 2512,
+  "field": "nationality",
+  "value": "excluded EU",
+  "evidence": "Outstanding EU and non-EU candidates may receive a fee waiver based the quality of their application and the availability of funds.",
+  "expected": false,
+  "note": "把值改錯，確認會擋（所有人改成排除歐盟）"
+ },
+ {
+  "id": 5488,
+  "field": "degrees",
+  "value": "['master', 'other', 'phd']",
+  "evidence": "International student starting in Sept 2025",
+  "expected": false
+ },
+ {
+  "id": 6187,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "Awarded to international applicants with strong academic records.",
+  "expected": false
+ },
+ {
+  "id": 6389,
+  "field": "degrees",
+  "value": "['master']",
+  "evidence": "Loughborough University is offering 1 fully funded Chevening Partnership Scholarship for the 2027/28 academic year.",
+  "expected": false
+ },
+ {
+  "id": 2532,
+  "field": "degrees",
+  "value": "['phd']",
+  "evidence": "The European Master in Law, Data and Artificial Intelligence (EMILDAI) is an international interdisciplinary programme offered by six Partner Universities, supported by three Research Associate Partners, and involving more than seventy public and private organisations in the delivery of work placements, seminars, thematic weeks and summer schools.",
+  "expected": false,
+  "note": "把值改錯，確認會擋（碩士改成博士）"
+ },
+ {
+  "id": 28,
+  "field": "how_to_apply",
+  "value": "不用申請，符合條件就一定會拿到這個獎學金（不是「自動列入評選、還要競爭」）",
+  "evidence": "Applicants who submit a complete application before the application deadline are automatically considered for an Erasmus Mundus Joint Master Scholarship. No separate scholarship application is required",
+  "expected": false,
+  "note": "原答案沒存下來，照原文補成「自動給」；自動列入評選不算"
+ }
+]

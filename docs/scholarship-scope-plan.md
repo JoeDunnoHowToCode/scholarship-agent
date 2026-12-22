@@ -458,15 +458,15 @@
   ```
 - [x] `leads add` 只加 `added`、重跑不重複、不動已排除的來源 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k add`
   ```
-  1 passed, 2 deselected in 0.27s
+  1 passed, 2 deselected in 0.05s
   ```
 - [x] `--dry-run` 不寫入，印筆數與預估費用 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k dry_run`
   ```
-  1 passed, 2 deselected in 0.25s
+  1 passed, 2 deselected in 0.13s
   ```
 - [x] `leads missing` 列出名單裡還沒有的提及 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k missing`
   ```
-  1 passed, 2 deselected in 0.32s
+  1 passed, 2 deselected in 0.31s
   ```
 - [x] 名單涵蓋全部提及 -> verify: `cd backend && uv run python -m app.features.scholarships.leads missing`
   ```

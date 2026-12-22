@@ -20,7 +20,6 @@
 | language_requirements | text |  | true |  |  |  |
 | last_verified_at | timestamp with time zone |  | true |  |  |  |
 | name | text |  | false |  |  |  |
-| name_zh | text |  | true |  |  |  |
 | nationalities | text[] | '{}'::text[] | false |  |  |  |
 | nationality_conditions | text |  | true |  |  |  |
 | nationality_scope | varchar(16) | 'unclear'::character varying | false |  |  |  |
@@ -79,7 +78,6 @@ erDiagram
   text language_requirements
   timestamp_with_time_zone last_verified_at
   text name
-  text name_zh
   text__ nationalities
   text nationality_conditions
   varchar_16_ nationality_scope

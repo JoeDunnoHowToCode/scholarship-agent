@@ -11,7 +11,7 @@ const taipeiDay = (days) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/T
 
 // 一筆列表資料；days 是剩幾天截止，null 表示沒有截止日
 const row = (id, days) => ({
-  id, name: `Grant ${String(id).padStart(2, '0')}`, name_zh: null, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'],
+  id, name: `Grant ${String(id).padStart(2, '0')}`, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'],
   status: 'active', stale: false, next_deadline: days === null ? null : `${taipeiDay(days)}T09:59:00Z`,
   deadline_line: days === null ? null : `${taipeiDay(-30)} → ${taipeiDay(days)}（開放中）`, no_date_text: days === null ? '官網沒寫申請日期' : null,
   score: null, category: null, group: null, time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,000', official_url: null, has_unseen_changes: false,

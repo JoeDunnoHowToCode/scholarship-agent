@@ -8,7 +8,7 @@ import { checkLayout } from './check-ui.mjs'
 
 // 名稱故意很長，確認手機上會換行而不是把頁面撐寬
 const row = (id) => ({
-  id, name: `Sample Excellence Scholarship for International Students ${id}`, name_zh: null, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }],
+  id, name: `Sample Excellence Scholarship for International Students ${id}`, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }],
   degrees: ['master', 'phd'], status: 'active', stale: false, next_deadline: '2027-01-08T09:59:00Z', deadline_line: `2026-10-01 → 2027-01-0${id}（開放中）`,
   no_date_text: null, score: 80 + id, category: null, group: 'pass', time_reason: null, unclear: [], failed: [],
   amount_headline: null, official_url: null, has_unseen_changes: false,

@@ -75,7 +75,6 @@ class ScholarshipRow(BaseModel):
 
     id: int
     name: str
-    name_zh: str | None
     provider: str | None
     countries: list[Country]
     degrees: list[str]
@@ -219,14 +218,12 @@ class SiblingOut(BaseModel):
 
     id: int
     name: str
-    name_zh: str | None
 
 
 class ScholarshipDetail(BaseModel):
     id: int
     has_unseen_changes: bool = False
     name: str
-    name_zh: str | None
     provider: str | None
     countries: list[Country]
     degrees: list[str]
@@ -319,11 +316,11 @@ def best_matches(session: Session) -> dict[int, Match]:
 
 
 def keyword_ranking(session: Session, ids: list[int], q: str, english: list[str] | None = None) -> list[int]:
-    """關鍵字比對名稱、中文名稱、提供單位、領域（資料只有 188 筆，不需要全文索引）；名稱裡有的排前面。
+    """關鍵字比對名稱、提供單位、領域（資料只有 188 筆，不需要全文索引）；名稱裡有的排前面。
     english：中文領域對應的英文說法（#112），整個字相符就算，例如 art 不會配到 artificial。"""
     fields_text = func.array_to_string(Scholarship.fields, " ", type_=Text)
     # autoescape：搜尋字裡的 % 和 _ 當成一般字元，不當成萬用字元
-    in_name = or_(Scholarship.name.icontains(q, autoescape=True), Scholarship.name_zh.icontains(q, autoescape=True))
+    in_name = Scholarship.name.icontains(q, autoescape=True)
     elsewhere = or_(Scholarship.provider.icontains(q, autoescape=True), fields_text.icontains(q, autoescape=True))
     for word in english or []:
         # PostgreSQL 的 \m 是字的開頭、\M 是字的結尾；結尾可多一個 s（computer science 也配到 computer sciences）
@@ -412,7 +409,6 @@ def to_row(
     return ScholarshipRow(
         id=row.id,
         name=row.name,
-        name_zh=row.name_zh,
         provider=row.provider,
         countries=country_list(row.countries),
         degrees=list(row.degrees),
@@ -614,7 +610,7 @@ def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
     if row.tie not in ("programme", "school") or row.source_id is None:
         return []
     query = (
-        select(Scholarship.id, Scholarship.name, Scholarship.name_zh, Source.url)
+        select(Scholarship.id, Scholarship.name, Source.url)
         .join(Source, Scholarship.source_id == Source.id)
         .where(
             Scholarship.id != row.id, Scholarship.duplicate_of.is_(None), Scholarship.off_site.is_(False),
@@ -629,7 +625,7 @@ def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
         # 先用網址含網域在資料庫粗篩，再用同一套分組規則精確比對（例如 au.dk 不能把 aau.dk 算進來）
         nearby = session.execute(query.where(Source.url.contains(domain))).all()
         found = [r for r in nearby if scope.school_domain(r.url) == domain][:SIBLING_LIMIT]
-    return [SiblingOut(id=r.id, name=r.name, name_zh=r.name_zh) for r in found]
+    return [SiblingOut(id=r.id, name=r.name) for r in found]
 
 
 @router.get("/{scholarship_id}")
@@ -664,7 +660,7 @@ def read_scholarship(
             degree_conditions=c.get("degree_conditions"),
             quota_evidence=c.get("quota_evidence"),
             degrees_evidence=c.get("degrees_evidence"),
-            issues=flagged.get(c["name"], []),
+            issues=flagged.get(c["name"], []) if is_admin else [],  # 待確認是工作台核對用的，訪客不看（issue #132）
         )
         for c in extracted.get("categories", [])
     ]
@@ -761,7 +757,6 @@ def read_scholarship(
         id=row.id,
         has_unseen_changes=any(c.unseen for c in changes),
         name=row.name,
-        name_zh=row.name_zh,
         provider=row.provider,
         countries=country_list(row.countries),
         degrees=degrees,

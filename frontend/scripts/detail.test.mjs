@@ -14,7 +14,7 @@ const cycle = {
 }
 // 故意放很長的名稱與網址，確認不會把版面撐寬
 const DETAIL = {
-  id: 7, has_unseen_changes: false, name: 'Sample International Postgraduate Research Excellence Scholarship Programme', name_zh: '範例獎學金', provider: '範例機構',
+  id: 7, has_unseen_changes: false, name: 'Sample International Postgraduate Research Excellence Scholarship Programme', provider: '範例機構',
   countries: [{ code: 'FR', name: '法國' }], degrees: ['master', 'phd'], fields: [], coverage: '範例補助內容', amount: null,
   amounts: [{ value: 1200, percent: null, currency: 'EUR', period: 'month', kind: 'living_allowance', applies_to: null, evidence, status: 'supported' }],
   deadline_line: '2026-10-01 → 2027-01-08（開放中）', amount_headline: '每月 €1,200 起', language_requirements: null, other_eligibility: null,

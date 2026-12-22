@@ -53,7 +53,7 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
             {row.name}
           </Link>
         </h3>
-        <p className="text-sm text-muted-foreground">{[row.name_zh, [degrees, row.provider].filter(Boolean).join(" · ")].filter(Boolean).join("｜")}</p>
+        <p className="text-sm text-muted-foreground">{[degrees, row.provider].filter(Boolean).join(" · ")}</p>
         {row.amount_headline && <p className="pt-1 text-[22px] leading-tight font-bold text-brand-text">{row.amount_headline}</p>}
         {(row.stale || row.status === "archived" || groupLabel || (isAdmin && flags.length > 0)) && (
           <div className="flex flex-wrap gap-2 pt-1">

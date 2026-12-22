@@ -76,3 +76,17 @@ def test_apply_backs_up_first_changes_only_the_statuses_and_restore_undoes_it(se
     assert recheck_amounts.run(session, ["--restore", str(backup)]) == 0
     session.refresh(row)
     assert row.extracted == before
+
+
+def test_an_amount_that_used_to_pass_must_not_start_failing(session: Session, tmp_path: Path) -> None:
+    # 原本通過、重算後卻不通過：結束碼非 0，而且整批都不寫
+    worse = add(session, [item(HALF)], ["supported"])
+    fixed = add(session, [item(WAIVED)], ["number_not_in_quote"])
+    backup = tmp_path / "backup.json"
+
+    ids = ["--id", str(worse.id), "--id", str(fixed.id)]
+    assert recheck_amounts.run(session, [*ids, "--apply", "--backup", str(backup)]) == 1
+
+    session.refresh(fixed)
+    assert fixed.extracted["verification"]["amounts"] == ["number_not_in_quote"]
+    assert not backup.exists()

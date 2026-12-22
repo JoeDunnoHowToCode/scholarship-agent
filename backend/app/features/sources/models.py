@@ -39,6 +39,7 @@ class Discovery(enum.StrEnum):
     SEED = "seed"  # 種子
     SEARCH = "search"  # 發掘 agent 搜尋到的
     CATALOGUE = "catalogue"  # 從目錄頁解析出來的（例如 EACEA 的學程網站）
+    LEAD = "lead"  # 從別的網頁上的連結找到的官網（人工名單，scholarships/leads.py）
 
 
 class SourceStatus(enum.StrEnum):

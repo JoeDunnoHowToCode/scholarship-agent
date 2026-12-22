@@ -157,3 +157,16 @@ def test_restore_brings_back_category_warnings_and_reads_old_backups(session: Se
     session.refresh(row)
     assert row.extracted["verification"]["degrees"] == "degree_not_in_quote"
     assert row.extracted["verification"]["categories"] == before
+
+
+def test_report_shows_the_borrowed_sentence_for_a_single_category(
+    session: Session, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # id 4508：只有一個類別、自己沒有證據句，判斷依據是整個獎學金的句子（ADR-046）；報告要印出來才能逐筆核對
+    row = add_with_categories(session, {"Solent": (["master"], "")}, {"Solent": ["degree_not_in_quote:master"]})
+    row.extracted = {**row.extracted, "degrees_evidence": "Solent Postgraduate Taught International Excellence Scholarship"}
+    session.flush()
+
+    assert recheck_degrees.run(session, ["--id", str(row.id)]) == 0
+
+    assert "degree_not_in_quote:master\t-\t（整個獎學金的）Solent Postgraduate Taught" in capsys.readouterr().out

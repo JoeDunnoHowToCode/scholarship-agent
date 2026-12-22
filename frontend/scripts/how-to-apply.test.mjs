@@ -15,7 +15,7 @@ const DETAIL = {
   nationality_evidence: null, nationality_check: null, degrees_evidence: null, degrees_check: null, official_url: null,
   status: 'active', stale: false, last_verified_at: null, categories: [], cycles: [], summary: [], offered: 'unclear',
   offered_evidence: null, next_cycle_note: null, next_cycle_evidence: null, other_dates: [], requirements: [], scores: [],
-  changes: [], other_scholarships: [],
+  changes: [], tie: null, tie_owner: null, siblings: [],
 }
 const VISITOR = { authenticated: false, user: null, auth_mode: 'google' }
 const OWNER = { authenticated: true, user: { id: 1, email: 'owner@example.com', role: 'admin' }, auth_mode: 'google' }

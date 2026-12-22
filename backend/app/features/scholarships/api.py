@@ -23,7 +23,14 @@ from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
 from app.features.pipeline import breaker
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
-from app.features.scholarships import amounts, countries, groups, rules, search_words
+from app.features.scholarships import (
+    amounts,
+    countries,
+    groups,
+    rules,
+    scope,
+    search_words,
+)
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -39,7 +46,7 @@ from app.features.scholarships.schemas import Degree
 from app.features.search.find import find, next_deadline
 from app.features.search.fusion import rrf
 from app.features.search_misses.service import record_miss
-from app.features.sources.models import Snapshot
+from app.features.sources.models import Snapshot, Source
 from app.shared.db import get_session
 from app.shared.settings import settings
 
@@ -86,6 +93,8 @@ class ScholarshipRow(BaseModel):
     amount_headline: str | None  # 大概的金額，例如「每月 1,400 EUR」；只看核對通過的（ADR-070）
     official_url: str | None
     has_unseen_changes: bool = False
+    tie: Literal["portable", "school", "programme", "unclear"] | None = None  # 綁在哪（scope.py）；還沒判斷是 None
+    tie_owner: str | None = None  # 綁在誰身上：跟人走＝提供者、綁學校＝學校、綁學程＝學程名
 
 
 class Understood(BaseModel):
@@ -205,11 +214,12 @@ class SeenOut(BaseModel):
     seen_at: datetime
 
 
-class OtherScholarshipOut(BaseModel):
-    """同一個官方網頁提到的其他獎學金（4C-1，修改 ADR-108）：只列名稱與原文，不另外花 AI 抽取。"""
+class SiblingOut(BaseModel):
+    """同學程或同校看得到的其他獎學金（issue #127，取代 4C-1 的純文字清單）：前端連到它的詳細頁。"""
 
+    id: int
     name: str
-    evidence: str | None = None
+    name_zh: str | None
 
 
 class ScholarshipDetail(BaseModel):
@@ -257,7 +267,9 @@ class ScholarshipDetail(BaseModel):
     requirements: list[RequirementOut]
     scores: list[ScoreOut]
     changes: list[ChangeOut]
-    other_scholarships: list[OtherScholarshipOut] = []
+    tie: Literal["portable", "school", "programme", "unclear"] | None = None
+    tie_owner: str | None = None
+    siblings: list[SiblingOut] = []  # 綁學程＝同來源、綁學校＝同網域組的其他卡；跟人走、不確定是空的
 
 
 def country_list(codes: list[str]) -> list[Country]:
@@ -375,11 +387,25 @@ def unseen_scholarship_ids(session: Session, scholarship_ids: list[int], today: 
     return unseen
 
 
+def tie_owner(row: Scholarship, programme_name: str | None) -> str | None:
+    """卡片小字「綁在誰身上」：綁學程用學程名（來源名稱）；跟人走、綁學校用提供者；不確定不寫（計畫「介面」）。"""
+    if row.tie == "programme":
+        return programme_name
+    return row.provider if row.tie in ("portable", "school") else None
+
+
+def programme_names(session: Session, rows: list[Scholarship]) -> dict[int, str]:
+    """綁學程的卡的來源 id → 來源名稱（學程名），一次查完，避免每張卡各查一次。"""
+    ids = {row.source_id for row in rows if row.tie == "programme" and row.source_id}
+    return dict(session.execute(select(Source.id, Source.name).where(Source.id.in_(ids))).tuples().all()) if ids else {}
+
+
 def to_row(
     row: Scholarship, match: Match | None, today: date, nationality: str | None, now: datetime,
     last_seen: datetime | None = None,
     has_unseen_changes: bool = False,
     workbench: bool = False,
+    programme_name: str | None = None,
 ) -> ScholarshipRow:
     time_check = match.checks["time"] if match else None
     shown = card_cycle(list(row.cycles), nationality)
@@ -404,6 +430,8 @@ def to_row(
         amount_headline=amounts.headline(amount_items(row.extracted)),
         official_url=row.official_url,
         has_unseen_changes=has_unseen_changes,
+        tie=row.tie,
+        tie_owner=tie_owner(row, programme_name),
     )
 
 
@@ -411,7 +439,8 @@ def listed_countries(session: Session) -> list[str]:
     """列表裡（代表的、沒封存的）出現過的留學國家；和列表頁國家選單的選項一樣。"""
     code = func.unnest(Scholarship.countries)
     query = select(code).where(
-        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED
+        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED,
+        Scholarship.off_site.is_(False),
     )
     return list(session.scalars(query.distinct()))
 
@@ -433,7 +462,8 @@ def cycle_filter(open_only: bool, deadline_after: date | None, deadline_before: 
 def count_alone(session: Session, kind: str, value: str, english: list[str]) -> int:
     """只套一個條件（不含已封存）時有幾筆；搜尋字只走關鍵字，不呼叫付費的語意搜尋。"""
     query = select(Scholarship.id).where(
-        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED
+        Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED,
+        Scholarship.off_site.is_(False),
     )
     if kind == "country":
         query = query.where(literal(value) == any_(Scholarship.countries))
@@ -463,6 +493,7 @@ def list_scholarships(
     deadline_after: date | None = None,
     deadline_before: date | None = None,
     archived: bool = False,
+    tie: Literal["portable", "school", "programme"] | None = None,
     user: OptionalUser = None,
 ) -> ScholarshipList:
     """archived：預設不列已封存的，True 才列（ADR-106）。
@@ -471,7 +502,7 @@ def list_scholarships(
     is_admin = user is not None and user.role == "admin"
     # 搜不到排行（issue #118）要看訪客「打的字」與「自己選的篩選」，所以在 #112 改寫 q、國家、學位之前先記下
     typed_q = q
-    only_query = not (country or degree or deadline_after or deadline_before or archived)
+    only_query = not (country or degree or deadline_after or deadline_before or archived or tie)
     understood = None
     if q and q.strip():
         # 搜尋字裡的國家、學位變成篩選，剩下的字才做關鍵字搜尋（#112）
@@ -482,8 +513,8 @@ def list_scholarships(
         q = understood.q
     query = (
         select(Scholarship)
-        # 只看代表的那筆（ADR-048），而且是從來源抽出來的
-        .where(Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None))
+        # 只看代表的那筆（ADR-048），而且是從來源抽出來的；線索卡（off_site）等找到官網才出現（決定 4=A）
+        .where(Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.off_site.is_(False))
         .options(selectinload(Scholarship.cycles))
     )
     if not archived:
@@ -492,6 +523,8 @@ def list_scholarships(
         query = query.where(literal(country.upper()) == any_(Scholarship.countries))
     if degree:
         query = query.where(literal(degree) == any_(Scholarship.degrees))
+    if tie:
+        query = query.where(Scholarship.tie == tie)  # 綁在哪：跟人走、綁學校、綁學程（不確定的不給篩）
     # 套申請期條件前的範圍：「只看開放中」下搜不到時，用它確認全站是不是真的沒有（issue #118）
     without_cycle_filter = query
     if open_only or deadline_after or deadline_before:
@@ -505,6 +538,7 @@ def list_scholarships(
     semantic = False
     seen = last_seen_by_source(session, [r.source_id for r in found.values() if r.no_date_reason == "unreachable" and r.source_id])
     unseen_ids = unseen_scholarship_ids(session, list(found), today) if is_admin else set()
+    programmes = programme_names(session, list(found.values()))
     if q and q.strip():
         keyword = keyword_ranking(session, list(found), q.strip(), understood.fields if understood else None)
         if is_admin:
@@ -516,13 +550,14 @@ def list_scholarships(
         rows = [
             to_row(found[scholarship_id], best.get(scholarship_id), today, nationality, now,
                    seen.get(found[scholarship_id].source_id or 0),
-                   scholarship_id in unseen_ids, workbench=is_admin)
+                   scholarship_id in unseen_ids, workbench=is_admin,
+                   programme_name=programmes.get(found[scholarship_id].source_id or 0))
             for scholarship_id in ranked
         ]
     else:
         rows = [
             to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids,
-                   workbench=is_admin)
+                   workbench=is_admin, programme_name=programmes.get(row.source_id or 0))
             for row in found.values()
         ]
         if is_admin:
@@ -570,6 +605,33 @@ def list_scholarships(
     )
 
 
+SIBLING_LIMIT = 20
+
+
+def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
+    """同學程（同一個來源）或同校（同網域組，scope.school_domain）列表看得到的其他卡，依 id 排、最多 20 張。
+    跟人走不屬於哪所學校或學程，不列（決定 3：不寫「哪些學校也提到它」）。"""
+    if row.tie not in ("programme", "school") or row.source_id is None:
+        return []
+    query = (
+        select(Scholarship.id, Scholarship.name, Scholarship.name_zh, Source.url)
+        .join(Source, Scholarship.source_id == Source.id)
+        .where(
+            Scholarship.id != row.id, Scholarship.duplicate_of.is_(None), Scholarship.off_site.is_(False),
+            Scholarship.status != ScholarshipStatus.ARCHIVED,
+        )
+        .order_by(Scholarship.id)
+    )
+    if row.tie == "programme":
+        found = session.execute(query.where(Scholarship.source_id == row.source_id).limit(SIBLING_LIMIT)).all()
+    else:
+        domain = scope.school_domain(session.get_one(Source, row.source_id).url)
+        # 先用網址含網域在資料庫粗篩，再用同一套分組規則精確比對（例如 au.dk 不能把 aau.dk 算進來）
+        nearby = session.execute(query.where(Source.url.contains(domain))).all()
+        found = [r for r in nearby if scope.school_domain(r.url) == domain][:SIBLING_LIMIT]
+    return [SiblingOut(id=r.id, name=r.name, name_zh=r.name_zh) for r in found]
+
+
 @router.get("/{scholarship_id}")
 def read_scholarship(
     scholarship_id: int,
@@ -580,6 +642,13 @@ def read_scholarship(
     row = session.scalars(
         select(Scholarship).where(Scholarship.id == scholarship_id).options(selectinload(Scholarship.cycles))
     ).first()
+    if row is not None and row.off_site:
+        # 線索卡（決定 4=A）：有官網那張代表就改給代表的內容（回傳的 id 不同，前端據此換網址）；沒有就當作不存在
+        representative = row.duplicate_of
+        row = None if representative is None else session.scalars(
+            select(Scholarship).where(Scholarship.id == representative, Scholarship.off_site.is_(False))
+            .options(selectinload(Scholarship.cycles))
+        ).first()
     if row is None:
         raise HTTPException(status_code=404, detail="找不到這筆獎學金")
     extracted = row.extracted
@@ -736,11 +805,9 @@ def read_scholarship(
         requirements=requirements,
         scores=scores,
         changes=changes,
-        other_scholarships=[
-            OtherScholarshipOut(name=o["name"], evidence=o.get("evidence"))
-            for o in extracted.get("other_scholarships", [])
-            if o.get("name")
-        ],
+        tie=row.tie,
+        tie_owner=tie_owner(row, programme_names(session, [row]).get(row.source_id or 0)),
+        siblings=siblings_of(session, row),
     )
 
 

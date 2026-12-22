@@ -23,7 +23,7 @@ const DETAIL = {
   official_url: 'https://www.example.org/a/very/long/path/without/any/break/application-form-2027', status: 'active', stale: false,
   last_verified_at: '2026-12-14T02:00:00Z', categories: [], cycles: [cycle, { ...cycle, status: 'closed' }], summary: [], offered: 'yes', offered_evidence: null,
   next_cycle_note: null, next_cycle_evidence: null, other_dates: [], requirements: [{ doc_type: 'cv', details: null, required: true, count: null, category: null, evidence }],
-  scores: [], changes: [], other_scholarships: [],
+  scores: [], changes: [], tie: null, tie_owner: null, siblings: [],
 }
 
 let browser, app

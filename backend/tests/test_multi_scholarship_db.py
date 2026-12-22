@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -99,9 +100,10 @@ class MultiLLM(FakeLLM):
         return super().extract(prompt, schema)
 
 
-def test_other_scholarships_are_listed_on_detail_without_focus_extraction(tmp_path: Path) -> None:
+def test_other_scholarships_are_kept_without_focus_extraction(tmp_path: Path) -> None:
     """2026-12-14 使用者選 4C-1（修改 ADR-108）：不再用 focus 另外花錢抽同頁其他獎學金，
-    改在詳情 API 回傳 other_scholarships 清單；既有同頁獎學金原樣保留，不封存。"""
+    只在抽取結果保存 other_scholarships 清單（PR 3 找官網用；詳細頁改列 siblings，issue #127）；
+    既有同頁獎學金原樣保留，不封存。"""
     session = SessionLocal()
     try:
         source = source_with_page(session, tmp_path)
@@ -109,8 +111,7 @@ def test_other_scholarships_are_listed_on_detail_without_focus_extraction(tmp_pa
         extract_source(session, llm, source)
         rows = {row.key: row for row in session.scalars(select(Scholarship).where(Scholarship.source_id == source.id))}
         assert sorted(rows) == ["main"]
-        detail = api.read_scholarship(rows["main"].id, session)
-        assert [(o.name, o.evidence) for o in detail.other_scholarships] == [
+        assert [(o["name"], o["evidence"]) for o in rows["main"].extracted["other_scholarships"]] == [
             ("Regional Grant", "Regional Grant is also offered"),
         ]
         # 既有同頁其他獎學金原樣保留，即使新版頁面的清單沒再列出也不自動封存
@@ -229,3 +230,85 @@ def test_award_keys_match_without_generic_words() -> None:
     assert same_award("asiatopupscholarships", "asiascholarships") is True
     assert same_award("centralasiatopupscholarships", "asiascholarships") is False  # 中亞和亞洲是不同的名額
     assert same_award("latinamericascholarships", "latinamericascholarship") is True
+
+
+def visible_card(session: Session, source: Source, key: str, tie: str, **change: Any) -> Scholarship:
+    row = scholarship(source.id, key)
+    row.tie = tie
+    for field, value in change.items():
+        setattr(row, field, value)
+    session.add(row)
+    session.flush()
+    return row
+
+
+def new_source(session: Session, url: str) -> Source:
+    source = Source(name=f"Test {url}", url=url, kind=SourceKind.UNIVERSITY)
+    session.add(source)
+    session.flush()
+    return source
+
+
+def test_programme_detail_lists_the_other_visible_cards_of_the_same_programme() -> None:
+    # 同學程＝同一個來源；看不到的（重複、封存、線索卡）不列
+    session = SessionLocal()
+    try:
+        site = new_source(session, "https://test-siblings-programme.example/")
+        main = visible_card(session, site, "main", "programme")
+        other = visible_card(session, site, "partialgrant", "programme", name_zh="部分獎學金")
+        visible_card(session, site, "copy", "programme", duplicate_of=main.id)
+        visible_card(session, site, "old", "programme", status=ScholarshipStatus.ARCHIVED)
+        visible_card(session, site, "lead", "portable", off_site=True)
+        visible_card(session, new_source(session, "https://test-siblings-elsewhere.example/"), "main", "programme")
+        detail = api.read_scholarship(main.id, session)
+        assert [(s.id, s.name, s.name_zh) for s in detail.siblings] == [(other.id, "Test partialgrant", "部分獎學金")]
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_school_detail_lists_cards_from_the_same_school_domain_up_to_20() -> None:
+    # 同校＝同網域組（education.test-siblings.ac.uk 和 www.test-siblings.ac.uk 是同一所）；最多 20 張
+    session = SessionLocal()
+    try:
+        main = visible_card(session, new_source(session, "https://education.test-siblings.ac.uk/fees"), "main", "school")
+        same = [
+            visible_card(session, new_source(session, f"https://www.test-siblings.ac.uk/s{n}"), "main", "school")
+            for n in range(21)
+        ]
+        visible_card(session, new_source(session, "https://www.test-other-siblings.ac.uk/"), "main", "school")
+        detail = api.read_scholarship(main.id, session)
+        assert [s.id for s in detail.siblings] == [row.id for row in same[:20]]
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_portable_detail_has_no_siblings() -> None:
+    # 跟人走不屬於哪一所學校或學程；決定 3：不寫「哪些學校也提到它」
+    session = SessionLocal()
+    try:
+        site = new_source(session, "https://test-siblings-portable.example/")
+        main = visible_card(session, site, "main", "portable")
+        visible_card(session, site, "other", "portable")
+        assert api.read_scholarship(main.id, session).siblings == []
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_opening_a_lead_card_shows_its_official_card_or_404() -> None:
+    # 決定 4=A：線索卡（off_site）有代表（官網那張）就給代表的內容，前端再把網址換成代表的；沒有代表就和不存在一樣
+    session = SessionLocal()
+    try:
+        official = visible_card(session, new_source(session, "https://test-lead-official.example/"), "main", "portable")
+        lead_site = new_source(session, "https://test-lead-page.example/")
+        found = visible_card(session, lead_site, "chevening", "portable", off_site=True, duplicate_of=official.id)
+        alone = visible_card(session, lead_site, "aziz", "portable", off_site=True)
+        assert api.read_scholarship(found.id, session).id == official.id
+        with pytest.raises(HTTPException) as missing:
+            api.read_scholarship(alone.id, session)
+        assert missing.value.status_code == 404
+    finally:
+        session.rollback()
+        session.close()

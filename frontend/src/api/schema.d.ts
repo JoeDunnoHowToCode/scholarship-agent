@@ -847,16 +847,6 @@ export interface components {
             evidence: string | null;
         };
         /**
-         * OtherScholarshipOut
-         * @description 同一個官方網頁提到的其他獎學金（4C-1，修改 ADR-108）：只列名稱與原文，不另外花 AI 抽取。
-         */
-        OtherScholarshipOut: {
-            /** Name */
-            name: string;
-            /** Evidence */
-            evidence?: string | null;
-        };
-        /**
          * ProfileIn
          * @description API 與指令收到的個人資料；國籍、想讀的學位必填，其他選填（ADR-055）。
          */
@@ -1055,11 +1045,15 @@ export interface components {
             scores: components["schemas"]["ScoreOut"][];
             /** Changes */
             changes: components["schemas"]["ChangeOut"][];
+            /** Tie */
+            tie?: ("portable" | "school" | "programme" | "unclear") | null;
+            /** Tie Owner */
+            tie_owner?: string | null;
             /**
-             * Other Scholarships
+             * Siblings
              * @default []
              */
-            other_scholarships: components["schemas"]["OtherScholarshipOut"][];
+            siblings: components["schemas"]["SiblingOut"][];
         };
         /** ScholarshipList */
         ScholarshipList: {
@@ -1124,6 +1118,10 @@ export interface components {
              * @default false
              */
             has_unseen_changes: boolean;
+            /** Tie */
+            tie?: ("portable" | "school" | "programme" | "unclear") | null;
+            /** Tie Owner */
+            tie_owner?: string | null;
         };
         /**
          * ScoreOut
@@ -1190,6 +1188,18 @@ export interface components {
             /** Cap Limit Ntd */
             cap_limit_ntd: number;
             breaker: components["schemas"]["BreakerOut"];
+        };
+        /**
+         * SiblingOut
+         * @description 同學程或同校看得到的其他獎學金（issue #127，取代 4C-1 的純文字清單）：前端連到它的詳細頁。
+         */
+        SiblingOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Name Zh */
+            name_zh: string | null;
         };
         /** SourceToggle */
         SourceToggle: {
@@ -1451,6 +1461,7 @@ export interface operations {
                 deadline_after?: string | null;
                 deadline_before?: string | null;
                 archived?: boolean;
+                tie?: ("portable" | "school" | "programme") | null;
             };
             header?: never;
             path?: never;

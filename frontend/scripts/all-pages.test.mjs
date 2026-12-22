@@ -19,7 +19,7 @@ const detail = {
   other_eligibility: null, how_to_apply: 'unclear', how_to_apply_evidence: null, how_to_apply_check: null, no_date_text: null, nationality_groups: [],
   nationality_scope: 'all', nationalities: [], nationality_conditions: null, nationality_evidence: null, nationality_check: null, degrees_evidence: null,
   degrees_check: null, official_url: 'https://www.example.org/apply', status: 'active', stale: false, last_verified_at: null, categories: [], cycles: [], summary: [],
-  offered: 'yes', offered_evidence: null, next_cycle_note: null, next_cycle_evidence: null, other_dates: [], requirements: [], scores: [], changes: [], other_scholarships: [],
+  offered: 'yes', offered_evidence: null, next_cycle_note: null, next_cycle_evidence: null, other_dates: [], requirements: [], scores: [], changes: [], tie: null, tie_owner: null, siblings: [],
 }
 const API = {
   '/api/scholarships': { rows: [row], scores_outdated: false, semantic: false },

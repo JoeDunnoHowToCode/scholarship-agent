@@ -435,10 +435,42 @@
 
 ### PR 4：API＋詳細頁
 
-- [ ] 列表排除 `off_site`、`tie` 篩選、`tie_owner` -> verify: `cd backend && uv run pytest tests/test_scholarship_labels_db.py -q -k tie`
-- [ ] 詳細頁 `siblings` 同校／同學程；`off_site` 卡導向代表或 404 -> verify: `cd backend && uv run pytest tests/test_multi_scholarship_db.py -q`
-- [ ] 詳細頁「同校／同學程的其他獎學金」可點、型別重產、建置、截圖 -> verify: `cd frontend && npm run gen:api && npm test -- ScholarshipDetail && npm run build`
-- [ ] PR 4 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app && cd ../frontend && npm test && npm run build`
+（issue #127、PR #130；2026-12-21）
+
+- [x] 列表排除 `off_site`、`tie` 篩選、`tie_owner` -> verify: `cd backend && uv run pytest tests/test_scholarship_labels_db.py -q -k tie`
+  ```
+  3 passed, 2 deselected, 1 warning in 2.00s
+  ```
+- [x] 詳細頁 `siblings` 同校／同學程；`off_site` 卡導向代表或 404 -> verify: `cd backend && uv run pytest tests/test_multi_scholarship_db.py -q`
+  ```
+  12 passed, 1 warning in 1.16s
+  ```
+- [x] 詳細頁「同校／同學程的其他獎學金」可點、型別重產、建置、截圖 -> verify: `cd frontend && npm run gen:api && npm test -- ScholarshipDetail && npm run build`
+  ```
+  🚀 openapi.json → src/api/schema.d.ts [104.6ms]
+        Tests  13 passed (13)
+  ✓ built in 339ms
+  ```
+  gen:api 後 `git status` 沒有變更（型別已是最新）。截圖：`.screenshots/pr-130/`（#6135 同校、#5679 同學程、#3898 線索卡換成 #2；訪客模式，沒有評分與個人資料）。
+- [x] PR 4 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app && cd ../frontend && npm test && npm run build`
+  ```
+  FAILED tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database
+  1 failed, 587 passed, 2 warnings in 23.05s
+  All checks passed!
+  Success: no issues found in 145 source files
+   Test Files  12 passed (12)
+        Tests  67 passed (67)
+  ✓ built in 293ms
+  ```
+  唯一失敗和這次無關：測試拿本機資料庫第一個來源（#24887，`enabled=False`、`status=rejected`）來排程，本機資料造成；這個 PR 的程式只改 `api.py`，該測試沒用到。CI 結果見 PR。
+
+PR 4 Agent 自行決定：
+
+1. 「導向代表」做法：API 直接回代表卡的內容（`id` 不同），前端看到 `id` 和網址不同就用 `replace` 換網址；不用 HTTP 307（前端 fetch 會自動跟過去，但網址不會變）。代表本身也是線索卡時回 404。
+2. `tie_owner`：綁學校用提供者（來源名稱多半是獎學金名，不是校名，2026-12-21 唯讀查本機確認）；綁學程用來源名稱；跟人走用提供者；不確定不寫。
+3. 國家選單（`listed_countries`）與 0 筆建議的筆數（`count_alone`）也排除線索卡，和列表同一個範圍；選了 `tie` 也算自己選了篩選，0 筆時不記成搜不到的字。
+4. 同校 `siblings` 不限 `tie`，同網域組看得到的卡都列；跟人走、不確定的卡沒有 `siblings`。先用「網址含網域」在資料庫粗篩，再用 `scope.school_domain` 精確比對。
+5. 詳細頁同校卡的連結不帶 `fromList`，按「回列表」直接到列表頁。
 
 ### PR 5：列表標籤與篩選＋截圖
 

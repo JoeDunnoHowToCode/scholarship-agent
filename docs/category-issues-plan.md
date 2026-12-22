@@ -122,3 +122,4 @@
 1. `tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database` 任務說明寫本機會失敗，2026-12-22 在本機實際是通過的（基準線 593 passed、0 失敗）。
 2. 備份檔格式：一筆現在可能同時改 `degrees` 與 `categories`，所以備份的值從字串 `"degree_not_in_quote"` 改成「改之前的欄位」，例如 `{"degrees": "degree_not_in_quote", "categories": {…}}`，只放有改的欄位。因此 `test_apply_backs_up_first_and_restore_undoes_it` 裡「備份檔內容」那一行斷言要跟著改（檢查沒有變鬆，還是逐字比對整個檔）。`--restore` 仍然看得懂 #121 的舊備份（main checkout 有一份 118 筆的）。
 3. 同一筆裡有兩個同名類別時（`verification["categories"]` 以名稱當鍵，分不出是哪一個），兩個的學位問題合併計算：寧可多報、因倒退而拒絕寫入，也不要漏掉警告。
+4. 只有一個類別時，判斷會借用整個獎學金的證據句（ADR-046）。逐筆看報告時發現有 7 類的警告消失、但印出的證據句看不出原因（2432、2462、3826、4508、6164、6177、6179），查證後判斷正確，是報告漏印借用的句子；補測試與修正（紅燈 1 failed, 6 passed；綠燈 7 passed）。

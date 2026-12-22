@@ -59,6 +59,9 @@ def category_lines(row: Scholarship, old: dict[str, list[str]], new: dict[str, l
     """有變的類別各一行：id、類別名稱、改之前、改之後、證據句。"""
     evidence = {c["name"]: " ".join((c.get("degrees_evidence") or "").split())
                 for c in row.extracted.get("categories", [])}
+    if len(evidence) == 1:  # 只有一個類別時也會看整個獎學金的證據句（ADR-046），一起印出來才能核對
+        whole = " ".join((row.extracted.get("degrees_evidence") or "").split())
+        evidence = {name: text if whole == text else f"{text}（整個獎學金的）{whole}" for name, text in evidence.items()}
     return [
         f"{row.id}\t{name}\t{','.join(old.get(name, [])) or '-'}\t{','.join(new.get(name, [])) or '-'}\t{evidence[name]}"
         for name in evidence if old.get(name, []) != new.get(name, [])

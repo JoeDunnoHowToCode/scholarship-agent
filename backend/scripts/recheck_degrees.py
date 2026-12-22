@@ -7,7 +7,7 @@ verification["categories"] 裡每一類的 degree_not_in_quote（issue #132）�
   uv run python scripts/recheck_degrees.py --restore 檔案   用備份檔還原
 
 規則通過就記成 supported；這裡只重跑程式規則那一關，不重跑引用與 AI 關卡（計畫禁止呼叫 AI）。
-原本通過、新規則卻不通過的列（倒退）只要有一筆，就以結束碼 1 結束，什麼都不寫。
+原本通過、新規則卻不通過的列，或某一類多出新的學位警告（倒退），只要有一筆，就以結束碼 1 結束，什麼都不寫。
 """
 
 import argparse
@@ -75,11 +75,12 @@ def run(session: Session, argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     if args.restore:
-        saved: dict[str, str] = json.loads(args.restore.read_text(encoding="utf-8"))
-        for key, status in saved.items():
+        saved: dict[str, str | dict[str, Any]] = json.loads(args.restore.read_text(encoding="utf-8"))
+        for key, old_values in saved.items():
             row = session.get(Scholarship, int(key))
             if row is not None:
-                set_verification(row, {"degrees": status})
+                # issue #120 那次的備份只存學位狀態的字串
+                set_verification(row, {"degrees": old_values} if isinstance(old_values, str) else old_values)
         session.flush()
         print(f"已還原 {len(saved)} 筆")
         return 0
@@ -90,6 +91,7 @@ def run(session: Session, argv: list[str]) -> int:
     changes: dict[int, tuple[Scholarship, str]] = {}
     regressions = []
     category_changes: dict[int, tuple[Scholarship, dict[str, list[str]]]] = {}
+    category_regressions = 0
     lines: list[str] = []
     print("id\t改之前\t改之後\t證據句支持\t證據句")
     for row in session.scalars(query):
@@ -100,6 +102,8 @@ def run(session: Session, argv: list[str]) -> int:
         if old_categories != new_categories:
             category_changes[row.id] = (row, new_categories)
             lines += category_lines(row, old_categories, new_categories)
+            category_regressions += sum(
+                any(i not in old_categories.get(name, []) for i in issues) for name, issues in new_categories.items())
         old = verification.get("degrees")
         if old not in ("supported", "degree_not_in_quote"):
             continue  # 沒值、沒引用、引用不在原文、AI 判斷的：不是學位規則決定的，不重算
@@ -116,9 +120,9 @@ def run(session: Session, argv: list[str]) -> int:
     print("\nid\t類別名稱\t改之前\t改之後\t證據句")
     for line in lines:
         print(line)
-    print(f"類別警告有變的 {len(lines)} 類（{len(category_changes)} 筆獎學金）")
-    if regressions:
-        print("有原本通過、改後不通過的列，不寫入")
+    print(f"類別警告有變的 {len(lines)} 類（{len(category_changes)} 筆獎學金）；倒退 {category_regressions} 類")
+    if regressions or category_regressions:
+        print("有原本通過、改後不通過的列或類別，不寫入")
         return 1
     if not args.apply:
         print("只出報告（--dry-run）；要寫入請加 --apply")
@@ -126,7 +130,10 @@ def run(session: Session, argv: list[str]) -> int:
     backup = args.backup or BACKUP_DIR / f"recheck-degrees-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.json"
     backup.parent.mkdir(parents=True, exist_ok=True)
     # 先備份舊值，再寫入
-    backup.write_text(json.dumps({str(i): old for i, (_, old) in changes.items()}, ensure_ascii=False), encoding="utf-8")
+    saved_values: dict[str, dict[str, Any]] = {str(i): {"degrees": old} for i, (_, old) in changes.items()}
+    for i, (row, _) in category_changes.items():
+        saved_values.setdefault(str(i), {})["categories"] = row.extracted["verification"].get("categories", {})
+    backup.write_text(json.dumps(saved_values, ensure_ascii=False), encoding="utf-8")
     for row, _ in changes.values():
         set_verification(row, {"degrees": "supported"})
     for row, new_categories in category_changes.values():

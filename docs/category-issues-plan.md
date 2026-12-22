@@ -71,11 +71,24 @@
 
 ## 7. 檢查清單
 
-- [ ] 抽出前完整測試結果 -> verify: `cd backend && uv run pytest -q`
-- [ ] 抽出每一類的學位檢查函式，`category_issues` 結果不變；入學條件句在類別也算碩士 -> verify: `cd backend && uv run pytest tests/test_verify.py -q`
+- [x] 抽出前完整測試結果 -> verify: `cd backend && uv run pytest -q`
+  ```
+  593 passed, 2 warnings in 12.77s
+  ```
+- [x] 抽出每一類的學位檢查函式，`category_issues` 結果不變；入學條件句在類別也算碩士 -> verify: `cd backend && uv run pytest tests/test_verify.py -q`
+  ```
+  紅燈：1 failed, 11 passed（module 'verify' has no attribute 'category_degree_issues'）
+  綠燈：12 passed in 0.09s
+  ```
 - [ ] 重算程式重算類別的學位警告，`name_*`、`quota_*` 不動，沒問題的類別從字典拿掉 -> verify: `cd backend && uv run pytest tests/test_recheck_degrees.py -q`
 - [ ] 類別多出新的學位警告就算倒退、拒絕寫入；`--apply` 先備份類別結果，`--restore` 還原 -> verify: `cd backend && uv run pytest tests/test_recheck_degrees.py -q`
 - [ ] 訪客的類別 `issues` 是空清單，工作台照舊 -> verify: `cd backend && uv run pytest tests/test_detail_degrees_db.py -q`
 - [ ] `name_too_long` 顯示「類別名稱太長，可能把資格說明當成了名稱，請看原文」 -> verify: `cd frontend && npm test`
 - [ ] 對目前 DB 跑 `--dry-run`，報告附在 PR：類別警告消失約 160 個、0 倒退 -> verify: `cd backend && uv run python scripts/recheck_degrees.py --dry-run`
 - [ ] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
+
+## 8. Agent 自行決定與實作發現
+
+1. `tests/test_unreachable_db.py::test_three_failed_days_on_the_real_database` 任務說明寫本機會失敗，2026-12-22 在本機實際是通過的（基準線 593 passed、0 失敗）。
+2. 備份檔格式：一筆現在可能同時改 `degrees` 與 `categories`，所以備份的值從字串 `"degree_not_in_quote"` 改成「改之前的欄位」，例如 `{"degrees": "degree_not_in_quote", "categories": {…}}`，只放有改的欄位。因此 `test_apply_backs_up_first_and_restore_undoes_it` 裡「備份檔內容」那一行斷言要跟著改（檢查沒有變鬆，還是逐字比對整個檔）。`--restore` 仍然看得懂 #121 的舊備份（main checkout 有一份 118 筆的）。
+3. 同一筆裡有兩個同名類別時（`verification["categories"]` 以名稱當鍵，分不出是哪一個），兩個的學位問題合併計算：寧可多報、因倒退而拒絕寫入，也不要漏掉警告。

@@ -56,10 +56,10 @@ def numbers_in(text: str) -> set[float]:
 # 剩下的字只要有一點像部分減免、有條件或否定，就不放行；寧可多警告，也不把部分減免當成全免。
 _FEE = r"(?:tuition|participation|(?:programme |program )?fees?\b)"
 _CURRENCY = r"(?:[€£$]|\b(?:EUR|GBP|USD|CHF|DKK|SEK|NOK|euros?|pounds?)\b)"
-_MONEY = rf"(?:up to )?{_CURRENCY}? ?~?\d[\d.,]* ?{_CURRENCY}?"
+_MONEY = rf"(?:up to )?{_CURRENCY}? ?~?\d[\d.,]*(?: \d{{3}})* ?{_CURRENCY}?"
 _LIVING_MONEY = re.compile(
     rf"{_MONEY} ?(?:per month|/ ?month|a month|monthly|(?:towards|for) living)"
-    rf"|monthly (?:allowance|stipend|scholarship) of {_MONEY}", re.IGNORECASE)
+    rf"|monthly (?:allowance|stipend|scholarship) of {_MONEY}|{_MONEY} ?(?=\+ ?fee waiv)", re.IGNORECASE)
 # 不用付：do not (have to) pay fees、not be charged tuition fees、pay no tuition fees、No tuition fees
 _NOT_PAY = re.compile(
     rf"(?:(?:\bnot|n't) (?:be |have to |need to |required to )?(?:pay|charged)(?: for)?|\bpay no)"
@@ -72,11 +72,11 @@ _DOUBT = re.compile(
     r"|\breduced|\bdown to|\bdiscount|\bdifference|\bsurcharge|\bdeposit|\bexcept|\bunless|\bup to (?!\w+ (?:years|months|semesters"
     r"|applicants|students|places)\b)|\bmaximum of (?!\w+ (?:years|months|semesters)\b)"
     rf"|\b(?:contribut\w+ to|towards?) (?:(?:the|your|their) )?{_FEE}"
-    r"|\b(?:for|in|during) (?:the|your) first (?:year|semester)|\bfor (?:one|1|a single) (?:year|semester|term)\b"  # 只免一段時間
+    r"|\b(?:for|in|during|of) (?:the|your) first (?:year|semester)|\bfor (?:one|1|a single) (?:year|semester|term)\b"  # 只免一段時間
     r"|\badditional|\bextra\b|\bworth\b|\bvalued at|\d[.,]\d{3}|\b(?!20\d\d\b)\d{4,}"  # 寫了金額；20xx 是年份
     r"|\bbut pay|\bby (?:the )?(?:student|applicant|candidate)s?\b|\bwithout (?!a scholarship)"
     r"|\bnot\b|n't\b|\bcannot\b|\bno\b|\bnever\b"  # 否定
-    r"|\b(?:can|may|might|could) be\b|\bmust\b|\b(?:have|has|need|required) to pay|\bshould pay"  # 有條件、要自己付
+    r"|\b(?:can|may|might|could) be (?:\w+ )?(?:waived|covered|exempt\w*|paid)|\bmust\b|\b(?:have|has|need|required) to pay|\bshould pay"  # 有條件、要自己付
     r"|\b(?:application|admission|visa|processing) fees?", re.IGNORECASE)
 _PERCENT = re.compile(r"(\d+(?:[.,]\d+)?) ?(?:%|per ?cent)", re.IGNORECASE)
 _FULL_WAIVER = re.compile(
@@ -84,7 +84,10 @@ _FULL_WAIVER = re.compile(
     rf"|\bexempt\w* (?:[\w'-]+ ){{0,5}}?{_FEE}|\bfree tuition"
     rf"|\bfull {_FEE}(?: fees?)? (?:reduction|coverage|remission|scholarship)|\bfull coverage of (?:the )?{_FEE}"
     # covers all tuition fees、provide full home tuition fees
-    rf"|\b(?:cover\w*|provid\w+|pays)[: ]+(?:up )?(?:the )?(?:full|all|total|entire|whole) (?:the |of the |home )*{_FEE}"
+    rf"|\b(?:cover\w*|provid\w+|pays)[: ]+(?:up )?(?:the )?(?:full|all|total|entire|whole) (?:the |of the |home |postgraduate )*{_FEE}"
+    # 寫明由獎學金支付：covers the tuition fees、fees are covered by；to cover 這種不確定的不算
+    rf"|\b(?:covers|will cover):? (?:the |your |yearly |student )*{_FEE}"
+    rf"|{_FEE} (?:fees? |costs? )?(?:(?:is|are|will be) )?covered"
     rf"|{_FEE} (?:[\w'-]+ ){{0,4}}?fully (?:covered|paid|funded)"
     rf"|\b(?:pays your|covers) (?:[\w'-]+ ){{0,5}}?{_FEE} (?:[\w'-]+ )?in full", re.IGNORECASE)
 

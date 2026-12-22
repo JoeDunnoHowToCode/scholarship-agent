@@ -120,6 +120,7 @@
 - 名額類別的「待確認」（2026-12-22，issue #132，計畫 `docs/category-issues-plan.md`）：每一類的學位檢查抽成 `verify.category_degree_issues`，抽取與重算共用；`backend/scripts/recheck_degrees.py` 也重算 `verification["categories"]` 的學位警告（名稱、名額的警告不動；倒退就拒絕寫入；備份與還原包含類別，仍看得懂 #121 的舊備份）；訪客的詳細頁不再回傳類別的 `issues`，工作台照舊；`name_too_long` 改顯示中文。乾跑：152 類（148 筆）會變、警告 527 → 367、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
 - 移除獎學金中文名稱（2026-12-22，issue #141，ADR-164，使用者選 C、原話「C」）：全專案拿掉 `name_zh`，頁面只用原名稱；抽取 schema、合併、API（列表、詳細頁、同校／同學程清單）、關鍵字搜尋與前端都不再用中文名稱；遷移刪除 `scholarships.name_zh`（舊資料不可還原）；提示詞版本升到 extract-21、outline-14，依 ADR-104 不重抽全部獎學金；新增 ADR-164。
+- 審查被略過不再算通過（2026-12-22，issue #144，計畫 `docs/review-after-ci-plan.md` 第 11 節）：測試跑完後由 `draft-state` 工作查 PR 的即時草稿狀態，兩個審查改看這個結果；查不到就照常審。條件有可重跑的測試 `scripts/tests/test_ci_review_conditions.py`。
 
 - 金額核對修正（2026-12-22，issue #150，計畫 `docs/amount-check-plan.md`）：官網用文字寫免學費、或寫明由獎學金支付學費時，`percent=100` 就算有依據，不再顯示「AI 讀的金額和官網原文對不上」；有部分減免、金額、否定或有條件的說法照舊警告。新增 `backend/scripts/recheck_amounts.py`（預設試跑、先備份、可還原、倒退就拒絕寫入；不呼叫 AI、不改金額本身；狀態有變的也用 `describe()` 重新產生 `extracted["amount"]` 與 `scholarships.amount`，之後重建索引會多算約 60 筆向量）。試跑：68 個金額會改成通過、11 個仍警告、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 

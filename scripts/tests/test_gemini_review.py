@@ -183,6 +183,16 @@ def test_format_comment_includes_model_blocking_and_recorded_only() -> None:
     assert "不擋合併" in md
 
 
+def test_comment_explains_why_4_points_blocks() -> None:
+    """4 分也會擋時，留言不能只寫「≥ 6 分才擋」，否則看的人會以為判錯。"""
+    scope = gemini_review.Finding("scope", "a.py", 1, impact=2, likelihood=2, detail="少做一項驗收")
+    res = gemini_review.ReviewResult("", [scope], [], 0, "FAIL", "gemini-4-hydrogen")
+    md = gemini_review.format_comment(res, threshold=6)
+    assert "必修五類 ≥ 3 分" in md
+    assert "其他類 ≥ 6 分" in md
+    assert "必改項目（≥ 6 分" not in md
+
+
 def test_call_with_fallback_switches_on_429_404_503_and_raises_when_exhausted() -> None:
     import urllib.error
 

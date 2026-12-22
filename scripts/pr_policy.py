@@ -91,6 +91,9 @@ _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 _CONSENT = re.compile(r"使用者同意\s*[:：]\s*「(.+)」")  # 貪婪比對：原句裡面可以再有「」
 
+_CODE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
+_EXTRA_MENTION = re.compile(r"計[畫劃]外")
+
 
 def _extra_changes(pr_body: str) -> list[str]:
     """「計畫外的改動」列的每一項；沒縮排的一行是新的一項，縮排的行接在上一項後面。寫「無」回傳空清單。"""
@@ -125,7 +128,16 @@ def _check_extra_changes(pr: PullRequest, issue: Issue | None) -> list[str]:
     if issue is not None:
         approvals = owner_comments([Comment(issue.author, issue.body), *issue.comments], issue.owner)
     failures: list[str] = []
-    for item in _extra_changes(pr.body):
+    items = _extra_changes(pr.body)
+    # 這一欄沒列，內文卻提到計畫外。先拿掉註解、程式碼與欄位標題，才不會抓到範本或規則說明
+    prose = _CODE.sub("", _HTML_COMMENT.sub("", pr.body))
+    prose = re.sub(rf"^##\s*{EXTRA_SECTION}\s*$", "", prose, flags=re.MULTILINE)
+    if not items and _EXTRA_MENTION.search(prose):
+        failures.append(
+            f"R7：內文提到「計畫外」，但「## {EXTRA_SECTION}」沒有列出來"
+            "（有就列進去並附同意；只是在說明這條規則就用 ` 包起來）"
+        )
+    for item in items:
         consent = _CONSENT.search(item)
         if consent and not contains_quote(consent.group(1), approvals):
             failures.append(

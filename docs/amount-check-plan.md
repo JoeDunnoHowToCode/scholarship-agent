@@ -1,0 +1,44 @@
+# 金額核對修正計畫：官網寫「免學費」就是 100%
+
+使用者 2026-12-22 核准：「金額計畫可以」。
+
+## 1. 起因
+訪客看得到的 69 頁有 84 個警告「AI 讀的金額和官網原文對不上」。其中 54 個是同一種誤報：官網寫免學費，AI 填 `percent=100`、`value` 留空，`amounts.amount_status` 卻要在引用裡找到數字 100，判成 `number_not_in_quote`。
+
+## 2. 要改什麼
+- 規則（`backend/app/features/scholarships/amounts.py`）：`percent` 是 100、`value` 是空的，而且引用寫明學費或參加費全免、全額補助，就算有依據。引用仍然要先在原文找得到。
+- 其他百分比（10%、50%、75%）照舊要在引用裡找到數字。有填 `value` 的也照舊要找到金額。
+- 重算舊資料：新增 `backend/scripts/recheck_amounts.py`，照 `recheck_degrees.py` 的風格（預設試跑、`--apply` 先備份、`--restore`、有倒退就拒絕寫入）。只重算 `verification["amounts"]` 裡因為 100% 而是 `number_not_in_quote` 的項目，不改金額本身、不呼叫 AI。大概金額只看有 `value` 的項目，所以列表不應該變；用測試確認。
+
+## 3. 例子
+| 引用 | percent | 結果 |
+| --- | --- | --- |
+| Erasmus Mundus scholarship holders are fully exempt from tuition fees. | 100 | 通過 |
+| For these students, the tuition fee is waived. | 100 | 通過 |
+| Scholarship holders will not be charged tuition fees | 100 | 通過 |
+| Students with scholarship do not pay fees. | 100 | 通過 |
+| It pays your tuition and participation costs in full | 100 | 通過 |
+| Full tuition fee reduction and £12,000 towards living costs | 100 | 通過 |
+| stu­dent par­tic­i­pa­tion costs（有隱形連字號 U+00AD，只寫費用名稱、沒寫由誰付） | 100 | 仍擋下，由規劃 chat 人工處理 |
+| Tuition fee can be waived down to 1500 € | 100 | 擋下 |
+| a 50% tuition fee waiver | 100 | 擋下 |
+| covers part of the tuition fee / partial tuition waiver | 100 | 擋下 |
+| Tuition fee reduction of £2,000 | 100 | 擋下 |
+
+## 4. 怎麼避免改錯
+- 最大的風險是把部分減免當成全免。引用有部分、最高多少、減到多少、其他百分比的說法時，一律不放行。
+- 試跑報告列出每一筆 id、舊狀態、新狀態、引用；逐筆讀過，確認沒有部分減免被放行，結果寫進 PR。
+- 不確定的句子寧可繼續警告。
+
+## 5. 不做的事
+- 其他 18 頁（數字錯、引用抄錯）由規劃 chat 直接修資料，不在這個 PR。
+- 不改抽取提示詞、不改 `documents/checks.py`（issue #149 正在改）。
+
+## 6. 清單
+- [ ] 全免的句子通過、部分減免仍擋下 -> verify: `cd backend && uv run pytest -q tests/test_amounts.py`
+- [ ] 重算程式：預設試跑、先備份、可還原、倒退拒絕寫入、不改金額本身 -> verify: `cd backend && uv run pytest -q tests/test_recheck_amounts.py`
+- [ ] 真實資料試跑報告，逐筆讀過 -> verify: `cd backend && uv run python scripts/recheck_amounts.py`
+- [ ] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+
+## Agent 自行決定
+（實作時記在這裡）

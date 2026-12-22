@@ -156,3 +156,24 @@ def test_r6_passes_for_english_prefix_with_chinese_description() -> None:
     ):
         pr = PullRequest(body="Closes #7", title=title)
         assert not any(f.startswith("R6") for f in check(pr, AUTHORIZED))
+
+
+# R7：計畫外的改動要有使用者同意的原句，而且那句真的在 issue 裡（#158）
+OWNER = "repo-owner"
+
+
+def _extra(section_text: str, before: str = "") -> PullRequest:
+    return PullRequest(body=f"Closes #7\n\n{before}\n\n## 計畫外的改動\n{section_text}\n\n## 驗證\n通過\n")
+
+
+def _r7(pr: PullRequest, issue: Issue) -> list[str]:
+    return [f for f in check(pr, issue) if f.startswith("R7")]
+
+
+def test_r7_fails_when_an_extra_change_has_no_approval() -> None:
+    pr = _extra("- 截止日多送國家群組\n")
+    assert _r7(pr, AUTHORIZED)
+
+
+def test_r7_passes_when_there_is_no_extra_change() -> None:
+    assert _r7(_extra("<!-- 沒有就寫「無」 -->\n無"), AUTHORIZED) == []

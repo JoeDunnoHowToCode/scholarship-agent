@@ -55,7 +55,7 @@
 
 ### 2.4 工作台：還沒分類的寫法
 
-紀錄頁（#119 搜不到排行旁邊）加一個區塊「還沒分類的領域寫法」：寫法、出現幾筆。只有管理員看得到（訪客打 API 回 404，跟工作台其他頁一致）。
+紀錄頁（#119 搜不到排行旁邊）加一個區塊「還沒分類的領域寫法」：寫法、出現幾筆。只有管理員看得到（訪客打 API 回 401、非管理員 403，跟工作台其他 API 一致，見第 9 節第 5 點）。
 
 ### 2.5 邊界情況
 
@@ -103,7 +103,7 @@ ADR-165：獎學金領域用固定分類（23 類），由程式對照表從 AI 
 | `tags_for` 規則與例外 | 新 `backend/tests/test_field_tags.py` |
 | 搜尋字認出分類說法與縮寫、和國家學位一起拆 | `backend/tests/test_search_words.py`（#115 的檔案） |
 | 列表 API 用分類篩選、短英文整個字相符、舊搜尋照舊 | #115 的列表搜尋 API 測試檔 |
-| 還沒分類的寫法：管理員看得到、訪客 404 | 新 API 測試＋前端紀錄頁測試 |
+| 還沒分類的寫法：管理員看得到、訪客 401 | 新 API 測試＋前端紀錄頁測試 |
 
 ## 8. 檢查清單
 
@@ -114,7 +114,7 @@ ADR-165：獎學金領域用固定分類（23 類），由程式對照表從 AI 
 - [ ] 列表 API：搜「AI」只回有人工智慧分類的獎學金，不含名稱只有 sustainable 的 -> verify: `cd backend && uv run pytest -q -k search`
 - [ ] 3 個字母以內的英文整個字相符；4 個字母以上照舊子字串 -> verify: `cd backend && uv run pytest -q -k search`
 - [ ] `understood` 回傳分類名稱，前端顯示 -> verify: `cd frontend && npm test`
-- [ ] 還沒分類的寫法：管理員 API 回寫法與筆數、訪客 404；紀錄頁顯示 -> verify: `cd backend && uv run pytest -q -k unmapped` 與 `cd frontend && npm test`
+- [ ] 還沒分類的寫法：管理員 API 回寫法與筆數、訪客 401；紀錄頁顯示 -> verify: `cd backend && uv run pytest -q -k unmapped` 與 `cd frontend && npm test`
 - [ ] 對目前 DB 產生全部寫法對照表與搜尋改前改後報告，附在 PR -> verify: `cd backend && uv run python -m app.features.scholarships.field_tags report`
 - [ ] ADR-165 追加到 `docs/adr.md` -> verify: `grep -n "ADR-165" docs/adr.md`
 - [ ] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
@@ -126,3 +126,4 @@ ADR-165：獎學金領域用固定分類（23 類），由程式對照表從 AI 
 2. 搜尋字拆解多分一個欄位：`tags`（認出的分類）、`keywords`（再拿掉領域說法後要做關鍵字比對的字），`q` 維持 #115 的意思（留在搜尋框的字，領域說法還在裡面）。原因：前端會把 `q` 寫回網址，畫面上沒有分類的篩選按鈕，如果把「AI」也拿掉，搜「AI 德國」就會變成只篩德國。
 3. 和領域說法連在一起的中文不當關鍵字（「應用數學」的「應用」、「資工系」的「系」），否則拿去比對英文資料一定是 0 筆；認出更細的領域時不再另外要求工程（綜合）（「機械工程」＝機械與航太）。
 4. 認出兩個以上分類時要同時符合（「AI 法律」只列兩類都有的），和國家、學位的篩選一致。
+5. 訪客打「還沒分類的寫法」API 回 401（非管理員 403），不是 404：原計畫寫 404「跟工作台其他 API 一致」，但其他工作台 API 依 ADR-154 都回 401／403；使用者 2026-12-22 選 A「回 401／403」。

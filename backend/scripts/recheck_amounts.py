@@ -40,6 +40,9 @@ def recheck(row: Scholarship) -> tuple[list[str], list[str]]:
 
 def run(session: Session, argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="用新的規則重算已存的金額核對結果")
+    parser.add_argument("--apply", action="store_true", help="真的寫入（預設只出報告）")
+    parser.add_argument("--backup", type=Path, help="--apply 的備份檔路徑；不給就存到 data/backups/")
+    parser.add_argument("--restore", type=Path, help="用備份檔還原")
     parser.add_argument("--id", type=int, action="append", help="只看這筆獎學金；可以寫好幾次")
     args = parser.parse_args(argv)
 

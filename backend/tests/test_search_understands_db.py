@@ -128,3 +128,13 @@ def test_field_search_puts_names_with_the_field_first(db: Session) -> None:
     named = add(db, ["FR"], ["master"], fields=["AI"], name="Artificial Intelligence Grant")
     order = [row.id for row in api.list_scholarships(db, q="AI").rows]
     assert order.index(named) < order.index(plain)  # plain 先建立，id 比較小，但名稱沒寫
+
+
+def test_short_english_word_must_match_a_whole_word(db: Session) -> None:
+    # 沒列在分類說法裡的縮寫也不會配到單字中間（#134）：3 個字母以內要整個字，4 個以上照舊找得到一部分
+    whole = add(db, ["FR"], ["master"], name="The XQZ Grant")
+    inside = add(db, ["FR"], ["master"], name="Fooxqzbar Grant")
+    short = ids(api.list_scholarships(db, q="xqz"))
+    assert whole in short
+    assert inside not in short
+    assert inside in ids(api.list_scholarships(db, q="oxqz"))

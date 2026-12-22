@@ -115,8 +115,15 @@
 
 - 開新 worktree 時清理已合併的 worktree（2026-12-21，issue #122，計畫 `docs/orca-setup-cleanup-plan.md`）：Orca 更新 main 時關掉所有 git hook，`post-merge` 不會跑；新增 `orca.yaml`，`scripts.setup` 到 main checkout 跑 `git fetch --prune` 與 `cleanup_worktrees.py`，每行吞掉錯誤（Orca 用 `set -e` 執行），失敗不擋 worktree 建立。合併後要在 Orca 核准一次 `orca.yaml` 才會生效。
 
+- 領域分類對照表（2026-12-22，issue #134，計畫 `docs/field-tags-plan.md`，ADR-165）：`field_tags.py` 把 AI 填的英文領域（773 種寫法）用規則加例外表換成固定 23 個中文分類，每次用到才算、不存資料庫；搜尋字的中文說法與縮寫（資工、AI、ML…）先換成分類再篩選，#112 的 `FIELD_WORDS` 併進同一份；3 個字母以內的英文整個字相符。列表頁寫出「只列「人工智慧」領域的獎學金」；紀錄頁多一區「還沒分類的領域寫法」（`GET /api/field-tags/unmapped`，只有管理員）。搜「AI」53 → 16 筆。改規則後用 `uv run python -m app.features.scholarships.field_tags report` 檢查。另外修好 `test_search_understands_db.py` 會把假獎學金寫進開發資料庫的漏洞（#119 起），已漏的 19 筆經使用者同意刪除。
+
+- 分類重整 PR 3：人工找官網（2026-12-22，issue #138，計畫 `docs/scholarship-scope-plan.md`）：使用者選「Claude 做一次、只看連結」，不建表、不寫快篩提示詞、不接每日檢查。220 筆提及與線索卡逐筆判斷，名單在 `backend/data/leads/2026-12.csv`，36 個要加成來源（預估 NT$14.76）。`python -m app.features.scholarships.leads add <csv> [--dry-run]` 加來源、`missing` 列出名單裡還沒有的提及（以後定期跑，再叫 Claude 補）。**正式加來源要等合併、主目錄更新，並由使用者同意花費後才跑**。
+
 - 名額類別的「待確認」（2026-12-22，issue #132，計畫 `docs/category-issues-plan.md`）：每一類的學位檢查抽成 `verify.category_degree_issues`，抽取與重算共用；`backend/scripts/recheck_degrees.py` 也重算 `verification["categories"]` 的學位警告（名稱、名額的警告不動；倒退就拒絕寫入；備份與還原包含類別，仍看得懂 #121 的舊備份）；訪客的詳細頁不再回傳類別的 `issues`，工作台照舊；`name_too_long` 改顯示中文。乾跑：152 類（148 筆）會變、警告 527 → 367、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
 - 移除獎學金中文名稱（2026-12-22，issue #141，ADR-164，使用者選 C、原話「C」）：全專案拿掉 `name_zh`，頁面只用原名稱；抽取 schema、合併、API（列表、詳細頁、同校／同學程清單）、關鍵字搜尋與前端都不再用中文名稱；遷移刪除 `scholarships.name_zh`（舊資料不可還原）；提示詞版本升到 extract-21、outline-14，依 ADR-104 不重抽全部獎學金；新增 ADR-164。
+- 審查被略過不再算通過（2026-12-22，issue #144，計畫 `docs/review-after-ci-plan.md` 第 11 節）：測試跑完後由 `draft-state` 工作查 PR 的即時草稿狀態，兩個審查改看這個結果；查不到就照常審。條件有可重跑的測試 `scripts/tests/test_ci_review_conditions.py`。
+
+- 金額核對修正（2026-12-22，issue #150，計畫 `docs/amount-check-plan.md`）：官網用文字寫免學費、或寫明由獎學金支付學費時，`percent=100` 就算有依據，不再顯示「AI 讀的金額和官網原文對不上」；有部分減免、金額、否定或有條件的說法照舊警告。新增 `backend/scripts/recheck_amounts.py`（預設試跑、先備份、可還原、倒退就拒絕寫入；不呼叫 AI、不改金額本身；狀態有變的也用 `describe()` 重新產生 `extracted["amount"]` 與 `scholarships.amount`，之後重建索引會多算約 60 筆向量）。試跑：68 個金額會改成通過、11 個仍警告、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

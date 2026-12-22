@@ -80,10 +80,7 @@ def core_name(name: str) -> str:
 
 
 def same_portable(lead: Candidate, official: Candidate) -> bool:
-    """跟人走的線索卡名稱核心字，包含在官網卡的核心字裡（只比單向，避免短名字包含一堆）。
-
-    PR 3 建好找官網紀錄表後，改用官網來源 id 連起來。
-    """
+    """跟人走的線索卡名稱核心字，包含在官網卡的核心字裡（只比單向，避免短名字包含一堆）。"""
     core = core_name(lead.name)
     return bool(core) and core in core_name(official.name)
 

@@ -5,7 +5,7 @@
 國籍資格沒過就改成 unclear（原文沒說清楚，絕不推定可以，ADR-043）。
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -169,6 +169,29 @@ def other_issues(draft: ScholarshipDraft, source: str) -> list[str]:
     return issues
 
 
+def judge(
+    llm: StructuredLLM, to_ask: Mapping[str, tuple[Any, str]], prompt: str = PROMPT
+) -> dict[str, ClaimVerdict]:
+    """把要核對的項目（值, 引用）一次問完 AI，回傳每一項的判斷；scripts/verify_cases.py 用 prompt 比較新舊版。"""
+    lines = [f"- {field}：值 = {value}；引用 = 「{evidence}」" for field, (value, evidence) in to_ask.items()]
+    verdicts = llm.extract(prompt.format(claims="\n".join(lines)), Verdicts)
+    return {v.claim: v for v in verdicts.verdicts}
+
+
+def original_answers(draft: ScholarshipDraft, status: Mapping[str, Status]) -> dict[str, Any]:
+    """會被 apply_verification 改成 unclear 的欄位，先記下 AI 原本的答案。"""
+    answers: dict[str, Any] = {
+        "nationality": {
+            "scope": draft.nationality_scope,
+            "nationalities": draft.nationalities,
+            "groups": draft.nationality_groups,
+        },
+        "offered": draft.offered,
+        "how_to_apply": draft.how_to_apply,
+    }
+    return {field: answer for field, answer in answers.items() if status.get(field, "empty") not in ("supported", "empty")}
+
+
 def verify(
     llm: StructuredLLM, draft: ScholarshipDraft, source: str, conflicts: list[str]
 ) -> dict[str, Any]:
@@ -190,13 +213,16 @@ def verify(
             status[field] = "quote_not_found"
         else:
             to_ask[field] = (value, evidence)
+    reasons: dict[str, str] = {}
     if to_ask:
         # 第三關：只把需要判斷的項目一次問完；AI 沒回答到的項目算不支持
-        lines = [f"- {field}：值 = {value}；引用 = 「{evidence}」" for field, (value, evidence) in to_ask.items()]
-        verdicts = llm.extract(PROMPT.format(claims="\n".join(lines)), Verdicts)
-        answers = {v.claim: v.supported for v in verdicts.verdicts}
+        answers = judge(llm, to_ask)
         for field in to_ask:
-            status[field] = "supported" if answers.get(field) else "not_supported"
+            answer = answers.get(field)
+            status[field] = "supported" if answer and answer.supported else "not_supported"
+            if status[field] == "not_supported":
+                reasons[field] = answer.reason if answer else "核對的 AI 沒有回答這一項"
+    original = original_answers(draft, status)
     return {
         "nationality": status["nationality"],
         "degrees": status["degrees"],
@@ -207,6 +233,9 @@ def verify(
         # 只有 AI 填了 yes／no、或判斷不是獎學金、是總表時才有這幾項
         **{field: status[field] for field in ("offered", "not_scholarship", "how_to_apply", "listing_page")
            if field in status},
+        # 只供事後查原因（issue #149），訪客 API 不回傳；沒有就不存
+        **({"reasons": reasons} if reasons else {}),
+        **({"original": original} if original else {}),
     }
 
 

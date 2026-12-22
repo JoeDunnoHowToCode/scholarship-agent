@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import Text, any_, case, exists, false, func, literal, or_, select
+from sqlalchemy import Text, any_, exists, false, func, literal, or_, select
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.sql import Select
 
@@ -26,6 +26,7 @@ from app.features.profiles.service import CURRENT_USER_ID, get_profile
 from app.features.scholarships import (
     amounts,
     countries,
+    field_tags,
     groups,
     rules,
     scope,
@@ -102,8 +103,8 @@ class Understood(BaseModel):
 
     country: str | None  # 國碼，例如 DE
     degree: Degree | None  # 學位代碼，例如 master
-    q: str  # 剩下做關鍵字搜尋的字；空字串表示只套篩選
-    fields: list[str] = []  # 中文領域對應的英文說法，例如「資工」→ computer science（也拿去比對）
+    q: str  # 拿掉國家、學位後留在搜尋框的字；空字串表示只套篩選
+    tags: list[str] = []  # 認出的領域分類（#134），例如「AI」→ 人工智慧；說法仍留在 q 裡
 
 
 class Alternative(BaseModel):
@@ -318,25 +319,27 @@ def best_matches(session: Session) -> dict[int, Match]:
     return best
 
 
-def keyword_ranking(session: Session, ids: list[int], q: str, english: list[str] | None = None) -> list[int]:
-    """關鍵字比對名稱、中文名稱、提供單位、領域（資料只有 188 筆，不需要全文索引）；名稱裡有的排前面。
-    english：中文領域對應的英文說法（#112），整個字相符就算，例如 art 不會配到 artificial。"""
+def keyword_ranking(session: Session, ids: list[int], words: search_words.Understood) -> list[int]:
+    """領域分類要全部符合（#134），剩下的關鍵字比對名稱、中文名稱、提供單位、領域（資料只有幾百筆，不需要全文索引）；
+    名稱裡有的排前面，其他依 id。"""
+    q = words.keywords
     fields_text = func.array_to_string(Scholarship.fields, " ", type_=Text)
-    # autoescape：搜尋字裡的 % 和 _ 當成一般字元，不當成萬用字元
+    # autoescape：搜尋字裡的 % 和 _ 當成一般字元，不當成萬用字元；q 是空的（只有領域）時每一筆都符合
     in_name = or_(Scholarship.name.icontains(q, autoescape=True), Scholarship.name_zh.icontains(q, autoescape=True))
     elsewhere = or_(Scholarship.provider.icontains(q, autoescape=True), fields_text.icontains(q, autoescape=True))
-    for word in english or []:
-        # PostgreSQL 的 \m 是字的開頭、\M 是字的結尾；結尾可多一個 s（computer science 也配到 computer sciences）
-        pattern = rf"\m{word}s?\M"
-        in_name = or_(in_name, Scholarship.name.regexp_match(pattern, flags="i"))
-        elsewhere = or_(elsewhere, Scholarship.provider.regexp_match(pattern, flags="i"), fields_text.regexp_match(pattern, flags="i"))
-    return list(
-        session.scalars(
-            select(Scholarship.id)
-            .where(Scholarship.id.in_(ids), or_(in_name, elsewhere))
-            .order_by(case((in_name, 0), else_=1), Scholarship.id)
-        )
+    rows = session.execute(
+        select(Scholarship.id, Scholarship.name, Scholarship.fields, in_name.label("in_name"))
+        .where(Scholarship.id.in_(ids), or_(in_name, elsewhere))
+        .order_by(Scholarship.id)
     )
+    # 名稱排前面的條件：關鍵字在名稱裡，而且名稱本身也看得出是這個領域（例如名稱寫 Artificial Intelligence）
+    matched = [(not (row.in_name and has_tags([row.name], words.tags)), row.id) for row in rows if has_tags(row.fields, words.tags)]
+    return [scholarship_id for _, scholarship_id in sorted(matched)]
+
+
+def has_tags(fields: list[str], tags: list[str]) -> bool:
+    """這些領域有沒有包含全部的分類；沒有要求分類時一律算有。"""
+    return set(tags) <= set(field_tags.tags_for(fields)) if tags else True
 
 
 def semantic_ranking(session: Session, q: str) -> tuple[list[int], bool]:
@@ -459,7 +462,7 @@ def cycle_filter(open_only: bool, deadline_after: date | None, deadline_before: 
     return cycle
 
 
-def count_alone(session: Session, kind: str, value: str, english: list[str]) -> int:
+def count_alone(session: Session, kind: str, value: str, words: search_words.Understood | None) -> int:
     """只套一個條件（不含已封存）時有幾筆；搜尋字只走關鍵字，不呼叫付費的語意搜尋。"""
     query = select(Scholarship.id).where(
         Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED,
@@ -472,14 +475,14 @@ def count_alone(session: Session, kind: str, value: str, english: list[str]) -> 
     elif kind == "open_only":
         query = query.where(cycle_filter(True, None, None, datetime.now(UTC)).exists())
     ids = list(session.scalars(query))
-    return len(keyword_ranking(session, ids, value, english)) if kind == "q" else len(ids)
+    return len(keyword_ranking(session, ids, words)) if kind == "q" and words else len(ids)
 
 
-def anywhere(session: Session, query: Select[Any], q: str | None, understood: Understood | None) -> bool:
+def anywhere(session: Session, query: Select[Any], words: search_words.Understood | None) -> bool:
     """不看申請期時找不找得到：query 是套申請期條件前的範圍；搜尋字被 #112 全部轉成篩選時（q 是空的），有任何一筆就算。"""
     ids = [row.id for row in session.scalars(query)]
-    if q and q.strip():
-        return bool(keyword_ranking(session, ids, q.strip(), understood.fields if understood else None))
+    if words and words.q:
+        return bool(keyword_ranking(session, ids, words))
     return bool(ids)
 
 
@@ -503,11 +506,11 @@ def list_scholarships(
     # 搜不到排行（issue #118）要看訪客「打的字」與「自己選的篩選」，所以在 #112 改寫 q、國家、學位之前先記下
     typed_q = q
     only_query = not (country or degree or deadline_after or deadline_before or archived or tie)
-    understood = None
+    understood = words = None
     if q and q.strip():
-        # 搜尋字裡的國家、學位變成篩選，剩下的字才做關鍵字搜尋（#112）
-        understood_words = search_words.understand(q.strip(), listed_countries(session))
-        understood = Understood.model_validate(vars(understood_words))
+        # 搜尋字裡的國家、學位、領域變成篩選，剩下的字才做關鍵字搜尋（#112、#134）
+        words = search_words.understand(q.strip(), listed_countries(session))
+        understood = Understood.model_validate(vars(words))
         country = understood.country or country
         degree = understood.degree or degree
         q = understood.q
@@ -529,7 +532,8 @@ def list_scholarships(
     without_cycle_filter = query
     if open_only or deadline_after or deadline_before:
         query = query.where(cycle_filter(open_only, deadline_after, deadline_before, datetime.now(UTC)).exists())
-    found = {row.id: row for row in session.scalars(query)}
+    # 領域分類不存在資料庫，查出來再用程式篩（#134）；先篩掉，語意搜尋的結果也才會符合
+    found = {row.id: row for row in session.scalars(query) if has_tags(row.fields, words.tags if words else [])}
     best = best_matches(session) if is_admin else {}
     today = datetime.now(TAIPEI).date()
     now = datetime.now(UTC)
@@ -539,8 +543,8 @@ def list_scholarships(
     seen = last_seen_by_source(session, [r.source_id for r in found.values() if r.no_date_reason == "unreachable" and r.source_id])
     unseen_ids = unseen_scholarship_ids(session, list(found), today) if is_admin else set()
     programmes = programme_names(session, list(found.values()))
-    if q and q.strip():
-        keyword = keyword_ranking(session, list(found), q.strip(), understood.fields if understood else None)
+    if words and q and q.strip():
+        keyword = keyword_ranking(session, list(found), words)
         if is_admin:
             meaning, semantic = semantic_ranking(session, q.strip())
             # 語意的結果也要符合篩選條件
@@ -567,7 +571,7 @@ def list_scholarships(
             rows.sort(key=lambda r: (0 if r.next_deadline is not None else 1, r.next_deadline or far_future, r.id))
     if not is_admin and typed_q and typed_q.strip() and not rows and only_query and not (
         # 列表頁預設帶「只看開放中」（#114）：拿掉這個條件再查一次（和上面一樣套 #112 的理解），全站都沒有才算搜不到
-        open_only and anywhere(session, without_cycle_filter, q, understood)
+        open_only and anywhere(session, without_cycle_filter, words)
     ):
         # 訪客只用搜尋字、網站真的沒有這個字的資料：記下訪客打的原字，管理員在紀錄頁看排行（issue #118）；
         # 自己選了其他篩選時 0 筆可能是篩選太嚴，不算搜不到
@@ -595,9 +599,8 @@ def list_scholarships(
     ]
     if not rows and len(conditions) >= 2:
         # 多個條件加起來才 0 筆：算每個條件單獨有幾筆，有結果的才列（#112）
-        english = understood.fields if understood else []
         for kind, value in conditions:
-            count = count_alone(session, kind, value, english)
+            count = count_alone(session, kind, value, words)
             if count:
                 alternatives.append(Alternative(kind=kind, value=value, count=count))
     return ScholarshipList(

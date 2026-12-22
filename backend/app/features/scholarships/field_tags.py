@@ -9,6 +9,12 @@
 """
 
 import re
+from collections import Counter
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.features.scholarships.models import Scholarship
 
 # 分類 → 英文關鍵字。整個字相符、不分大小寫、結尾可多一個 s；片段可以用正規表示式：
 # \w* 是「後面接任何字母」（nano\w* 配到 nanotechnology）；(?!…) 是「後面不可以接…」；^…$ 是「整個寫法就是這個字」
@@ -227,9 +233,14 @@ SEARCH_WORDS: dict[str, list[str]] = {
 _PATTERNS = {tag: re.compile("|".join(rf"(?<!\w)(?:{word})s?(?!\w)" for word in words), re.IGNORECASE) for tag, words in RULES.items()}
 
 
+def normalize(writing: str) -> str:
+    """同一個寫法只差大小寫或前後空白時，算同一個。"""
+    return writing.strip().lower()
+
+
 def _tags_of(writing: str) -> list[str]:
     """一個寫法的分類：先看例外表，沒有才用規則。"""
-    key = writing.strip().lower()
+    key = normalize(writing)
     if key in EXCEPTIONS:
         return EXCEPTIONS[key]
     return [tag for tag, pattern in _PATTERNS.items() if pattern.search(key)]
@@ -239,3 +250,14 @@ def tags_for(fields: list[str]) -> list[str]:
     """一筆獎學金的領域 → 分類，依分類清單的順序、不重複。"""
     found = {tag for field in fields for tag in _tags_of(field)}
     return [tag for tag in RULES if tag in found]
+
+
+def is_unmapped(writing: str) -> bool:
+    """規則和例外表都認不得，要人工補（例外表寫空清單的是看過了、決定不分類，不算）。"""
+    return normalize(writing) not in EXCEPTIONS and not _tags_of(writing)
+
+
+def count_writings(session: Session) -> list[tuple[str, int]]:
+    """資料庫裡每個領域寫法出現在幾筆獎學金，多的在前；同一筆重複寫只算一次。"""
+    counts = Counter(writing for fields in session.scalars(select(Scholarship.fields)) for writing in {normalize(f) for f in fields})
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))

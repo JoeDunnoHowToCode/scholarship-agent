@@ -13,6 +13,7 @@ from app.features.matching.api import router as match_router
 from app.features.notifications.api import router as event_router
 from app.features.profiles.api import router as profile_router
 from app.features.scholarships.api import router as scholarship_router
+from app.features.scholarships.field_tags_api import router as field_tag_router
 from app.features.search.api import router as ask_router
 from app.features.search_misses.api import router as search_miss_router
 from app.features.settings.api import router as settings_router
@@ -27,6 +28,7 @@ app.include_router(event_router)
 app.include_router(settings_router)
 app.include_router(costs_router)
 app.include_router(search_miss_router)
+app.include_router(field_tag_router)
 
 
 @app.get("/health")

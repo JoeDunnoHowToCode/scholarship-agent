@@ -35,7 +35,7 @@ def test_quote_in_source_does_not_cut_a_number_short_when_dropping_final_punctua
 
 def test_quote_in_source_treats_a_period_before_the_ellipsis_as_part_of_it() -> None:
     # issue #149：句點後面接刪節號會變成連續四個點，不能多切出一個原文沒有的「.」
-    source = "Applicants must hold a degree (180 ECTS). See the FAQ. The deadline is 15 January 2027."
+    source = "Applicants must hold a degree (180 ECTS)\nThe deadline is 15 January 2027."
     assert checks.quote_in_source("Applicants must hold a degree.... The deadline is 15 January 2027.", source)
     assert checks.quote_in_source("Applicants must hold a degree. … The deadline is 15 January 2027", source)
     assert not checks.quote_in_source("The deadline is 15 January 2027.... Applicants must hold a degree", source)

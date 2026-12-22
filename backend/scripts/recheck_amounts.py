@@ -64,7 +64,7 @@ def run(session: Session, argv: list[str]) -> int:
     if args.id:
         query = query.where(Scholarship.id.in_(args.id))
     changes: dict[int, tuple[Scholarship, list[str]]] = {}
-    fixed = 0
+    fixed = regressions = 0
     print("id\t第幾筆金額\t改之前\t改之後\t引用")
     for row in session.scalars(query):
         old = row.extracted.get("verification", {}).get("amounts")
@@ -75,8 +75,12 @@ def run(session: Session, argv: list[str]) -> int:
             print(line)
         if new != old:
             changes[row.id] = (row, new)
+            regressions += sum(a == "supported" != b for a, b in zip(old, new, strict=True))
             fixed += sum(a != b for a, b in zip(old, new, strict=True))
-    print(f"會變的 {fixed} 個金額（{len(changes)} 筆獎學金）")
+    print(f"會變的 {fixed} 個金額（{len(changes)} 筆獎學金）；倒退 {regressions} 個")
+    if regressions:
+        print("有原本通過、改後不通過的金額，不寫入")
+        return 1
     if not args.apply:
         print("只出報告；要寫入請加 --apply")
         return 0

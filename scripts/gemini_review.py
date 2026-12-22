@@ -276,18 +276,18 @@ def format_comment(result: ReviewResult, threshold: int = 6) -> str:
     """產出貼到 PR 的繁體中文審查留言。"""
     lines = [
         f"## Gemini 審查：{result.verdict}",
-        f"> 使用模型：`{result.model}`｜阻擋門檻：≥ {threshold} 分",
+        f"> 使用模型：`{result.model}`｜阻擋門檻：必修五類 ≥ {MUST_FIX_THRESHOLD} 分，其他類 ≥ {threshold} 分",
         "",
         result.summary or "（無摘要）",
     ]
     if result.blocking:
-        lines += ["", f"### 必改項目（≥ {threshold} 分，阻擋合併）"]
+        lines += ["", "### 必改項目（阻擋合併）"]
         lines += [_format_finding(f) for f in result.blocking]
     else:
-        lines += ["", f"未發現 ≥ {threshold} 分的 Critical 問題。"]
+        lines += ["", "未發現需要阻擋合併的問題。"]
 
     if result.recorded:
-        lines += ["", "### 觀察紀錄（3–5 分，不擋合併）"]
+        lines += ["", "### 觀察紀錄（不擋合併）"]
         lines += [_format_finding(f) for f in result.recorded]
 
     return "\n".join(lines) + "\n"

@@ -179,8 +179,12 @@ jobs:
   claude-review:
     # 測試的三個工作都通過才審；有一個失敗，這個工作會被略過，不花 AI 費用
     needs: [backend, frontend, ui, draft-state]
-    # 只審 PR（推到 main 不審），而且 draft 不審
-    if: github.event_name == 'pull_request' && needs.draft-state.outputs.is_draft != 'true'
+    # 只審 PR（推到 main 不審），而且 draft 不審。測試結果要逐一寫明：只靠 needs 的話，draft-state 自己失敗
+    # （例如 GitHub API 出錯）也會讓審查被略過；這樣寫，查不到草稿狀態時照常審查
+    if: >-
+      !cancelled() && github.event_name == 'pull_request'
+      && needs.backend.result == 'success' && needs.frontend.result == 'success' && needs.ui.result == 'success'
+      && needs.draft-state.outputs.is_draft != 'true'
     permissions:
       contents: read
       pull-requests: write  # 只用來貼審查結果的留言
@@ -244,8 +248,12 @@ jobs:
   gemini-review:
     # 測試的三個工作都通過才審；有一個失敗，這個工作會被略過，不花 AI 費用
     needs: [backend, frontend, ui, draft-state]
-    # 只審 PR（推到 main 不審），而且 draft 不審
-    if: github.event_name == 'pull_request' && needs.draft-state.outputs.is_draft != 'true'
+    # 只審 PR（推到 main 不審），而且 draft 不審。測試結果要逐一寫明：只靠 needs 的話，draft-state 自己失敗
+    # （例如 GitHub API 出錯）也會讓審查被略過；這樣寫，查不到草稿狀態時照常審查
+    if: >-
+      !cancelled() && github.event_name == 'pull_request'
+      && needs.backend.result == 'success' && needs.frontend.result == 'success' && needs.ui.result == 'success'
+      && needs.draft-state.outputs.is_draft != 'true'
     permissions:
       contents: read
       pull-requests: write

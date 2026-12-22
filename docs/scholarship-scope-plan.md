@@ -452,13 +452,65 @@
   ```
   使用者（main chat 2026-12-22）：B，你做一次只看連結
   ```
-- [ ] 名單 `backend/data/leads/2026-12.csv`：線索卡與提及每筆都有結果與理由、格式正確 -> verify: `cd backend && uv run pytest tests/test_leads.py -q`
-- [ ] `leads add` 只加 `added`、重跑不重複、不動已排除的來源 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k add`
-- [ ] `--dry-run` 不寫入，印筆數與預估費用 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k dry_run`
-- [ ] `leads missing` 列出名單裡還沒有的提及 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k missing`
-- [ ] 名單涵蓋全部提及 -> verify: `cd backend && uv run python -m app.features.scholarships.leads missing`
-- [ ] 預估費用 -> verify: `cd backend && uv run python -m app.features.scholarships.leads add data/leads/2026-12.csv --dry-run`
-- [ ] PR 3 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+- [x] 名單 `backend/data/leads/2026-12.csv`：線索卡與提及每筆都有結果與理由、格式正確 -> verify: `cd backend && uv run pytest tests/test_leads.py -q`
+  ```
+  1 passed in 0.01s
+  ```
+- [x] `leads add` 只加 `added`、重跑不重複、不動已排除的來源 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k add`
+  ```
+  1 passed, 2 deselected in 0.27s
+  ```
+- [x] `--dry-run` 不寫入，印筆數與預估費用 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k dry_run`
+  ```
+  1 passed, 2 deselected in 0.25s
+  ```
+- [x] `leads missing` 列出名單裡還沒有的提及 -> verify: `cd backend && uv run pytest tests/test_leads_db.py -q -k missing`
+  ```
+  1 passed, 2 deselected in 0.32s
+  ```
+- [x] 名單涵蓋全部提及 -> verify: `cd backend && uv run python -m app.features.scholarships.leads missing`
+  ```
+  名單裡還沒有的提及：0 個
+  ```
+- [x] 預估費用 -> verify: `cd backend && uv run python -m app.features.scholarships.leads add data/leads/2026-12.csv --dry-run`
+  ```
+  （dry-run，沒有寫入）要新增 36 個來源（一般網頁 36、PDF 0）
+  預估第一次抽取費用：NT$14.76（一般網頁平均 NT$0.41、PDF 平均 NT$6.21）
+  ```
+- [x] PR 3 完整檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```
+  597 passed, 2 warnings in 12.80s
+  All checks passed!
+  Success: no issues found in 146 source files
+  ```
+
+#### PR 3 結果（2026-12-22）
+
+對象：主角頁的 291 次提及扣掉對到封存卡的 79 次，剩 212 次，加上 21 張線索卡。同一頁同名的合併後是 **220 筆**，其中 74 筆已有卡而且本站就是主辦單位，記為 `linked`。真正要找官網的是 **146 筆**：
+
+| 結果 | 筆數 |
+| --- | --- |
+| `not_eligible` 台灣人不能申請或已停辦 | 69 |
+| `added` 要加的新官網 | **36** |
+| `linked` 官網已是來源、就是本頁、或和名單另一列同一頁 | 14 |
+| `fetch_failed` 打不開或被擋 | 13 |
+| `mismatch` 連結不是這個獎學金的官網 | 12 |
+| `no_link` 頁面上沒有通往官網的連結 | 2 |
+
+費用：36 × NT$0.41 ＝ **約 NT$14.76**；用混合平均 NT$0.65 算約 NT$23.40。
+
+執行時發現、會影響後續的 4 件事：
+
+1. **要先合併、主目錄更新到新的 main，才能正式加來源**：背景程式跑主目錄的程式，舊程式不認得 `discovery=lead`，讀到就會出錯。
+2. **有 5 張舊卡的內容和 `key` 對不上**（#6141、#2538、#2463、#4802、#3830）：後來的抽取把別的獎學金寫進同一張卡，例如 Catalyst 的卡現在是 Aspire。這次把它們當成「沒有卡」重新判斷；卡片本身沒有改。
+3. **抽取後去重不會把剩下的線索卡全部指過去**：使用中的線索卡 21 張，重跑 `dedup` 會指過去 3 張（#2483、#3898、#6035）。其餘 18 張維持不顯示；其中 5 張有找到官網（#2500、#2534、#2551、#4806、#5680），但 4 張是「綁學校」，去重只在同一所學校的網域內比，線索卡在學程網站上所以對不到。新的官網卡會自己顯示，不受影響。
+4. **Geekess（LSI）抽完要看一眼**：提供者若抽成 Geeks Ltd，規則會判成線索卡而不顯示，要用 `scope set <id> school` 改回來。
+
+#### 給第 2 題的觀察（是否改提示詞，讓外部資助也成為線索；留給使用者決定）
+
+- 這次提到的外部資助（政府、基金會、公司，不是學校自己的）約 51 種：要加的只有 4 種（教育部歐盟獎學金、Deutschlandstipendium、Stipendium Plus、NFU Mutual），2 種早就是來源（Chevening、Eiffel），約 25 種寫明台灣人不能申請，其餘約 20 種連結打不開或不對。
+- 要加的 36 個裡，32 個是大學自己的獎學金；這些不改提示詞也抓得到。
+- 改提示詞的好處：偶爾會找到像教育部歐盟獎學金這種很適合的。代價：提示詞改版後要重抽所有網頁（花錢），而且多出來的提及大多是台灣人不能申請的。
 
 合併後（要使用者同意花費，不在 PR 內）：
 
@@ -552,3 +604,8 @@ PR 4 Agent 自行決定：
 22. （PR 2）跟人走線索卡不建 `official_lookups`（遷移是門檻 1），改用名稱核心字包含：官網卡只取使用中、`off_site=false` 的跟人走卡（目前 3 張：#2、#311、#414），範圍小、誤判風險低；只比「線索 ⊂ 官網」單向，避免 `NL Scholarship`（核心字 `nl`）這種短名字反向包含一堆。
 23. （PR 2）既有「網址」「提供者＋名稱」規則的比對鍵加上 `tie`（不同類型不合併）；綁學校再加網域組（`scope.school_domain`）。`tie` 還沒判斷（空白）的卡自成一類，維持舊行為。
 24. （PR 2）#6155→#84 的方向：#84（主角）已封存、#6155 使用中，依既有「使用中優先當代表」規則，結果是 #84 的 `duplicate_of` 指向 #6155；列表效果相同（#84 本來就不顯示）。
+25. （PR 3）指令放 `app/features/scholarships/leads.py`，和 `scope`、`dedup` 放一起，不放 `sources/`：列出提及要讀獎學金資料表。
+26. （PR 3）`leads add` 不動別的方式加過的來源：瑞典 SI（#5901）以前因國籍排除，照 `seed.py` 直接 upsert 會重新核准。比對用 `normalize_url`，只差結尾 `/` 也算同一個。
+27. （PR 3）原文就寫明限定別國國籍的，連結打不開也記 `not_eligible`：結論不會因為打開網頁而改變。
+28. （PR 3）同一個獎學金在別的線索頁有連結時，用那個連結（教育部歐盟獎學金：TELME 頁只有文字網址，EMLex 頁有連結；Paris-Saclay：SERP 頁沒有、QUARMEN 頁有）。仍符合決定 6「只從提到它的網頁上的連結找」。
+29. （PR 3）已截止但官網還在的照樣加（例如 Future Me、ESPS）：資格符合就加，開放與否由既有的截止日邏輯處理。

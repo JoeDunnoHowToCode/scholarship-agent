@@ -56,26 +56,34 @@ def test_dry_run_is_the_default_and_only_reports(session: Session, capsys: pytes
     assert row.extracted["verification"]["amounts"] == ["number_not_in_quote", "number_not_in_quote"]
 
 
-def test_apply_backs_up_first_changes_only_the_statuses_and_restore_undoes_it(session: Session, tmp_path: Path) -> None:
+def test_apply_backs_up_first_updates_statuses_and_text_and_restore_undoes_it(session: Session, tmp_path: Path) -> None:
     old = ["number_not_in_quote", "number_not_in_quote", "supported"]
     living = {**item("EUR 1,400 per month", percent=None, value=1400), "period": "month", "kind": "living_allowance"}
     row = add(session, [item(WAIVED), item(HALF), living], old)
-    before, text = row.extracted, row.amount
+    old_text = "總額 減免 100%（學費補助，待確認）；總額 減免 100%（學費補助，待確認）；每月 1,400 EUR（生活津貼）"
+    row.amount = old_text
+    row.extracted = {**row.extracted, "amount": old_text}
+    session.flush()
+    before = row.extracted
     backup = tmp_path / "backup.json"
 
     assert recheck_amounts.run(session, ["--id", str(row.id), "--apply", "--backup", str(backup)]) == 0
 
     session.refresh(row)
     assert row.extracted["verification"]["amounts"] == ["supported", "number_not_in_quote", "supported"]
-    assert json.loads(backup.read_text(encoding="utf-8")) == {str(row.id): old}
-    # 金額本身、其他核對結果、那行文字、列表的大概金額都不變
-    new = {**row.extracted, "verification": {**row.extracted["verification"], "amounts": old}}
-    assert new == before and row.amount == text
+    assert json.loads(backup.read_text(encoding="utf-8")) == {
+        str(row.id): {"statuses": old, "extracted_amount": old_text, "amount": old_text}}
+    # 兩個文字欄位跟著狀態更新：通過的那筆不再寫「待確認」
+    new_text = "總額 減免 100%（學費補助）；總額 減免 100%（學費補助，待確認）；每月 1,400 EUR（生活津貼）"
+    assert row.amount == new_text and row.extracted["amount"] == new_text
+    # 金額本身、其他核對結果、列表的大概金額都不變
+    new = {**row.extracted, "amount": old_text, "verification": {**row.extracted["verification"], "amounts": old}}
+    assert new == before
     assert amounts.headline(amount_items(row.extracted)) == "每月 1,400 EUR"
 
     assert recheck_amounts.run(session, ["--restore", str(backup)]) == 0
     session.refresh(row)
-    assert row.extracted == before
+    assert row.extracted == before and row.amount == old_text
 
 
 def test_an_amount_that_used_to_pass_must_not_start_failing(session: Session, tmp_path: Path) -> None:

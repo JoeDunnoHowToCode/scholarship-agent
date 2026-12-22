@@ -119,4 +119,6 @@
 
 - 移除獎學金中文名稱（2026-12-22，issue #141，ADR-164，使用者選 C、原話「C」）：全專案拿掉 `name_zh`，頁面只用原名稱；抽取 schema、合併、API（列表、詳細頁、同校／同學程清單）、關鍵字搜尋與前端都不再用中文名稱；遷移刪除 `scholarships.name_zh`（舊資料不可還原）；提示詞版本升到 extract-21、outline-14，依 ADR-104 不重抽全部獎學金；新增 ADR-164。
 
+- 遷移防護與提示詞檢查（2026-12-22，issue #143，ADR-166）：worktree 裡對本機真實資料庫 `scholar` 跑 upgrade、downgrade、stamp 會被 `backend/migrations/env.py` 擋下，並說明怎麼改用測試資料庫；真實資料庫等 PR 合併後在 main checkout 套用。`test_prompts.py` 新增兩個檢查：同種提示詞版號不能缺號、每一版和前一版的相似度不能低於 0.3（抓放錯檔）。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

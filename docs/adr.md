@@ -805,6 +805,11 @@
 - 理由：AI 抽取時會把名稱翻成中文，967 筆中至少 11 筆翻壞（例如「霍ult碩士獎學金」、阿拉伯字、「馬爾mö」），還有簡體字；獎學金說明已是中文，名稱保留原文即可，全部移除最乾淨。沒選的是保留欄位但不再顯示，或只清掉翻壞的資料
 - 後果：架構審查——(1) 關鍵字搜尋不再比對中文名稱，用中文名稱的關鍵字找不到原本只靠 `name_zh` 命中的獎學金；(2) `scholarships.name_zh` 舊資料隨遷移刪除且不可還原，需要舊值只能從備份或原始快照重抽；(3) 抽取提示詞版本更新為 extract-21、outline-14（結構化 schema 改了），依 ADR-104 不自動重抽全部獎學金
 
+### ADR-166 遷移等 PR 合併後才能套用到真實資料庫，worktree 裡由程式擋下（issue #143，使用者 2026-12-22 同意，原話「補防線然後之前的交接可以先做B試試看」）
+- 決定：worktree 裡只能把遷移套用到另開的測試資料庫（例如 `scholar_t<issue 編號>`，用 `DATABASE_URL` 指定）；本機真實資料庫 `scholar` 等 PR 合併後，在 main checkout 套用。`backend/migrations/env.py` 在 worktree（repo 根目錄的 `.git` 是檔案）裡連到本機 `scholar` 時，擋下 upgrade、downgrade、stamp 並說明怎麼改用測試資料庫；`current`、`heads` 等唯讀指令照常
+- 理由：每個 worktree 預設都連同一個 `scholar`。2026-12-22 #142 還沒合併，worktree 就先刪了欄位，`main` 上的 API 還在讀那個欄位，因此回 500。只寫規則靠人記得，所以同時由程式擋
+- 後果：(1) worktree 要測遷移得先開測試資料庫，做完自己刪掉；(2) 合併後要記得在 main checkout 跑 `alembic upgrade head`；(3) 只擋 alembic 指令、只認本機的 `scholar`，直接用 SQL 改資料庫或連雲端資料庫不在保護範圍；main checkout 切到未合併的分支時也不會擋
+
 ## 待決定
 
 | # | 題目 | 什麼時候決定 |

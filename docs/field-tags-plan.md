@@ -151,8 +151,8 @@ ADR-165：獎學金領域用固定分類（23 類），由程式對照表從 AI 
   ```
 - [x] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
   ```
-  後端：647 passed, 2 warnings；ruff All checks passed!；mypy Success: no issues found in 147 source files
-  前端：✓ built；Tests  71 passed (71)；test:scripts tests 77 / pass 77 / fail 0
+  後端（合併 main #133 後）：655 passed, 2 warnings in 14.11s；ruff All checks passed!；mypy Success: no issues found in 147 source files
+  前端：✓ built；Tests  72 passed (72)；test:scripts tests 77 / pass 77 / fail 0
   ```
 
 

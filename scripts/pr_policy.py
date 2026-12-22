@@ -22,10 +22,19 @@ class PullRequest:
 
 
 @dataclass(frozen=True)
+class Comment:
+    author: str
+    body: str
+
+
+@dataclass(frozen=True)
 class Issue:
     number: int
     body: str
     labels: list[str] = field(default_factory=list)
+    author: str = ""
+    owner: str = ""  # repo 擁有者；repo 是公開的，只有擁有者寫的字才算同意（R7）
+    comments: list[Comment] = field(default_factory=list)
 
 
 # GitHub 認得的關鍵字：Closes #7、Fixes #7、Resolves #7（大小寫、單複數都可以）
@@ -96,10 +105,34 @@ def _extra_changes(pr_body: str) -> list[str]:
     return [item for item in items if item.rstrip("。").lower() not in _EMPTY]
 
 
-def _check_extra_changes(pr: PullRequest) -> list[str]:
+# 引用太短就證明不了什麼：「做」在「## 做法」裡就找得到
+MIN_QUOTE_CHARS = 4
+
+
+def contains_quote(quote: str, texts: list[str]) -> bool:
+    """引用是否逐字出現在任一段文字裡；空白與換行的差異不算。"""
+    needle = "".join(quote.split())
+    return len(needle) >= MIN_QUOTE_CHARS and any(needle in "".join(text.split()) for text in texts)
+
+
+def owner_comments(comments: list[Comment], owner: str) -> list[str]:
+    """只留下 repo 擁有者寫的留言。"""
+    return [c.body for c in comments if owner and c.author == owner]
+
+
+def _check_extra_changes(pr: PullRequest, issue: Issue | None) -> list[str]:
+    approvals: list[str] = []
+    if issue is not None:
+        approvals = owner_comments([Comment(issue.author, issue.body), *issue.comments], issue.owner)
     failures: list[str] = []
     for item in _extra_changes(pr.body):
-        if not _CONSENT.search(item):
+        consent = _CONSENT.search(item)
+        if consent and not contains_quote(consent.group(1), approvals):
+            failures.append(
+                f"R7：「{consent.group(1)}」不在 issue 內文或 repo 擁有者的留言裡"
+                f"（要逐字，至少 {MIN_QUOTE_CHARS} 個字；太短就連前後文一起引用）"
+            )
+        elif not consent:
             failures.append(f"R7：計畫外的改動「{item[:40]}」沒有附「使用者同意：「原句」」")
     return failures
 
@@ -123,7 +156,7 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
         failures.append("R5：改到 UI，但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看")
     if not _CONVENTIONAL_TITLE.match(pr.title.strip()):
         failures.append("R6：PR 標題須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增...）")
-    failures += _check_extra_changes(pr)
+    failures += _check_extra_changes(pr, issue)
     return failures
 
 
@@ -152,6 +185,13 @@ def _gh(path: str) -> object:
     return [item for page in pages for item in page] if isinstance(pages[0], list) else pages[0]
 
 
+def fetch_comments(repo: str, issue_number: int) -> list[Comment]:
+    """讀 issue 的所有留言（誰寫的、寫什麼）。"""
+    data = _gh(f"repos/{repo}/issues/{issue_number}/comments")
+    assert isinstance(data, list)
+    return [Comment(author=(c.get("user") or {}).get("login", ""), body=c.get("body") or "") for c in data]
+
+
 def main() -> int:
     repo = os.environ["GITHUB_REPOSITORY"]
     with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
@@ -172,12 +212,19 @@ def main() -> int:
     if number is not None:
         data = _gh(f"repos/{repo}/issues/{number}")
         assert isinstance(data, dict)
-        issue = Issue(number=number, body=data.get("body") or "", labels=[label["name"] for label in data["labels"]])
+        issue = Issue(
+            number=number,
+            body=data.get("body") or "",
+            labels=[label["name"] for label in data["labels"]],
+            author=(data.get("user") or {}).get("login", ""),
+            owner=repo.split("/")[0],
+            comments=fetch_comments(repo, number),
+        )
     failures = check(pr, issue)
     for failure in failures:
         print(f"::error::{failure}")  # GitHub 會把 ::error:: 開頭的行標成紅色錯誤
     if not failures:
-        print("pr-policy：R1–R6 全部通過")
+        print("pr-policy：R1–R7 全部通過")
     return 1 if failures else 0
 
 

@@ -121,4 +121,6 @@
 
 - 金額核對修正（2026-12-22，issue #150，計畫 `docs/amount-check-plan.md`）：官網用文字寫免學費、或寫明由獎學金支付學費時，`percent=100` 就算有依據，不再顯示「AI 讀的金額和官網原文對不上」；有部分減免、金額、否定或有條件的說法照舊警告。新增 `backend/scripts/recheck_amounts.py`（預設試跑、先備份、可還原、倒退就拒絕寫入；不呼叫 AI、不改金額本身；狀態有變的也用 `describe()` 重新產生 `extracted["amount"]` 與 `scholarships.amount`，之後重建索引會多算約 60 筆向量）。試跑：68 個金額會改成通過、11 個仍警告、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
+- 核對規則修正（2026-12-22，issue #149，計畫 `docs/verify-rules-plan.md`）：引用比對忽略大小寫與句尾標點，句點後接刪節號也能比對；核對提示詞升到 verify-6，寫清楚什麼算有依據（EU and non-EU 算所有人、只寫 international 不算）；截止日送去核對的值補上國家群組；沒過的理由與原答案存進 `verification` 的 `reasons`、`original`（訪客 API 不回傳）；訪客看到的「對不上」依原因分成四句話。新增 `backend/scripts/verify_cases.py`：47 題真實案例，第 5 版錯 7 題、第 6 版 0 題。只影響之後抓到的頁面，舊資料不重跑。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

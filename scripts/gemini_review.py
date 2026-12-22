@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from pr_policy import contains_quote
+
 # 經 Google /v1beta/models 實查確認的免費額度模型鏈（強到弱；撞 429/404/503 自動往下跳）
 DEFAULT_MODELS: tuple[str, ...] = (
     "gemini-4-hydrogen",
@@ -201,6 +203,32 @@ MUST_FIX_CATEGORIES = frozenset({"scope", "missed-update", "new-convention", "co
 MUST_FIX_THRESHOLD = 3
 
 
+def _find_unquoted_changes(payload: dict[str, Any], issue_texts: list[str]) -> list[Finding]:
+    """AI 列出的主要改動裡，找不到 issue 原句的都列為 scope 問題；原句存不存在由程式確認，不信 AI 說的。"""
+    changes = payload.get("changes")
+    if not isinstance(changes, list) or not all(isinstance(c, dict) for c in changes):
+        raise TypeError("changes 必須是物件的陣列")
+    findings: list[Finding] = []
+    for change in changes:
+        quote = str(change.get("issue_quote") or "").strip()
+        # 測試、文件與必要的實作細節，issue 不會逐字寫
+        if change.get("kind") == "supporting" or contains_quote(quote, issue_texts):
+            continue
+        reason = f"AI 引用的「{quote}」不在 issue 裡" if quote else "AI 找不到對應的 issue 原句"
+        findings.append(
+            Finding(
+                category="scope",
+                file=str(change.get("file") or "?"),
+                line=None,
+                impact=2,
+                likelihood=2,
+                detail=f"「{change.get('summary') or '（沒有說明）'}」可能是 issue 沒寫的改動：{reason}",
+                suggestion="確實是計畫外就列進 PR 的「計畫外的改動」並取得使用者同意，或移出這個 PR",
+            )
+        )
+    return findings
+
+
 def _validate_rating(value: Any, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not (1 <= value <= 3):
         raise ValueError(f"{name} 必須是 1 到 3 的整數，收到：{value!r}")
@@ -218,6 +246,7 @@ def evaluate(
     threshold: int = 6,
     *,
     docs_only: bool = False,
+    issue_texts: list[str] | None = None,
 ) -> ReviewResult:
     """依 impact × likelihood 分類問題：必修五類 >= 3、其他類 >= threshold 為 blocking（FAIL）；其餘 >= 3 為 recorded，<= 2 忽略。"""
     summary = str(payload.get("summary") or "").strip()
@@ -252,6 +281,10 @@ def evaluate(
             recorded.append(finding)
         else:
             ignored_count += 1
+
+    # 只記錄、不擋合併：還沒證明不會誤擋正常的 PR（ADR-168）
+    if issue_texts:
+        recorded += _find_unquoted_changes(payload, issue_texts)
 
     verdict: Literal["PASS", "FAIL"] = "FAIL" if blocking else "PASS"
     return ReviewResult(

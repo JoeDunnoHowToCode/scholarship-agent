@@ -11,7 +11,9 @@
 """
 
 import argparse
+import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import select
@@ -23,6 +25,8 @@ from app.features.scholarships import amounts
 from app.features.scholarships.models import Scholarship
 from app.features.scholarships.schemas import AmountDraft
 from app.shared.db import SessionLocal
+
+BACKUP_DIR = Path(__file__).resolve().parents[1] / "data" / "backups"  # 不進 git
 
 
 def recheck(row: Scholarship) -> tuple[list[str], list[str]]:
@@ -46,6 +50,16 @@ def run(session: Session, argv: list[str]) -> int:
     parser.add_argument("--id", type=int, action="append", help="只看這筆獎學金；可以寫好幾次")
     args = parser.parse_args(argv)
 
+    if args.restore:
+        saved: dict[str, list[str]] = json.loads(args.restore.read_text(encoding="utf-8"))
+        for key, old_statuses in saved.items():
+            row = session.get(Scholarship, int(key))
+            if row is not None:
+                set_statuses(row, old_statuses)
+        session.flush()
+        print(f"已還原 {len(saved)} 筆")
+        return 0
+
     query = select(Scholarship).order_by(Scholarship.id)
     if args.id:
         query = query.where(Scholarship.id.in_(args.id))
@@ -63,8 +77,25 @@ def run(session: Session, argv: list[str]) -> int:
             changes[row.id] = (row, new)
             fixed += sum(a != b for a, b in zip(old, new, strict=True))
     print(f"會變的 {fixed} 個金額（{len(changes)} 筆獎學金）")
-    print("只出報告；要寫入請加 --apply")
+    if not args.apply:
+        print("只出報告；要寫入請加 --apply")
+        return 0
+    backup = args.backup or BACKUP_DIR / f"recheck-amounts-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.json"
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    # 先備份舊值，再寫入
+    old_values = {i: row.extracted["verification"]["amounts"] for i, (row, _) in changes.items()}
+    backup.write_text(json.dumps(old_values, ensure_ascii=False), encoding="utf-8")
+    for row, new in changes.values():
+        set_statuses(row, new)
+    session.flush()
+    print(f"已寫入 {len(changes)} 筆；備份在 {backup}")
     return 0
+
+
+def set_statuses(row: Scholarship, statuses: list[str]) -> None:
+    # 不寫變更紀錄（Change）：核對結果不是官網內容的變更。amount 那行文字也不動（docs/amount-check-plan.md「Agent 自行決定」）
+    verification = {**row.extracted["verification"], "amounts": statuses}
+    row.extracted = {**row.extracted, "verification": verification}  # JSONB 整個重新指定
 
 
 def main() -> int:

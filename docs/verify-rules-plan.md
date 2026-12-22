@@ -67,8 +67,20 @@
   verify-6：共 47 題，不該放行 0 題、不該擋下 0 題；這次費用 NT$0.52
   ```
   對照表見 PR。
-- [ ] 四種文字各自正確顯示，附截圖 -> verify: `cd frontend && npm test`
-- [ ] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm run build && npm test && npm run test:scripts`
+- [x] 四種文字各自正確顯示，附截圖 -> verify: `cd frontend && npm test`
+  ```
+  Test Files  13 passed (13)
+  Tests  71 passed (71)
+  ```
+- [x] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm run build && npm test && npm run test:scripts`
+  ```
+  643 passed, 2 warnings in 20.96s
+  All checks passed!
+  Success: no issues found in 145 source files
+  ✓ built in 899ms
+  Tests  71 passed (71)
+  tests 77 / pass 77 / fail 0
+  ```
 
 ## Agent 自行決定
 1. **計畫補一項：截止日的值要帶國家群組。** 做考題時發現，`verify.window_value` 只列國碼、不列群組，

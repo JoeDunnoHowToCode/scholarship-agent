@@ -686,7 +686,7 @@ def read_scholarship(
             degree_conditions=c.get("degree_conditions"),
             quota_evidence=c.get("quota_evidence"),
             degrees_evidence=c.get("degrees_evidence"),
-            issues=flagged.get(c["name"], []),
+            issues=flagged.get(c["name"], []) if is_admin else [],  # 待確認是工作台核對用的，訪客不看（issue #132）
         )
         for c in extracted.get("categories", [])
     ]

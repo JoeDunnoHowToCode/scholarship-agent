@@ -117,4 +117,6 @@
 
 - 領域分類對照表（2026-12-22，issue #134，計畫 `docs/field-tags-plan.md`，ADR-165）：`field_tags.py` 把 AI 填的英文領域（773 種寫法）用規則加例外表換成固定 23 個中文分類，每次用到才算、不存資料庫；搜尋字的中文說法與縮寫（資工、AI、ML…）先換成分類再篩選，#112 的 `FIELD_WORDS` 併進同一份；3 個字母以內的英文整個字相符。列表頁寫出「只列「人工智慧」領域的獎學金」；紀錄頁多一區「還沒分類的領域寫法」（`GET /api/field-tags/unmapped`，只有管理員）。搜「AI」53 → 16 筆。改規則後用 `uv run python -m app.features.scholarships.field_tags report` 檢查。另外修好 `test_search_understands_db.py` 會把假獎學金寫進開發資料庫的漏洞（#119 起），已漏的 19 筆經使用者同意刪除。
 
+- 名額類別的「待確認」（2026-12-22，issue #132，計畫 `docs/category-issues-plan.md`）：每一類的學位檢查抽成 `verify.category_degree_issues`，抽取與重算共用；`backend/scripts/recheck_degrees.py` 也重算 `verification["categories"]` 的學位警告（名稱、名額的警告不動；倒退就拒絕寫入；備份與還原包含類別，仍看得懂 #121 的舊備份）；訪客的詳細頁不再回傳類別的 `issues`，工作台照舊；`name_too_long` 改顯示中文。乾跑：152 類（148 筆）會變、警告 527 → 367、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

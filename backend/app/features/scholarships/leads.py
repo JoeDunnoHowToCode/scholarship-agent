@@ -1,8 +1,14 @@
 """人工找官網的名單（issue #138，docs/scholarship-scope-plan.md 的 PR 3）：把找到的官網加成正式來源。
 
 名單是 data/leads/*.csv，由 Claude 從提到獎學金的網頁上的連結找出來、使用者審過。
+
+用法：
+  uv run python -m app.features.scholarships.leads add data/leads/2026-12.csv --dry-run  # 只印筆數與預估費用
+  uv run python -m app.features.scholarships.leads add data/leads/2026-12.csv            # 真的加（之後抽取會花錢）
+  uv run python -m app.features.scholarships.leads missing                               # 名單裡還沒有的提及
 """
 
+import argparse
 import csv
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,7 +17,12 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.features.scholarships.dedup import normalize_url
+from app.features.scholarships.dedup import normalize_name, normalize_url
+from app.features.scholarships.models import (
+    MAIN_KEY,
+    Scholarship,
+    ScholarshipStatus,
+)
 from app.features.sources.models import (
     Discovery,
     FetchMethod,
@@ -19,6 +30,9 @@ from app.features.sources.models import (
     SourceKind,
     SourceStatus,
 )
+from app.shared.db import SessionLocal
+
+LEADS_DIR = Path(__file__).resolve().parents[3] / "data" / "leads"
 
 # 一個新來源第一次抽取的平均費用（新台幣）：2026-12-21 實測 395 個新來源第一天的 llm_calls
 COST_HTML = 0.41
@@ -46,7 +60,7 @@ class Lead:
 
 def read(path: Path) -> list[Lead]:
     with path.open(encoding="utf-8", newline="") as file:
-        return [Lead(**{**row, "source_id": int(row["source_id"])}) for row in csv.DictReader(file)]
+        return [Lead(source_id=int(row.pop("source_id")), **row) for row in csv.DictReader(file)]
 
 
 def to_add(session: Session, leads: list[Lead]) -> list[Lead]:
@@ -83,3 +97,49 @@ def run(session: Session, leads: list[Lead], dry_run: bool) -> list[str]:
         f"預估第一次抽取費用：NT${cost:.2f}（一般網頁平均 NT${COST_HTML}、PDF 平均 NT${COST_PDF}）",
         *(f"  {lead.name}｜{lead.official_url}" for lead in new),
     ]
+
+
+def missing(session: Session, leads: list[Lead]) -> list[tuple[str, str]]:
+    """資料庫有、名單裡還沒有的（網頁, 名稱）：還沒指到官網的線索卡，加上主角頁提到的其他獎學金。
+
+    同一頁已有同名封存卡的提及不列（計畫「範圍外」）。
+    """
+    listed = {(lead.source_id, normalize_name(lead.name)) for lead in leads}
+    rows = session.execute(select(Scholarship, Source.url).join(Source, Scholarship.source_id == Source.id)).tuples().all()
+    status: dict[tuple[int, str], set[str]] = {}  # （來源, 名稱）→ 同名卡的狀態
+    for row, _ in rows:
+        for name in {row.key, normalize_name(row.name)}:
+            status.setdefault((row.source_id or 0, name), set()).add(row.status)
+
+    found: set[tuple[str, str]] = set()
+    for row, url in rows:
+        if row.status == ScholarshipStatus.ARCHIVED:
+            continue
+        names = [row.name] if row.off_site and row.duplicate_of is None else []
+        if row.key == MAIN_KEY:
+            others = [other["name"] for other in row.extracted.get("other_scholarships") or []]
+            archived = {ScholarshipStatus.ARCHIVED.value}
+            names += [name for name in others if status.get((row.source_id or 0, normalize_name(name))) != archived]
+        found |= {(url, name) for name in names if (row.source_id, normalize_name(name)) not in listed}
+    return sorted(found)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    add_command = commands.add_parser("add", help="把名單的 added 加成正式來源")
+    add_command.add_argument("csv", type=Path)
+    add_command.add_argument("--dry-run", action="store_true", help="只印筆數與預估費用，不寫入")
+    commands.add_parser("missing", help="列出名單裡還沒有的提及")
+    args = parser.parse_args()
+    with SessionLocal() as session, session.begin():
+        if args.command == "add":
+            print("\n".join(run(session, read(args.csv), args.dry_run)))
+        else:
+            rows = missing(session, [lead for path in sorted(LEADS_DIR.glob("*.csv")) for lead in read(path)])
+            print(f"名單裡還沒有的提及：{len(rows)} 個")
+            print("\n".join(f"  {name}｜{url}" for url, name in rows))
+
+
+if __name__ == "__main__":
+    main()

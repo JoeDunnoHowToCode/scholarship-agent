@@ -1,5 +1,5 @@
 # 持續整合（ADR-099）：每次推送到 main 或開 PR，都在乾淨的環境跑一次完整檢查。
-# 審查也在這裡（docs/review-after-ci-plan.md）：測試通過、是 PR、不是 draft，才跑 claude-review 與 gemini-review。
+# 審查也在這裡（docs/review-after-ci-plan.md）：測試通過、是 PR、審查前查到不是 draft，才跑 claude-review 與 gemini-review。
 # 用到的 actions 都固定到特定 commit（供應鏈安全，和 npm ci 照 lockfile 安裝同一個道理），註解是對應的版本。
 name: CI
 
@@ -151,14 +151,36 @@ jobs:
         if: failure()
         run: cat /tmp/uvicorn.log
 
+  # 審查前才查 PR 現在是不是草稿（#144）。事件裡的 draft 是觸發當下的狀態，測試跑完時可能已經改成可審查；
+  # 用舊狀態會讓審查被略過，而 GitHub 把略過的必過檢查當成通過，沒審過也能合併。
+  draft-state:
+    needs: [backend, frontend, ui]
+    if: github.event_name == 'pull_request'
+    permissions:
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      is_draft: ${{ steps.query.outputs.is_draft }}
+    steps:
+      - name: 查詢 PR 現在是不是草稿
+        id: query
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          is_draft=$(gh pr view "$PR" --json isDraft --jq .isDraft)
+          echo "is_draft=$is_draft" >> "$GITHUB_OUTPUT"
+
   # ── 審查：以下兩個工作會呼叫 AI，所以排在最後 ──────────────────────────────
   # Claude 審查：結論是 FAIL 就讓這個檢查失敗，main 的分支規則會擋住合併（檢查名稱 claude-review 不可改）。
   # 費用上限：--max-turns、timeout-minutes、上面的 concurrency，加上 Claude Console 的 workspace 花費上限。
   claude-review:
     # 測試的三個工作都通過才審；有一個失敗，這個工作會被略過，不花 AI 費用
-    needs: [backend, frontend, ui]
+    needs: [backend, frontend, ui, draft-state]
     # 只審 PR（推到 main 不審），而且 draft 不審
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    if: github.event_name == 'pull_request' && needs.draft-state.outputs.is_draft != 'true'
     permissions:
       contents: read
       pull-requests: write  # 只用來貼審查結果的留言
@@ -221,9 +243,9 @@ jobs:
   # 影響分數（impact × likelihood）>= 6 才 FAIL；3-5 分只記錄不擋；<= 2 分過濾。
   gemini-review:
     # 測試的三個工作都通過才審；有一個失敗，這個工作會被略過，不花 AI 費用
-    needs: [backend, frontend, ui]
+    needs: [backend, frontend, ui, draft-state]
     # 只審 PR（推到 main 不審），而且 draft 不審
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    if: github.event_name == 'pull_request' && needs.draft-state.outputs.is_draft != 'true'
     permissions:
       contents: read
       pull-requests: write

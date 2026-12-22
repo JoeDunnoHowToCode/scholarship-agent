@@ -428,6 +428,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/field-tags/unmapped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Unmapped
+         * @description 對照表認不得的寫法，出現最多的在前。
+         */
+        get: operations["list_unmapped_api_field_tags_unmapped_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1222,10 +1242,17 @@ export interface components {
             /** Q */
             q: string;
             /**
-             * Fields
+             * Tags
              * @default []
              */
-            fields: string[];
+            tags: string[];
+        };
+        /** UnmappedWriting */
+        UnmappedWriting: {
+            /** Writing */
+            writing: string;
+            /** Count */
+            count: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -1890,6 +1917,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchMissOut"][];
+                };
+            };
+        };
+    };
+    list_unmapped_api_field_tags_unmapped_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmappedWriting"][];
                 };
             };
         };

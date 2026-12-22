@@ -23,6 +23,7 @@ export default function Logs() {
     queryFn: async () => unwrap(await api.GET("/api/agent-runs", { params: { query: { limit: 30 } } })),
   });
   const misses = useQuery({ queryKey: ["search-misses"], queryFn: async () => unwrap(await api.GET("/api/search-misses")) });
+  const unmapped = useQuery({ queryKey: ["unmapped-fields"], queryFn: async () => unwrap(await api.GET("/api/field-tags/unmapped")) });
   if (costs.isPending) return <PageSkeleton cards={2} />;
   if (costs.isError)
     return (
@@ -83,6 +84,21 @@ export default function Logs() {
             </li>
           ))}
         </ol>
+      </SectionCard>
+      {/* issue #134：領域分類對照表認不得的寫法；補到 backend 的 field_tags.py 之後就會從這裡消失 */}
+      <SectionCard id="unmapped-fields" title="還沒分類的領域寫法">
+        <p className="text-sm text-muted-foreground">這些領域還沒有對應的中文分類，訪客用分類搜尋時找不到；補進對照表後就會從這裡消失。</p>
+        {unmapped.isPending && <Skeleton className="h-24 w-full" />}
+        {unmapped.isError && <p className="text-sm text-destructive">{unmapped.error.message}</p>}
+        {unmapped.data?.length === 0 && <p className="text-sm text-muted-foreground">目前的寫法都有分類了。</p>}
+        <ul className="divide-y">
+          {unmapped.data?.map((row) => (
+            <li key={row.writing} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
+              <span className="min-w-0 font-bold wrap-anywhere">{row.writing}</span>
+              <span className="font-mono tabular-nums">{row.count} 筆</span>
+            </li>
+          ))}
+        </ul>
       </SectionCard>
     </div>
   );

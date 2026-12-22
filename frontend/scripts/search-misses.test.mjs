@@ -8,6 +8,7 @@ import { serveBuiltApp } from './built-app.mjs'
 const API = {
   '/api/costs': { month_ntd: 1, cap_ntd: 500, by_feature: [], by_day: [] },
   '/api/agent-runs': [],
+  '/api/field-tags/unmapped': [],
   '/api/search-misses': [
     { query: 'iceland design', count: 7, last_seen_at: '2026-12-19T04:30:00Z' },
     { query: 'malta', count: 2, last_seen_at: '2026-12-18T01:00:00Z' },

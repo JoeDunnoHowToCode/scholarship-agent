@@ -13,17 +13,22 @@ from sqlalchemy.orm import Session
 from app.features.scholarships import api
 from app.features.scholarships.models import Scholarship
 from app.features.sources.models import Source, SourceKind
-from app.shared.db import SessionLocal
+from app.shared.db import engine
 
 
 @pytest.fixture
 def db() -> Iterator[Session]:
-    session = SessionLocal()
+    # 訪客搜到 0 筆時，API 會記下搜尋字並 commit（#118）。外面多包一層交易、裡面的 commit 只到 savepoint，
+    # 最後整筆回滾才真的什麼都不留；只在結束時 rollback 擋不住已經 commit 的資料
+    connection = engine.connect()
+    outside = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
     try:
         yield session
     finally:
-        session.rollback()
         session.close()
+        outside.rollback()
+        connection.close()
 
 
 def add(

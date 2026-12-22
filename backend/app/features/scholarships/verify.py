@@ -16,7 +16,7 @@ from app.features.documents.checks import quote_in_source, quote_in_table_text
 from app.features.scholarships import countries, rules
 from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
 
-PROMPT_VERSION = "verify-5"  # 改提示詞就要改版本號
+PROMPT_VERSION = "verify-6"  # 改提示詞就要改版本號；12-22：寫清楚什麼算有依據（issue #149）
 
 # 每個欄位的結果：
 # supported 有依據；empty 沒抽到值（沒有要核對的）；no_evidence 有值但沒附引用；

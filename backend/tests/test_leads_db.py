@@ -56,3 +56,16 @@ def test_add_writes_only_added_rows_and_can_rerun(session: Session, csv_file: Pa
     new, old = lead_sources(session)
     assert (new.url, new.name, new.discovery, new.status, new.country) == (NEW, "Test New Award", "lead", "approved", "United Kingdom")
     assert (old.name, old.status, old.enabled) == ("Old", "rejected", False)
+
+
+def test_dry_run_reports_count_and_cost_without_writing(session: Session, csv_file: Path) -> None:
+    with csv_file.open("a", encoding="utf-8") as file:
+        pdf = "https://www.test-leads.ac.uk/rules.PDF"
+        file.write(f"1,https://www.test-leads.ac.uk/fees,Test Pdf Award,{pdf},{pdf},added,university,United Kingdom,簡章\n")
+
+    lines = leads.run(session, leads.read(csv_file), dry_run=True)
+
+    assert lead_sources(session) == []
+    # 一般網頁 2 個 × 0.41 ＋ PDF 1 個 × 6.21
+    assert "要新增 3 個來源" in lines[0]
+    assert "NT$7.03" in lines[1]

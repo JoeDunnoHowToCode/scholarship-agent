@@ -1,6 +1,10 @@
 """scripts/gemini_review.py 的單元測試。"""
 
 import gemini_review
+import pytest
+
+# 對應原本 Claude 審查的五類：只要是真的問題就擋合併（#156）
+MUST_FIX_CATEGORIES = ("scope", "missed-update", "new-convention", "correctness", "weakened-test")
 
 
 def test_filter_diff_excludes_lockfiles_and_truncates_large_diff() -> None:
@@ -25,8 +29,6 @@ def test_filter_diff_excludes_lockfiles_and_truncates_large_diff() -> None:
 
 
 def test_extract_json_parses_raw_and_fenced_and_rejects_invalid() -> None:
-    import pytest
-
     assert gemini_review.extract_json('{"summary": "ok", "findings": []}') == {
         "summary": "ok",
         "findings": [],
@@ -54,7 +56,7 @@ def test_evaluate_classifies_by_impact_times_likelihood() -> None:
                 "suggestion": "加上 user_id 檢查",
             },
             {
-                "category": "correctness",
+                "category": "data-integrity",
                 "file": "backend/app/sync.py",
                 "line": 44,
                 "impact": 3,
@@ -91,9 +93,40 @@ def test_evaluate_classifies_by_impact_times_likelihood() -> None:
     assert len(pass_res.recorded) == 1
 
 
-def test_evaluate_rejects_invalid_score_bounds() -> None:
-    import pytest
+def _verdict(category: str, impact: int, likelihood: int, *, docs_only: bool = False) -> str:
+    finding = {
+        "category": category,
+        "file": "a.py",
+        "line": 1,
+        "impact": impact,
+        "likelihood": likelihood,
+        "detail": "需要修改的問題",
+    }
+    payload = {"summary": "", "findings": [finding]}
+    return gemini_review.evaluate(payload, model="gemini-4-hydrogen", docs_only=docs_only).verdict
 
+
+@pytest.mark.parametrize("category", MUST_FIX_CATEGORIES)
+def test_must_fix_categories_block_even_at_3_to_5_points(category: str) -> None:
+    """重現 #147、#154：Gemini 有看到 scope 問題，但只給 4 分就放行（#156）。"""
+    assert category in gemini_review.REVIEW_CATEGORIES  # 不在清單裡，Gemini 就不能回報這一類
+    assert _verdict(category, impact=2, likelihood=2) == "FAIL"
+    assert _verdict(category, impact=1, likelihood=3) == "FAIL"
+    assert _verdict(category, impact=1, likelihood=2) == "PASS"  # 1–2 分是小瑕疵，照舊過濾
+
+
+@pytest.mark.parametrize("category", ["security", "data-integrity", "breaking-change", "verification-gap"])
+def test_other_categories_still_block_from_6_points(category: str) -> None:
+    assert _verdict(category, impact=2, likelihood=2) == "PASS"
+    assert _verdict(category, impact=2, likelihood=3) == "FAIL"
+
+
+@pytest.mark.parametrize("category", MUST_FIX_CATEGORIES)
+def test_must_fix_categories_do_not_block_docs_only_pr(category: str) -> None:
+    assert _verdict(category, impact=3, likelihood=3, docs_only=True) == "PASS"
+
+
+def test_evaluate_rejects_invalid_score_bounds() -> None:
     bad = {
         "summary": "bad",
         "findings": [
@@ -152,8 +185,6 @@ def test_format_comment_includes_model_blocking_and_recorded_only() -> None:
 
 def test_call_with_fallback_switches_on_429_404_503_and_raises_when_exhausted() -> None:
     import urllib.error
-
-    import pytest
 
     tried: list[str] = []
 

@@ -33,6 +33,14 @@ def test_quote_in_source_does_not_cut_a_number_short_when_dropping_final_punctua
     assert checks.quote_in_source("January 1.", "Interviews January 15, results January 1 (noon)")
 
 
+def test_quote_in_source_treats_a_period_before_the_ellipsis_as_part_of_it() -> None:
+    # issue #149：句點後面接刪節號會變成連續四個點，不能多切出一個原文沒有的「.」
+    source = "Applicants must hold a degree (180 ECTS). See the FAQ. The deadline is 15 January 2027."
+    assert checks.quote_in_source("Applicants must hold a degree.... The deadline is 15 January 2027.", source)
+    assert checks.quote_in_source("Applicants must hold a degree. … The deadline is 15 January 2027", source)
+    assert not checks.quote_in_source("The deadline is 15 January 2027.... Applicants must hold a degree", source)
+
+
 def test_unverified_numbers_lists_numbers_missing_from_raw_text() -> None:
     # 轉錄稿的「16,000」對得到原文的「16000」，「1400」也對得到「1,400」
     # 「9」和「25.5」原文裡找不到，列出來（重複的只列一次，依出現順序）

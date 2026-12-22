@@ -15,17 +15,20 @@ from app.features.scholarships import api
 from app.features.scholarships.models import Scholarship
 from app.features.search_misses.models import SearchMiss
 from app.features.sources.models import Source, SourceKind
-from app.shared.db import SessionLocal
+from app.shared.db import SessionLocal, engine
 
 
 @pytest.fixture
 def db() -> Iterator[Session]:
-    session = SessionLocal()
-    try:
-        yield session
-    finally:
-        session.rollback()
-        session.close()
+    # 搜不到時產品程式會 commit（record_miss）；用 savepoint 讓它只結束內層，最外層的交易最後整個回滾（#137）
+    with engine.connect() as connection:
+        outer = connection.begin()
+        session = Session(bind=connection, join_transaction_mode="create_savepoint")
+        try:
+            yield session
+        finally:
+            session.close()
+            outer.rollback()
 
 
 def add(session: Session, countries: list[str], degrees: list[str], fields: list[str] | None = None) -> int:

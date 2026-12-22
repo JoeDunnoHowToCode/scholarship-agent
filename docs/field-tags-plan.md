@@ -37,7 +37,7 @@
 | 人文與藝術 | history、languages、cultural studies、philosophy、arts、design | 人文、歷史、語言、文化、藝術、設計 |
 | 教育 | education、teaching | 教育 |
 | 傳播媒體 | media、journalism、communication | 傳播、新聞、媒體 |
-| 工程（綜合） | engineering、technology（沒有更細的） | 工程 |
+| 工程（綜合） | 凡是寫了 engineering 的（Mechanical Engineering 也算，另外再加機械與航太）；technology、STEM 單獨出現時 | 工程 |
 
 ### 2.2 對照表怎麼運作
 
@@ -118,3 +118,8 @@ ADR-165：獎學金領域用固定分類（23 類），由程式對照表從 AI 
 - [ ] 對目前 DB 產生全部寫法對照表與搜尋改前改後報告，附在 PR -> verify: `cd backend && uv run python -m app.features.scholarships.field_tags report`
 - [ ] ADR-165 追加到 `docs/adr.md` -> verify: `grep -n "ADR-165" docs/adr.md`
 - [ ] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
+
+
+## 9. 實作中的修正
+
+1. 工程（綜合）：原本只給「沒有更細分類」的寫法。但這樣搜「工程」會找不到 Mechanical Engineering、Electrical Engineering（#115 時搜「工程」有 72 筆），所以改成凡是寫了 engineering 的都算，可以同時有更細的分類；分類名稱與數量不變。

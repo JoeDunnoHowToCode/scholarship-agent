@@ -8,7 +8,10 @@
 ## 2. 要改什麼
 - 規則（`backend/app/features/scholarships/amounts.py`）：`percent` 是 100、`value` 是空的，而且引用寫明學費或參加費全免、全額補助，就算有依據。引用仍然要先在原文找得到。
 - 其他百分比（10%、50%、75%）照舊要在引用裡找到數字。有填 `value` 的也照舊要找到金額。
-- 重算舊資料：新增 `backend/scripts/recheck_amounts.py`，照 `recheck_degrees.py` 的風格（預設試跑、`--apply` 先備份、`--restore`、有倒退就拒絕寫入）。只重算 `verification["amounts"]` 裡因為 100% 而是 `number_not_in_quote` 的項目，不改金額本身、不呼叫 AI。大概金額只看有 `value` 的項目，所以列表不應該變；用測試確認。
+- 重算舊資料：新增 `backend/scripts/recheck_amounts.py`，照 `recheck_degrees.py` 的風格（預設試跑、`--apply` 先備份、`--restore`、有倒退就拒絕寫入）。只重算 `verification["amounts"]` 裡因為 100% 而是 `number_not_in_quote` 的項目，不改金額本身、不呼叫 AI。
+- 狀態有變的獎學金，`extracted["amount"]` 與 `scholarships.amount` 也用 `amounts.describe()` 重新產生（使用者 2026-12-22 補充，原計畫漏掉）：這兩欄會替沒通過的項目寫「待確認」，不一起改就會和狀態不一致。備份與還原也包含這兩欄；`extracted["amounts"]` 的值、百分比、引用照舊不改。
+- `scholarships.amount` 會進搜尋向量的文字（`search/index.py` 的 `embed_row`），之後重建索引時會多算幾筆向量；不在這個任務觸發。
+- 大概金額只看有 `value` 的項目，所以列表不應該變；用測試確認。
 
 ## 3. 例子
 | 引用 | percent | 結果 |
@@ -43,6 +46,7 @@
   ```text
   3 passed, 1 warning in 0.28s
   ```
+- [ ] 重算時兩個金額文字欄位跟著狀態更新，備份與還原也包含 -> verify: `cd backend && uv run pytest -q tests/test_recheck_amounts.py`
 - [x] 真實資料試跑報告，逐筆讀過 -> verify: `cd backend && uv run python scripts/recheck_amounts.py`
   ```text
   會變的 68 個金額（68 筆獎學金）；倒退 0 個
@@ -59,5 +63,5 @@
 1. 寫明由獎學金支付也算全免（例如 `The scholarship covers the tuition fees`），前提是沒有部分、金額、否定或有條件的說法。原因：真實資料試跑擋下 6 筆倒退，都是規劃 chat 剛人工改成通過的，引用多半是這種寫法；第 3 節擋下 1117 的理由也是「沒寫由誰付」。`help to cover`、`to cover` 這類不確定的仍警告。
 2. 只看 `kind` 是學費補助的項目；規則只認英文（目前誤報的引用全是英文）。
 3. 重算不讀原文：這兩種狀態表示引用已在原文找到過，拿引用本身重跑規則即可。
-4. 不更新 `scholarships.amount` 那行文字（裡面仍有「待確認」）：它超出核准範圍，而且一改就要付費重算向量。詳細頁的警告不看它；問答與搜尋向量仍會用到舊文字，直到下次抽取或 `--amounts-only`。
+4. （已改）原本決定不更新 `scholarships.amount` 那行文字；使用者 2026-12-22 補充後改成要更新，見第 2 節。
 5. 試跑數字：68 個會變，比計畫的 54 多，因為 54 只算訪客看得到的頁，程式也重算已封存與重複的；規劃 chat 同時人工修好的已不在內。

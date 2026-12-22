@@ -7,7 +7,7 @@ import { serveBuiltApp } from './built-app.mjs'
 
 const UNSURE = 'AI 讀不出確定的申請方式'
 const DETAIL = {
-  id: 9, has_unseen_changes: false, name: 'Sample Unclear Apply Scholarship', name_zh: null, provider: null,
+  id: 9, has_unseen_changes: false, name: 'Sample Unclear Apply Scholarship', provider: null,
   countries: [{ code: 'FR', name: '法國' }], degrees: ['master'], fields: [], coverage: null, amount: null, amounts: [],
   deadline_line: null, amount_headline: null, language_requirements: null, other_eligibility: null,
   how_to_apply: 'unclear', how_to_apply_evidence: 'Apply through the portal.', how_to_apply_check: 'not_supported',

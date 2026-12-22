@@ -8,7 +8,7 @@ import { serveBuiltApp } from './built-app.mjs'
 import { checkLayout } from './check-ui.mjs'
 
 const row = (id, name) => ({
-  id, name, name_zh: null, provider: 'Sample Organisation With A Fairly Long Name', countries: [{ code: 'FR', name: '法國' }],
+  id, name, provider: 'Sample Organisation With A Fairly Long Name', countries: [{ code: 'FR', name: '法國' }],
   degrees: ['master', 'phd'], status: 'active', stale: false, next_deadline: '2027-01-08T09:59:00Z',
   deadline_line: '2026-10-01 → 2027-01-08（開放中，截止日要再看官網確認）', no_date_text: null, score: null, category: null, group: null,
   time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,200 起，另補助機票與保險', official_url: null, has_unseen_changes: false,

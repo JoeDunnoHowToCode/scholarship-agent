@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core'
 import { serveBuiltApp } from './built-app.mjs'
 
 const row = (id) => ({
-  id, name: `Sample Scholarship ${id}`, name_zh: null, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }],
+  id, name: `Sample Scholarship ${id}`, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }],
   degrees: ['master'], status: 'active', stale: false, next_deadline: '2027-01-08', deadline_line: '2026-10-01 → 2027-01-08',
   no_date_text: null, score: 80, category: null, group: 'pass', time_reason: null, unclear: [], failed: [],
   amount_headline: '每月 €1,000', official_url: null, has_unseen_changes: false,

@@ -59,7 +59,7 @@ def test_old_extractions_without_the_new_fields_keep_working() -> None:
     })
     amount = AmountDraft.model_validate({"value": 1400, "currency": "EUR", "period": "month",
                                          "kind": "living_allowance", "applies_to": None, "evidence": "x"})
-    outline = Outline.model_validate({"name": "Test", "name_zh": None, "provider": None, "category_names": []})
+    outline = Outline.model_validate({"name": "Test", "provider": None, "category_names": []})
     assert (window.kind, amount.for_this, outline.offered, outline.offered_evidence) == (
         "scholarship", True, "unclear", None,
     )
@@ -75,7 +75,7 @@ def test_standard_fields_default_so_old_extractions_behave_as_before() -> None:
     })
     amount = AmountDraft.model_validate({"value": 1400, "currency": "EUR", "period": "month",
                                          "kind": "living_allowance", "applies_to": None, "evidence": "x"})
-    outline = Outline.model_validate({"name": "Test", "name_zh": None, "provider": None, "category_names": []})
+    outline = Outline.model_validate({"name": "Test", "provider": None, "category_names": []})
     assert (amount.percent, window.nationality_groups) == (None, [])
     assert (outline.not_scholarship, outline.next_cycle_note) == (False, None)
     for name in ("not_scholarship", "not_scholarship_evidence", "next_cycle_note", "next_cycle_evidence",

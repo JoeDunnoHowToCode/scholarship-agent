@@ -31,7 +31,6 @@ async function openDetail(change: Partial<Detail>, who = visitor, url = "/schola
 test("頁首寫去哪裡、名稱、機構與學位；摘要卡寫金額、截止日、怎麼申請、官方網站、上次核對日期", async () => {
   await openDetail({
     name: "Sample Excellence Scholarship",
-    name_zh: "範例卓越獎學金",
     degrees: ["master", "phd"],
     amount_headline: "每月 €1,200 起",
     deadline_line: "2026-10-01 → 2027-01-08（開放中）",
@@ -192,18 +191,18 @@ test("綁學校的卡列出「同校的其他獎學金」，每張都連到它�
   await openDetail({
     tie: "school",
     siblings: [
-      { id: 8, name: "Bath Global Excellence Scholarship", name_zh: "巴斯全球卓越獎學金" },
-      { id: 9, name: "Bath Alumni Discount", name_zh: null },
+      { id: 8, name: "Bath Global Excellence Scholarship" },
+      { id: 9, name: "Bath Alumni Discount" },
     ],
   });
 
   const section = within(screen.getByRole("heading", { name: "同校的其他獎學金" }).parentElement!);
-  expect(section.getByRole("link", { name: "巴斯全球卓越獎學金" }).getAttribute("href")).toBe("/scholarships/8");
+  expect(section.getByRole("link", { name: "Bath Global Excellence Scholarship" }).getAttribute("href")).toBe("/scholarships/8");
   expect(section.getByRole("link", { name: "Bath Alumni Discount" }).getAttribute("href")).toBe("/scholarships/9");
 });
 
 test("綁學程的卡寫「同學程的其他獎學金」；沒有其他卡時整區不出現", async () => {
-  await openDetail({ tie: "programme", siblings: [{ id: 8, name: "Partial grant", name_zh: null }] });
+  await openDetail({ tie: "programme", siblings: [{ id: 8, name: "Partial grant" }] });
   expect(screen.getByRole("heading", { name: "同學程的其他獎學金" })).toBeTruthy();
   cleanup();
 

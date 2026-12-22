@@ -13,6 +13,9 @@ from scripts import recheck_degrees
 
 EDISS = "A Bachelor’s or equivalent undergraduate degree (at least 180 ECTS) from an accredited university"
 
+TAUGHT = "The scholarships are available to applicants applying for any of our full-time, 12-month postgraduate taught programmes."
+NO_DEGREE = "Please note the below scholarships are for students starting their course in 2027/28 and are subject to change."
+
 
 def add(session: Session, degrees: list[str], evidence: str, status: str) -> Scholarship:
     row = Scholarship(
@@ -22,6 +25,20 @@ def add(session: Session, degrees: list[str], evidence: str, status: str) -> Sch
                    "verification": {"nationality": "supported", "degrees": status, "issues": []}},
     )
     session.add(row)
+    session.flush()
+    return row
+
+
+def add_with_categories(
+    session: Session, categories: dict[str, tuple[list[str], str]], flagged: dict[str, list[str]]
+) -> Scholarship:
+    """categories：類別名稱 → (學位, 學位證據句)；flagged：抽取時存下的每一類問題。"""
+    row = add(session, ["master"], "Master programme", "supported")
+    row.extracted = {
+        **row.extracted,
+        "categories": [{"name": n, "degrees": d, "degrees_evidence": e} for n, (d, e) in categories.items()],
+        "verification": {**row.extracted["verification"], "categories": flagged},
+    }
     session.flush()
     return row
 
@@ -76,3 +93,30 @@ def test_a_row_that_used_to_pass_must_not_start_failing(session: Session, tmp_pa
     session.refresh(fixed)
     assert fixed.extracted["verification"]["degrees"] == "degree_not_in_quote"
     assert not backup.exists()
+
+
+def test_category_degree_warnings_are_recomputed_and_other_warnings_stay(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # id 3554 利物浦希望大學：Great 的證據句寫 postgraduate taught（碩士），舊規則誤報；Gold 的證據句真的沒提學位
+    master = "degree_not_in_quote:master"
+    row = add_with_categories(
+        session,
+        {"Great Scholarship": (["master"], TAUGHT), "Gold Scholarship": (["master"], NO_DEGREE),
+         "Sanctuary": (["master"], TAUGHT)},
+        {"Great Scholarship": [master], "Gold Scholarship": [master],
+         "Sanctuary": ["name_not_in_source", "quota_not_in_source", master]},
+    )
+
+    assert recheck_degrees.run(session, ["--id", str(row.id)]) == 0
+    report = capsys.readouterr().out
+    assert f"{row.id}\tGreat Scholarship\t{master}\t-\t{TAUGHT}" in report
+    session.refresh(row)
+    assert "Great Scholarship" in row.extracted["verification"]["categories"]  # 只出報告，不寫入
+
+    assert recheck_degrees.run(session, ["--id", str(row.id), "--apply", "--backup", str(tmp_path / "b.json")]) == 0
+    session.refresh(row)
+    assert row.extracted["verification"] == {
+        "nationality": "supported", "degrees": "supported", "issues": [],
+        "categories": {"Gold Scholarship": [master], "Sanctuary": ["name_not_in_source", "quota_not_in_source"]},
+    }

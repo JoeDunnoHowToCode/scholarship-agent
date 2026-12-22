@@ -74,7 +74,7 @@ def test_apply_backs_up_first_and_restore_undoes_it(session: Session, tmp_path: 
     session.refresh(row)
     assert row.extracted["verification"]["degrees"] == "supported"
     assert row.extracted["verification"]["nationality"] == "supported"  # 其他欄位不動
-    assert json.loads(backup.read_text(encoding="utf-8")) == {str(row.id): "degree_not_in_quote"}
+    assert json.loads(backup.read_text(encoding="utf-8")) == {str(row.id): {"degrees": "degree_not_in_quote"}}
 
     assert recheck_degrees.run(session, ["--restore", str(backup)]) == 0
     session.refresh(row)
@@ -120,3 +120,40 @@ def test_category_degree_warnings_are_recomputed_and_other_warnings_stay(
         "nationality": "supported", "degrees": "supported", "issues": [],
         "categories": {"Gold Scholarship": [master], "Sanctuary": ["name_not_in_source", "quota_not_in_source"]},
     }
+
+
+def test_a_category_that_gains_a_degree_warning_blocks_the_write(session: Session, tmp_path: Path) -> None:
+    # 原本沒有學位警告、重算後卻多出來：算倒退，整批都不寫
+    worse = add_with_categories(
+        session, {"Gold Scholarship": (["master"], NO_DEGREE), "Other": (["master"], TAUGHT)}, {})
+    fixed = add_with_categories(
+        session, {"Great Scholarship": (["master"], TAUGHT), "Other": (["master"], TAUGHT)},
+        {"Great Scholarship": ["degree_not_in_quote:master"]})
+    backup = tmp_path / "backup.json"
+
+    ids = ["--id", str(worse.id), "--id", str(fixed.id)]
+    assert recheck_degrees.run(session, [*ids, "--apply", "--backup", str(backup)]) != 0
+
+    session.refresh(fixed)
+    assert fixed.extracted["verification"]["categories"] == {"Great Scholarship": ["degree_not_in_quote:master"]}
+    assert not backup.exists()
+
+
+def test_restore_brings_back_category_warnings_and_reads_old_backups(session: Session, tmp_path: Path) -> None:
+    before = {"Great Scholarship": ["name_not_in_source", "degree_not_in_quote:master"]}
+    row = add_with_categories(
+        session, {"Great Scholarship": (["master"], TAUGHT), "Other": (["master"], TAUGHT)}, before)
+    backup = tmp_path / "backup.json"
+
+    assert recheck_degrees.run(session, ["--id", str(row.id), "--apply", "--backup", str(backup)]) == 0
+    assert json.loads(backup.read_text(encoding="utf-8")) == {str(row.id): {"categories": before}}
+    assert recheck_degrees.run(session, ["--restore", str(backup)]) == 0
+    session.refresh(row)
+    assert row.extracted["verification"]["categories"] == before
+
+    # issue #120 那次的備份檔只存學位狀態的字串，也要還原得了
+    backup.write_text(json.dumps({str(row.id): "degree_not_in_quote"}), encoding="utf-8")
+    assert recheck_degrees.run(session, ["--restore", str(backup)]) == 0
+    session.refresh(row)
+    assert row.extracted["verification"]["degrees"] == "degree_not_in_quote"
+    assert row.extracted["verification"]["categories"] == before

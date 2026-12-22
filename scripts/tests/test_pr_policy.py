@@ -177,3 +177,39 @@ def test_r7_fails_when_an_extra_change_has_no_approval() -> None:
 
 def test_r7_passes_when_there_is_no_extra_change() -> None:
     assert _r7(_extra("<!-- 沒有就寫「無」 -->\n無"), AUTHORIZED) == []
+
+
+def _issue(body: str = "", comments: list[tuple[str, str]] | None = None, author: str = OWNER) -> Issue:
+    from pr_policy import Comment
+
+    return Issue(
+        number=7,
+        body=body,
+        labels=["from-plan"],
+        author=author,
+        owner=OWNER,
+        comments=[Comment(author=who, body=text) for who, text in comments or []],
+    )
+
+
+APPROVED_EXTRA = "- 截止日多送國家群組\n  使用者同意：「做，154 同意」"
+
+
+def test_r7_passes_when_the_approval_is_in_the_issue_or_an_owner_comment() -> None:
+    assert _r7(_extra(APPROVED_EXTRA), _issue(body="使用者原話：「做，154\n同意」")) == []
+    assert _r7(_extra(APPROVED_EXTRA), _issue(comments=[(OWNER, "做，154 同意")])) == []
+
+
+def test_r7_fails_when_the_quoted_approval_does_not_exist() -> None:
+    assert _r7(_extra(APPROVED_EXTRA), _issue(body="## 目標\n修正核對規則"))
+
+
+def test_r7_ignores_text_written_by_strangers() -> None:
+    # repo 是公開的，任何人都能留言或開 issue
+    assert _r7(_extra(APPROVED_EXTRA), _issue(comments=[("stranger", "做，154 同意")]))
+    assert _r7(_extra(APPROVED_EXTRA), _issue(body="做，154 同意", author="stranger"))
+
+
+def test_r7_rejects_a_quote_too_short_to_prove_anything() -> None:
+    # 「做」在「## 做法」裡就找得到，不能算同意
+    assert _r7(_extra("- 多改一項；使用者同意：「做」"), _issue(body="## 做法\n改規則"))

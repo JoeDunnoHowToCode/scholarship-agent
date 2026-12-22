@@ -46,7 +46,10 @@
   ```text
   3 passed, 1 warning in 0.28s
   ```
-- [ ] 重算時兩個金額文字欄位跟著狀態更新，備份與還原也包含 -> verify: `cd backend && uv run pytest -q tests/test_recheck_amounts.py`
+- [x] 重算時兩個金額文字欄位跟著狀態更新，備份與還原也包含 -> verify: `cd backend && uv run pytest -q tests/test_recheck_amounts.py`
+  ```text
+  3 passed, 1 warning in 0.23s
+  ```
 - [x] 真實資料試跑報告，逐筆讀過 -> verify: `cd backend && uv run python scripts/recheck_amounts.py`
   ```text
   會變的 68 個金額（68 筆獎學金）；倒退 0 個
@@ -54,7 +57,7 @@
   ```
 - [x] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
   ```text
-  633 passed, 2 warnings in 50.84s
+  633 passed, 2 warnings in 31.88s
   All checks passed!
   Success: no issues found in 145 source files
   ```

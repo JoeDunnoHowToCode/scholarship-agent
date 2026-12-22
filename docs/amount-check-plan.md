@@ -41,4 +41,7 @@
 - [ ] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
 
 ## Agent 自行決定
-（實作時記在這裡）
+1. 寫明由獎學金支付也算全免（例如 `The scholarship covers the tuition fees`），前提是沒有部分、金額、否定或有條件的說法。原因：真實資料試跑擋下 6 筆倒退，都是規劃 chat 剛人工改成通過的，引用多半是這種寫法；第 3 節擋下 1117 的理由也是「沒寫由誰付」。`help to cover`、`to cover` 這類不確定的仍警告。
+2. 只看 `kind` 是學費補助的項目；規則只認英文（目前誤報的引用全是英文）。
+3. 重算不讀原文：這兩種狀態表示引用已在原文找到過，拿引用本身重跑規則即可。
+4. 不更新 `scholarships.amount` 那行文字（裡面仍有「待確認」）：它超出核准範圍，而且一改就要付費重算向量。詳細頁的警告不看它；問答與搜尋向量仍會用到舊文字，直到下次抽取或 `--amounts-only`。

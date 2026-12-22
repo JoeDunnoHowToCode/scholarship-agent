@@ -8,7 +8,7 @@ from app.features.scholarships.verify import ClaimVerdict, Verdicts
 from scripts import verify_cases
 
 CASES = [
-    {"id": 1, "field": "nationality", "value": "all", "evidence": "EU and non-EU", "expected": True},
+    {"id": 1, "field": "nationality", "value": "all", "evidence": "Citizens of any country may apply", "expected": True},
     {"id": 2, "field": "nationality", "value": "all", "evidence": "international students", "expected": False},
 ]
 
@@ -30,13 +30,13 @@ class FakeLLM:
 
 def test_every_case_as_expected_ends_with_zero(capsys: pytest.CaptureFixture[str]) -> None:
     # 舊版答錯沒關係，只看最後一個版本（新版）
-    llms = {"verify-5": FakeLLM(set()), "verify-6": FakeLLM({"EU and non-EU"})}
+    llms = {"verify-5": FakeLLM(set()), "verify-6": FakeLLM({"Citizens of any country may apply"})}
     assert verify_cases.run(CASES, llms, max_ntd=10) == 0
     assert "NT$4.00" in capsys.readouterr().out  # 印出兩版加起來的費用
 
 
 def test_a_blocked_case_let_through_ends_with_one(capsys: pytest.CaptureFixture[str]) -> None:
-    llms = {"verify-6": FakeLLM({"EU and non-EU", "international students"})}
+    llms = {"verify-6": FakeLLM({"Citizens of any country may apply", "international students"})}
     assert verify_cases.run(CASES, llms, max_ntd=10) == 1
     assert "不該放行 1 題" in capsys.readouterr().out
 

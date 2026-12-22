@@ -41,3 +41,12 @@ def test_chinese_stuck_to_a_field_word_is_dropped(typed: str, tag: str) -> None:
 def test_abbreviation_inside_a_word_is_not_a_field(typed: str) -> None:
     understood = understand(typed, CODES)
     assert (understood.tags, understood.keywords) == ([], typed)
+
+
+def test_every_chinese_field_word_from_112_is_still_understood() -> None:
+    # #112 的中文領域說法，併進分類清單後一個都不能少
+    words = (
+        "工程 資工 資訊 電腦 人工智慧 資料科學 數據 物理 化學 化工 材料 土木 機械 電機 經濟 商管 企管 管理 財金 金融 行銷 法律 歷史 數學 "
+        "社會 心理 生物 醫學 建築 環境 永續 政治 國際關係 藝術 設計 教育 傳播 媒體 語言 人文 能源 光電 公衛 都市 文化"
+    ).split()
+    assert [word for word in words if len(understand(word, CODES).tags) != 1] == []

@@ -51,9 +51,9 @@ def country_names(codes: list[str]) -> dict[str, str]:
 
 
 def _pattern(word: str) -> str:
-    # 英文字要整個字相符（不然 "uk" 會配到 "ukraine"）；中文沒有空格，直接找子字串
+    # 英文字要整個字相符（不然 "uk" 會配到 "ukraine"、"EE" 會配到編號 "3ee7"）；中文沒有空格，直接找子字串
     escaped = re.escape(word)
-    return rf"(?<![a-z]){escaped}(?![a-z])" if word.isascii() else escaped
+    return rf"(?<![a-z0-9]){escaped}(?![a-z0-9])" if word.isascii() else escaped
 
 
 def _take(text: str, words: dict[str, str]) -> tuple[str | None, str]:

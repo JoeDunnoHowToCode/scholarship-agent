@@ -1228,10 +1228,10 @@ export interface components {
             /** Q */
             q: string;
             /**
-             * Fields
+             * Tags
              * @default []
              */
-            fields: string[];
+            tags: string[];
         };
         /** ValidationError */
         ValidationError: {

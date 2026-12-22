@@ -325,6 +325,8 @@ export default function ScholarshipList() {
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-muted-foreground">
             共 {list.data.rows.length} 筆
+            {/* 搜尋字被認成領域分類（issue #134，例如 AI → 人工智慧）：沒有對應的篩選按鈕，用文字說明只列了什麼 */}
+            {searching && understood && understood.tags.length > 0 && `，只列${understood.tags.map((tag) => `「${tag}」`).join("加")}領域的獎學金`}
             {searching &&
               (list.data.semantic
                 ? "，依和搜尋字的相關程度排序（語意搜尋最多取 30 筆）"

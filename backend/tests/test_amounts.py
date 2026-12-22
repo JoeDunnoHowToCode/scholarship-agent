@@ -202,6 +202,14 @@ def full_waiver_status(quote: str, percent: float = 100, value: float | None = N
     "Students with scholarship do not pay fees.",
     "It pays your tuition and participation costs in full",
     "Full tuition fee reduction and £12,000 towards living costs",
+    # 寫明由獎學金支付（id 25、51、1117、3554）
+    "In the case of students awarded with an Erasmus Mundus scholarship, particiation fees are covered by the scholarship.",
+    "The EMJM Scholarship (average 17 per year) for the entire course covers the tuition fees, plus:",
+    "The scholarship covers: stu\u00addent par\u00adtic\u00adi\u00adpa\u00adtion costs (tuition fees, full health insurance),",
+    "Covers full postgraduate tuition fees, return flights and a monthly living allowance.",
+    # 不確定的是能不能拿到獎學金，不是免多少（id 138）；33,600 是另外給的錢（id 135）
+    "you may be offered a scholarship equivalent to a fee waiver.",
+    "Full scholarship 33 600 € + Fee waiving",
     # 「up to」說的是每月生活費，不是學費（id 166）
     "an EMJM Scholarship has a value of up to €1,400 per month and the tuition fee is waived.",
 ])
@@ -224,6 +232,9 @@ def test_a_full_waiver_in_words_supports_100_percent(quote: str) -> None:
     "Students do not pay tuition fees in full",
     "No tuition fees are covered by this scholarship",
     "Tuition fee waiver for one semester",
+    "The grant helps to cover tuition fees",
+    "The scholarship covers the tuition fees of the first year",
+    "Tuition fees are covered by the student",
     # 只寫費用名稱、沒寫由誰付（id 1117，字中間有隱形連字號）
     "stu\u00addent par\u00adtic\u00adi\u00adpa\u00adtion costs (tuition fees, full health insur\u00adance)",
 ])

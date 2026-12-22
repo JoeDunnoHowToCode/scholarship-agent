@@ -213,3 +213,21 @@ def test_r7_ignores_text_written_by_strangers() -> None:
 def test_r7_rejects_a_quote_too_short_to_prove_anything() -> None:
     # 「做」在「## 做法」裡就找得到，不能算同意
     assert _r7(_extra("- 多改一項；使用者同意：「做」"), _issue(body="## 做法\n改規則"))
+
+
+def test_r7_fails_when_an_extra_change_is_only_mentioned_elsewhere() -> None:
+    mention = "- **計畫外補的一項**：截止日送去核對的值帶上國家群組"
+    assert _r7(_extra("無", before=mention), AUTHORIZED)
+    # 舊 PR 沒有這個欄位也一樣（#154 就是這種寫法）
+    assert _r7(PullRequest(body=f"Closes #7\n\n{mention}"), AUTHORIZED)
+
+
+def test_r7_allows_open_prs_without_the_section_and_mentions_in_code() -> None:
+    assert _r7(PullRequest(body="Closes #7\n\n修好排序"), AUTHORIZED) == []
+    # 討論這條規則本身時，用 `…` 或程式碼區塊包起來就不算
+    assert _r7(_extra("無", before="新增 `計畫外的改動` 欄位\n```\n計畫外\n```"), AUTHORIZED) == []
+
+
+def test_r7_allows_details_elsewhere_once_the_change_is_declared_and_approved() -> None:
+    pr = _extra(APPROVED_EXTRA, before="計畫外補的一項：截止日")
+    assert _r7(pr, _issue(body="做，154 同意")) == []

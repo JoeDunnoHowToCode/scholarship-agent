@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from pr_policy import contains_quote
+from pr_policy import Comment, contains_quote, fetch_comments, owner_comments
 
 # 經 Google /v1beta/models 實查確認的免費額度模型鏈（強到弱；撞 429/404/503 自動往下跳）
 DEFAULT_MODELS: tuple[str, ...] = (
@@ -361,8 +361,21 @@ _REVIEW_RESPONSE_SCHEMA: dict[str, Any] = {
                 "required": ["category", "file", "impact", "likelihood", "detail"],
             },
         },
+        "changes": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "summary": {"type": "STRING"},
+                    "file": {"type": "STRING"},
+                    "kind": {"type": "STRING", "enum": ["main", "supporting"]},
+                    "issue_quote": {"type": "STRING"},
+                },
+                "required": ["summary", "file", "kind", "issue_quote"],
+            },
+        },
     },
-    "required": ["summary", "findings"],
+    "required": ["summary", "findings", "changes"],
 }
 
 
@@ -427,11 +440,17 @@ def _run_gh(*args: str) -> str:
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
 
 
+def issue_texts(issue: dict[str, Any], comments: list[Comment], owner: str) -> list[str]:
+    """可以拿來核對原句的文字：issue 標題、內文、repo 擁有者的留言。repo 是公開的，別人的留言不能進提示詞。"""
+    texts = [str(issue.get("title") or ""), str(issue.get("body") or ""), *owner_comments(comments, owner)]
+    return [text for text in texts if text.strip()]
+
+
 def _build_prompt(
     repo: str,
     pr_number: str,
     pr_view: str,
-    issue_view: str,
+    issue: list[str],
     diff: str,
     rules: str,
     context_bundle: str = "",
@@ -446,7 +465,7 @@ def _build_prompt(
         f"你是 {repo} 的程式審查者，請以繁體中文審查 PR #{pr_number}。\n\n"
         f"## 審查準則\n{rules}\n\n"
         f"## PR 資訊\n{pr_view}\n\n"
-        f"## 對應 Issue\n{issue_view or '（無對應 issue）'}\n\n"
+        f"## 對應 Issue\n{chr(10).join(issue) or '（無對應 issue）'}\n\n"
         f"{context_section}"
         f"## PR Diff（已排除 lockfile）\n```diff\n{diff}\n```\n\n"
         "審查前請先做兩件事：\n"
@@ -454,11 +473,18 @@ def _build_prompt(
         "2. 凡改動刪除、覆寫、權限判斷或過濾條件，主動構造 1 個正常使用卻可能被誤傷的反例。\n\n"
         "findings 只放需要修改的問題：稱讚、確認做對了、或寫不出要改什麼的，都不是 finding，寫進 summary 就好；"
         "沒有問題時 findings 給空陣列。\n\n"
+        "另外在 changes 列出這個 PR 的每項主要改動，由程式核對有沒有超出 issue：\n"
+        "- 對照 diff 自己列，不要只抄 PR 內文；PR 說是「順便」「額外」「計畫外」的一定要單獨列一項。\n"
+        "- kind：改變產品行為、資料、規則或介面的是 main；測試、文件，以及少了它 issue 的目標就做不到的實作細節是 supporting。\n"
+        "- issue_quote：從「對應 Issue」逐字複製一段連續、直接要求這項改動的句子，標點與符號都照抄，不可改寫或拼接；"
+        "找不到就填空字串，不要拿只是主題相近的句子充數。\n\n"
         "請只回傳符合以下 JSON 結構的物件（不要多餘文字）：\n"
         '{"summary": "繁體中文一句到三句總結", "findings": ['
         f'{{"category": "{categories_str}", '
         '"file": "相對路徑", "line": 12, "impact": 1, "likelihood": 1, '
-        '"detail": "具體原因", "suggestion": "修正建議"}]}'
+        '"detail": "具體原因", "suggestion": "修正建議"}], '
+        '"changes": [{"summary": "一句話說明改動", "file": "相對路徑", "kind": "main|supporting", '
+        '"issue_quote": "issue 的原句或空字串"}]}'
     )
 
 
@@ -480,18 +506,26 @@ def main() -> int:
     changed_files = [str(f.get("path") or "") for f in pr_meta.get("files") or [] if f.get("path")]
 
     issue_match = re.search(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)", pr_body, re.IGNORECASE)
-    issue_view = ""
+    issue: list[str] = []
     if issue_match:
-        issue_view = _run_gh("issue", "view", issue_match.group(1), "--json", "title,body,labels")
+        number = issue_match.group(1)
+        issue_data = json.loads(_run_gh("issue", "view", number, "--json", "title,body"))
+        issue = issue_texts(issue_data, fetch_comments(repo, int(number)), owner=repo.split("/")[0])
 
     raw_diff = _run_gh("pr", "diff", pr_number)
     diff = filter_diff(raw_diff)
     context_bundle = collect_context_bundle(changed_files, diff, Path.cwd())
-    prompt = _build_prompt(repo, pr_number, pr_view, issue_view, diff, rules, context_bundle)
+    prompt = _build_prompt(repo, pr_number, pr_view, issue, diff, rules, context_bundle)
 
     try:
         used_model, payload = call_with_fallback(prompt, api_key)
-        result = evaluate(payload, model=used_model, threshold=threshold, docs_only=is_docs_only(changed_files))
+        result = evaluate(
+            payload,
+            model=used_model,
+            threshold=threshold,
+            docs_only=is_docs_only(changed_files),
+            issue_texts=issue,
+        )
     except Exception as exc:  # noqa: BLE001
         print(f"::error::Gemini 審查失敗：{exc}", file=sys.stderr)
         return 1

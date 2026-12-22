@@ -35,13 +35,29 @@
 - 不改抽取提示詞、不改 `documents/checks.py`（issue #149 正在改）。
 
 ## 6. 清單
-- [ ] 全免的句子通過、部分減免仍擋下 -> verify: `cd backend && uv run pytest -q tests/test_amounts.py`
-- [ ] 重算程式：預設試跑、先備份、可還原、倒退拒絕寫入、不改金額本身 -> verify: `cd backend && uv run pytest -q tests/test_recheck_amounts.py`
-- [ ] 真實資料試跑報告，逐筆讀過 -> verify: `cd backend && uv run python scripts/recheck_amounts.py`
-- [ ] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+- [x] 全免的句子通過、部分減免仍擋下 -> verify: `cd backend && uv run pytest -q tests/test_amounts.py`
+  ```text
+  42 passed in 0.19s
+  ```
+- [x] 重算程式：預設試跑、先備份、可還原、倒退拒絕寫入、不改金額本身 -> verify: `cd backend && uv run pytest -q tests/test_recheck_amounts.py`
+  ```text
+  3 passed, 1 warning in 0.28s
+  ```
+- [x] 真實資料試跑報告，逐筆讀過 -> verify: `cd backend && uv run python scripts/recheck_amounts.py`
+  ```text
+  會變的 68 個金額（68 筆獎學金）；倒退 0 個
+  只出報告；要寫入請加 --apply
+  ```
+- [x] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`
+  ```text
+  633 passed, 2 warnings in 50.84s
+  All checks passed!
+  Success: no issues found in 145 source files
+  ```
 
 ## Agent 自行決定
 1. 寫明由獎學金支付也算全免（例如 `The scholarship covers the tuition fees`），前提是沒有部分、金額、否定或有條件的說法。原因：真實資料試跑擋下 6 筆倒退，都是規劃 chat 剛人工改成通過的，引用多半是這種寫法；第 3 節擋下 1117 的理由也是「沒寫由誰付」。`help to cover`、`to cover` 這類不確定的仍警告。
 2. 只看 `kind` 是學費補助的項目；規則只認英文（目前誤報的引用全是英文）。
 3. 重算不讀原文：這兩種狀態表示引用已在原文找到過，拿引用本身重跑規則即可。
 4. 不更新 `scholarships.amount` 那行文字（裡面仍有「待確認」）：它超出核准範圍，而且一改就要付費重算向量。詳細頁的警告不看它；問答與搜尋向量仍會用到舊文字，直到下次抽取或 `--amounts-only`。
+5. 試跑數字：68 個會變，比計畫的 54 多，因為 54 只算訪客看得到的頁，程式也重算已封存與重複的；規劃 chat 同時人工修好的已不在內。

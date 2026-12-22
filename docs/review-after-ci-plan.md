@@ -195,3 +195,9 @@ backend、frontend、ui 都通過
   PR #147 為 draft：backend / frontend / ui / draft-state: success
   claude-review: skipped / gemini-review: skipped
   ```
+- [x] 觸發時是草稿、測試跑完前改成可審查，審查會執行 -> verify: `gh run view 50976395165 --json jobs`
+  ```
+  改回草稿 → push e06612d → 馬上改成可審查，兩次 CI 中留下 push 那一次（重跑沿用原事件）：
+  backend / frontend / ui / draft-state: success
+  claude-review、gemini-review 都有執行，不是 skipped
+  ```

@@ -1,11 +1,15 @@
 """重算已存的金額核對結果（issue #150）：不呼叫 AI。真的資料庫，交易裡跑完就復原。"""
 
+import json
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session
 
+from app.features.scholarships import amounts
+from app.features.scholarships.api import amount_items
 from app.features.scholarships.models import Scholarship
 from app.shared.db import SessionLocal
 from scripts import recheck_amounts
@@ -50,3 +54,25 @@ def test_dry_run_is_the_default_and_only_reports(session: Session, capsys: pytes
     assert f"{row.id}\t1\tnumber_not_in_quote\tnumber_not_in_quote\t{HALF}" in report  # 仍警告的也列出來給人讀
     session.refresh(row)
     assert row.extracted["verification"]["amounts"] == ["number_not_in_quote", "number_not_in_quote"]
+
+
+def test_apply_backs_up_first_changes_only_the_statuses_and_restore_undoes_it(session: Session, tmp_path: Path) -> None:
+    old = ["number_not_in_quote", "number_not_in_quote", "supported"]
+    living = {**item("EUR 1,400 per month", percent=None, value=1400), "period": "month", "kind": "living_allowance"}
+    row = add(session, [item(WAIVED), item(HALF), living], old)
+    before, text = row.extracted, row.amount
+    backup = tmp_path / "backup.json"
+
+    assert recheck_amounts.run(session, ["--id", str(row.id), "--apply", "--backup", str(backup)]) == 0
+
+    session.refresh(row)
+    assert row.extracted["verification"]["amounts"] == ["supported", "number_not_in_quote", "supported"]
+    assert json.loads(backup.read_text(encoding="utf-8")) == {str(row.id): old}
+    # 金額本身、其他核對結果、那行文字、列表的大概金額都不變
+    new = {**row.extracted, "verification": {**row.extracted["verification"], "amounts": old}}
+    assert new == before and row.amount == text
+    assert amounts.headline(amount_items(row.extracted)) == "每月 1,400 EUR"
+
+    assert recheck_amounts.run(session, ["--restore", str(backup)]) == 0
+    session.refresh(row)
+    assert row.extracted == before

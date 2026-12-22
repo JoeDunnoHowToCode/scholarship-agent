@@ -1,4 +1,4 @@
-"""測試 ci.yml 的審查條件：什麼情況下 claude-review、gemini-review 會真的執行（#144）。
+"""測試 ci.yml 的審查條件：什麼情況下 gemini-review 會真的執行（#144、#156）。
 
 GitHub 把 skipped 的必過檢查當成通過，所以「該審卻被略過」等於沒審過也能合併。
 做法：在本機模擬 GitHub 依 needs 與 if 決定每個工作跑不跑；`if` 直接讀 ci.yml，
@@ -16,7 +16,7 @@ import yaml
 
 CI_YAML = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml"
 TEST_JOBS = ("backend", "frontend", "ui")
-REVIEW_JOBS = ("claude-review", "gemini-review")
+REVIEW_JOBS = ("gemini-review",)
 _STATUS_FUNCTIONS = ("always()", "cancelled()", "failure()", "success()")
 
 

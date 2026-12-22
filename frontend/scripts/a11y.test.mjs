@@ -7,13 +7,13 @@ import { chromium } from 'playwright-core'
 import { serveBuiltApp } from './built-app.mjs'
 
 const row = (id, name) => ({
-  id, name, name_zh: null, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'], status: 'active',
+  id, name, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'], status: 'active',
   stale: false, next_deadline: '2027-01-08T09:59:00Z', deadline_line: '2026-10-01 → 2027-01-08（開放中）', no_date_text: null, score: null,
   category: null, group: null, time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,000', official_url: null, has_unseen_changes: false,
 })
 // 詳細頁的最少資料（清單都是空的）
-const detail = (id, name, name_zh) => ({
-  id, has_unseen_changes: false, name, name_zh, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'], fields: [],
+const detail = (id, name) => ({
+  id, has_unseen_changes: false, name, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'], fields: [],
   coverage: null, amount: null, amounts: [], deadline_line: null, amount_headline: null, language_requirements: null, other_eligibility: null,
   how_to_apply: 'unclear', how_to_apply_evidence: null, how_to_apply_check: null, no_date_text: null, nationality_groups: [], nationality_scope: 'unclear',
   nationalities: [], nationality_conditions: null, nationality_evidence: null, nationality_check: null, degrees_evidence: null, degrees_check: null,
@@ -23,8 +23,8 @@ const detail = (id, name, name_zh) => ({
 const VISITOR_API = {
   '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
   '/api/scholarships': { rows: [row(1, 'Sample Scholarship'), row(2, 'English Only Grant')], scores_outdated: false, semantic: false },
-  '/api/scholarships/1': detail(1, 'Sample Scholarship', '範例獎學金'),
-  '/api/scholarships/2': detail(2, 'English Only Grant', null),
+  '/api/scholarships/1': detail(1, 'Sample Scholarship'),
+  '/api/scholarships/2': detail(2, 'English Only Grant'),
 }
 // 管理員：列表有評過分的資料（才會出現分組標題）；其他 API 沒準備（回 404）也沒關係，工作台各頁只檢查標題
 const ADMIN_API = {
@@ -69,7 +69,7 @@ test('每一頁的分頁標題是「<頁面名稱> · 留學獎學金」，而�
   const pages = {
     [visitorApp.url]: '留學獎學金',
     [`${visitorApp.url}scholarships`]: '獎學金 · 留學獎學金',
-    [`${visitorApp.url}scholarships/1`]: '範例獎學金 · 留學獎學金', // 有中文名稱用中文名稱
+    [`${visitorApp.url}scholarships/1`]: 'Sample Scholarship · 留學獎學金',
     [`${visitorApp.url}scholarships/2`]: 'English Only Grant · 留學獎學金', // 沒有就用原名
     [`${visitorApp.url}about`]: '關於 · 留學獎學金',
     [`${visitorApp.url}no-such-page`]: '找不到這個頁面 · 留學獎學金',
@@ -96,10 +96,10 @@ test('從列表點進詳細頁再按上一頁，分頁標題跟著換', async ()
   await page.goto(`${visitorApp.url}scholarships`)
   const steps = [await tabTitle(page, '獎學金 · 留學獎學金')]
   await page.getByRole('link', { name: 'Sample Scholarship' }).first().click()
-  steps.push(await tabTitle(page, '範例獎學金 · 留學獎學金'))
+  steps.push(await tabTitle(page, 'Sample Scholarship · 留學獎學金'))
   await page.goBack()
   steps.push(await tabTitle(page, '獎學金 · 留學獎學金'))
-  assert.deepEqual(steps, ['獎學金 · 留學獎學金（1 個 title）', '範例獎學金 · 留學獎學金（1 個 title）', '獎學金 · 留學獎學金（1 個 title）'])
+  assert.deepEqual(steps, ['獎學金 · 留學獎學金（1 個 title）', 'Sample Scholarship · 留學獎學金（1 個 title）', '獎學金 · 留學獎學金（1 個 title）'])
   await page.close()
 })
 

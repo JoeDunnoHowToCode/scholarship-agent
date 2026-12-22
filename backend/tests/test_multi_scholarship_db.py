@@ -255,13 +255,13 @@ def test_programme_detail_lists_the_other_visible_cards_of_the_same_programme() 
     try:
         site = new_source(session, "https://test-siblings-programme.example/")
         main = visible_card(session, site, "main", "programme")
-        other = visible_card(session, site, "partialgrant", "programme", name_zh="部分獎學金")
+        other = visible_card(session, site, "partialgrant", "programme")
         visible_card(session, site, "copy", "programme", duplicate_of=main.id)
         visible_card(session, site, "old", "programme", status=ScholarshipStatus.ARCHIVED)
         visible_card(session, site, "lead", "portable", off_site=True)
         visible_card(session, new_source(session, "https://test-siblings-elsewhere.example/"), "main", "programme")
         detail = api.read_scholarship(main.id, session)
-        assert [(s.id, s.name, s.name_zh) for s in detail.siblings] == [(other.id, "Test partialgrant", "部分獎學金")]
+        assert [(s.id, s.name) for s in detail.siblings] == [(other.id, "Test partialgrant")]
     finally:
         session.rollback()
         session.close()

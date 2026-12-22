@@ -18,7 +18,7 @@
 | [public.requirements](public.requirements.md) | 8 |  | BASE TABLE |
 | [public.runs](public.runs.md) | 5 |  | BASE TABLE |
 | [public.scholarship_categories](public.scholarship_categories.md) | 9 |  | BASE TABLE |
-| [public.scholarships](public.scholarships.md) | 27 |  | BASE TABLE |
+| [public.scholarships](public.scholarships.md) | 26 |  | BASE TABLE |
 | [public.snapshots](public.snapshots.md) | 10 |  | BASE TABLE |
 | [public.sources](public.sources.md) | 29 |  | BASE TABLE |
 | [public.universities](public.universities.md) | 9 |  | BASE TABLE |
@@ -227,7 +227,6 @@ erDiagram
   text language_requirements
   timestamp_with_time_zone last_verified_at
   text name
-  text name_zh
   text__ nationalities
   text nationality_conditions
   varchar_16_ nationality_scope

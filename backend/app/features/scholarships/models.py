@@ -47,7 +47,6 @@ class Scholarship(Base):
     # ADR-025：整數自動遞增的主鍵
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     name: Mapped[str] = mapped_column(Text)  # 原文名稱
-    name_zh: Mapped[str | None] = mapped_column(Text)
     provider: Mapped[str | None] = mapped_column(Text)
     # 篩選用欄位（ADR-018）：一筆獎學金可能有多個國家、學位、領域，所以用陣列
     countries: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")

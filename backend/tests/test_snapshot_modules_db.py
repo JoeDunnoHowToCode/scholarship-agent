@@ -131,7 +131,7 @@ class PdfLLM:
 
     def extract(self, prompt: str, schema: type[Any]) -> Any:
         if schema is Outline:
-            return Outline(name="Guide", name_zh=None, provider=None, category_names=[])
+            return Outline(name="Guide", provider=None, category_names=[])
         return section()
 
 

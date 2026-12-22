@@ -5,6 +5,7 @@
 國籍資格沒過就改成 unclear（原文沒說清楚，絕不推定可以，ADR-043）。
 """
 
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -126,6 +127,15 @@ def rule_status(field: str, draft: ScholarshipDraft) -> Status | None:
     return None
 
 
+def category_degree_issues(
+    degrees: Sequence[str], category_evidence: str | None, draft_evidence: str | None, *, multiple: bool
+) -> list[str]:
+    """一個類別的學位檢查；抽取和 scripts/recheck_degrees.py 重算時共用，兩邊的結果才會一致（issue #132）。"""
+    # ADR-046：有多個類別時只看這一類自己的學位引用；只有一個類別時才能用整個獎學金的
+    quotes = [category_evidence] + ([] if multiple else [draft_evidence])
+    return [f"degree_not_in_quote:{d}" for d in degrees if not rules.degree_supported(d, quotes)]
+
+
 def category_issues(draft: ScholarshipDraft, source: str) -> dict[str, list[str]]:
     """每個類別的程式檢查：名稱、名額、學位關鍵字（ADR-045 第 2、3、4 條）。"""
     found: dict[str, list[str]] = {}
@@ -137,11 +147,8 @@ def category_issues(draft: ScholarshipDraft, source: str) -> dict[str, list[str]
             issues.append(name_issue)
         if category.quota is not None and not rules.number_in_source(category.quota, source):
             issues.append("quota_not_in_source")
-        # ADR-046：有多個類別時只看這一類自己的學位引用；只有一個類別時才能用整個獎學金的
-        quotes = [category.degrees_evidence] + ([] if multiple else [draft.degrees_evidence])
-        issues += [
-            f"degree_not_in_quote:{d}" for d in category.degrees if not rules.degree_supported(d, quotes)
-        ]
+        issues += category_degree_issues(
+            category.degrees, category.degrees_evidence, draft.degrees_evidence, multiple=multiple)
         if issues:
             found[category.name] = issues
     return found

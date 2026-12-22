@@ -9,12 +9,12 @@ const VISITOR_PAGES = ['', 'scholarships', 'scholarships/7', 'about', 'no-such-p
 const OWNER_PAGES = ['today', 'scholarships', 'scholarships/7', 'ask', 'notifications', 'profile', 'settings', 'logs']
 
 const row = {
-  id: 7, name: 'Sample Scholarship', name_zh: null, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'], status: 'active',
+  id: 7, name: 'Sample Scholarship', provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'], status: 'active',
   stale: false, next_deadline: '2027-01-08T09:59:00Z', deadline_line: '2026-10-01 → 2027-01-08（開放中）', no_date_text: null, score: 80, category: null,
   group: 'pass', time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,000', official_url: null, has_unseen_changes: false,
 }
 const detail = {
-  id: 7, has_unseen_changes: false, name: 'Sample Scholarship', name_zh: null, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'],
+  id: 7, has_unseen_changes: false, name: 'Sample Scholarship', provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'],
   fields: [], coverage: null, amount: null, amounts: [], deadline_line: '2026-10-01 → 2027-01-08（開放中）', amount_headline: null, language_requirements: null,
   other_eligibility: null, how_to_apply: 'unclear', how_to_apply_evidence: null, how_to_apply_check: null, no_date_text: null, nationality_groups: [],
   nationality_scope: 'all', nationalities: [], nationality_conditions: null, nationality_evidence: null, nationality_check: null, degrees_evidence: null,

@@ -10,7 +10,6 @@ type Row = Schemas["ScholarshipRow"];
 const eiffel: Row = {
   id: 7,
   name: "Eiffel Excellence Scholarship",
-  name_zh: "Eiffel 卓越獎學金",
   provider: "Campus France",
   countries: [{ code: "FR", name: "法國" }],
   degrees: ["master", "phd"],

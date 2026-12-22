@@ -216,7 +216,6 @@ class ScholarshipDraft(ProgramFacts):
     """一個獎學金的完整抽取結果：一般網頁整份抽，或長文件合併後的結果。"""
 
     name: str = Field(description="獎學金或學程的原文名稱")
-    name_zh: str | None = Field(description="中文名稱；原文不是中文就翻譯")
     categories: list[CategoryDraft] = Field(description="名額類別；只有一種也要填一個")
     requirements: list[RequirementDraft] = Field(description="申請要交的文件")
     offered: Offered = Field(  # ADR-105；預設值讓重抽前的舊資料維持原本的行為
@@ -303,7 +302,6 @@ class Outline(BaseModel):
     """長文件第一輪：讀全文，只列名稱與類別清單（輸出短）。"""
 
     name: str = Field(description="獎學金的原文名稱")
-    name_zh: str | None = Field(description="中文名稱；原文不是中文就翻譯")
     provider: str | None = Field(description="提供單位")
     category_names: list[str] = Field(description="所有名額類別的名稱，照原文寫；只有一種就留空清單")
     total_quota: int | None = Field(default=None, description="原文寫的總名額；沒寫就留空")

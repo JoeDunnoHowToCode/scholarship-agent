@@ -27,7 +27,7 @@ PAGE = (
 )
 
 DRAFT = ScholarshipDraft.model_validate({
-    "name": "Test Global Scholarship", "name_zh": "測試全球獎學金", "provider": "Test University",
+    "name": "Test Global Scholarship", "provider": "Test University",
     "countries": ["SE"], "degrees": ["master"],
     "degrees_evidence": "The scholarship is for Master's programmes and covers tuition fees.",
     "fields": [], "coverage": "Tuition fees", "amounts": [],

@@ -54,3 +54,22 @@ def test_detail_degrees_without_any_degree_in_the_quote_show_all_without_warning
 
     assert (visitor.degrees, visitor.degrees_check) == (["master"], None)
     assert (owner.degrees, owner.degrees_check) == (["master"], "degree_not_in_quote")
+
+
+def test_detail_category_issues_are_only_for_the_workbench(session: Session) -> None:
+    # id 7：類別的「待確認」是給管理員核對用的，訪客看不懂也不能處理（issue #132）
+    row = add(session, ["master"], "SPOT offers you the unique opportunity to become pioneers of social change")
+    name = "Neighbourhood, Development and International Cooperation Instrument – Global Europe (NDICI) Scholarships"
+    issues = ["name_too_long", "degree_not_in_quote:master"]
+    row.extracted = {
+        **row.extracted,
+        "categories": [{"name": name, "quota": 5, "degrees": ["master"]}, {"name": "EMJM", "degrees": ["master"]}],
+        "verification": {**row.extracted["verification"], "categories": {name: issues}},
+    }
+    session.flush()
+
+    visitor = api.read_scholarship(row.id, session)
+    owner = api.read_scholarship(row.id, session, OWNER)
+
+    assert [(c.name, c.quota, c.issues) for c in visitor.categories] == [(name, 5, []), ("EMJM", None, [])]
+    assert [c.issues for c in owner.categories] == [issues, []]

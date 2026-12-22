@@ -40,7 +40,7 @@ def section(**fields: Any) -> SectionFacts:
     return SectionFacts(**{**EMPTY, **fields})
 
 
-OUTLINE = Outline(name="GSSA", name_zh="留學獎學金", provider="教育部", category_names=[])
+OUTLINE = Outline(name="GSSA", provider="教育部", category_names=[])
 
 
 def test_first_value_wins_and_a_different_value_is_a_conflict() -> None:
@@ -111,7 +111,7 @@ def test_category_rules_use_explicit_facts_before_all() -> None:
     # 教育部的例子：第 3 章寫學位規則，第 4 章寫名額，另有一條適用所有類別的規則
     # 類別先用明確點名它的規則；沒有才用「全部」的規則
     outline = Outline(
-        name="GSSA", name_zh=None, provider=None,
+        name="GSSA", provider=None,
         category_names=["一般學群", "北歐國家", "特殊生"],
     )
     result = merge.merge_sections(
@@ -154,7 +154,7 @@ def test_without_category_names_one_category_is_named_after_the_scholarship() ->
 
 def test_unknown_category_name_is_dropped_with_a_warning() -> None:
     # 第二輪的 AI 寫了大綱沒有的類別名稱：不能猜它指哪個類別，丟掉並記警告
-    outline = Outline(name="GSSA", name_zh=None, provider=None, category_names=["北歐國家"])
+    outline = Outline(name="GSSA", provider=None, category_names=["北歐國家"])
     result = merge.merge_sections(
         outline,
         [section(category_facts=[fact(["北歐國家"], quota=10), fact(["北歐"], quota=99)])],
@@ -173,7 +173,7 @@ def requirement(doc_type: str, **fields: Any) -> RequirementDraft:
 def test_requirements_are_unioned_without_duplicates() -> None:
     # 同一份文件在兩節都出現（類型、類別、要求都一樣，只差空白）只留一筆
     # 寫了大綱沒有的類別：不能猜，改成所有類別都要交，並記警告
-    outline = Outline(name="GSSA", name_zh=None, provider=None, category_names=["北歐國家"])
+    outline = Outline(name="GSSA", provider=None, category_names=["北歐國家"])
     result = merge.merge_sections(
         outline,
         [
@@ -213,7 +213,7 @@ def test_outline_details_fill_categories_without_explicit_facts() -> None:
     # 第一輪讀過全文，知道「北歐國家」只能讀博士（規則寫在別章、用「一般生」統稱）
     # 優先順序：明確點名的規則 > 第一輪的類別資料 > 「全部」的規則 > 整個獎學金的值
     outline = Outline(
-        name="GSSA", name_zh=None, provider=None,
+        name="GSSA", provider=None,
         category_names=["一般學群", "北歐國家"],
         category_details=[
             OutlineCategory(name="一般學群", quota=150, degrees=["phd"], countries=[]),
@@ -237,7 +237,7 @@ def test_group_quota_is_not_copied_to_each_category() -> None:
     # applies_to 同時列了北歐、新南向甲、新南向乙。35 是三類加起來的總數，不是每一類的名額
     # 名額只能來自只點名一個類別的規則；多個類別的規則只提供學位、國家等其他資料
     outline = Outline(
-        name="GSSA", name_zh=None, provider=None,
+        name="GSSA", provider=None,
         category_names=["北歐國家", "新南向國家甲", "新南向國家乙"],
         category_details=[
             OutlineCategory(name="北歐國家", quota=10, degrees=["phd"], countries=[]),
@@ -259,7 +259,7 @@ def test_evidence_follows_where_quota_and_degrees_come_from() -> None:
     # ADR-046：名額的引用跟著名額的來源，學位的引用與條件跟著學位的來源
     # 教育部北歐：名額來自第二輪只點名北歐的規則；學位與條件來自第一輪讀全文
     outline = Outline(
-        name="GSSA", name_zh=None, provider=None,
+        name="GSSA", provider=None,
         category_names=["北歐國家", "新南向國家甲"],
         category_details=[
             OutlineCategory(
@@ -301,7 +301,7 @@ def test_card_whose_quote_never_mentions_degrees_does_not_set_degrees() -> None:
     # 教育部北歐的真實情況：第二輪把學位寫在名額那張卡上，但那張卡的引用只講名額；
     # 這種卡的學位不能蓋掉第一輪有依據的學位、引用與條件（ADR-046）
     outline = Outline(
-        name="GSSA", name_zh=None, provider=None, category_names=["北歐國家"],
+        name="GSSA", provider=None, category_names=["北歐國家"],
         category_details=[OutlineCategory(
             name="北歐國家", quota=10, degrees=["master", "phd"], countries=[],
             degrees_evidence="一般生一律以攻讀博士學位為限，惟「藝術學群」……得攻讀碩士或博士學位",

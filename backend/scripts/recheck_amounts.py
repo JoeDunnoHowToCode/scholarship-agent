@@ -1,4 +1,5 @@
-"""用新的規則重算已存的 verification["amounts"]：官網寫免學費就是 100%（issue #150）。不呼叫 AI、不改金額本身。
+"""用新的規則重算已存的 verification["amounts"]：官網寫免學費就是 100%（issue #150）。不呼叫 AI、不改金額本身；
+狀態有變的，extracted["amount"] 與 scholarships.amount 這兩欄文字（沒通過的會寫「待確認」）也重新產生。
 
 用法：
   uv run python scripts/recheck_amounts.py                 只出報告（預設，不寫入）
@@ -15,6 +16,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -51,11 +53,11 @@ def run(session: Session, argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     if args.restore:
-        saved: dict[str, list[str]] = json.loads(args.restore.read_text(encoding="utf-8"))
-        for key, old_statuses in saved.items():
+        saved: dict[str, dict[str, Any]] = json.loads(args.restore.read_text(encoding="utf-8"))
+        for key, old_values in saved.items():
             row = session.get(Scholarship, int(key))
             if row is not None:
-                set_statuses(row, old_statuses)
+                set_values(row, **old_values)
         session.flush()
         print(f"已還原 {len(saved)} 筆")
         return 0
@@ -87,19 +89,26 @@ def run(session: Session, argv: list[str]) -> int:
     backup = args.backup or BACKUP_DIR / f"recheck-amounts-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.json"
     backup.parent.mkdir(parents=True, exist_ok=True)
     # 先備份舊值，再寫入
-    old_values = {i: row.extracted["verification"]["amounts"] for i, (row, _) in changes.items()}
-    backup.write_text(json.dumps(old_values, ensure_ascii=False), encoding="utf-8")
+    backup_values = {
+        i: {"statuses": row.extracted["verification"]["amounts"], "extracted_amount": row.extracted.get("amount"),
+            "amount": row.amount}
+        for i, (row, _) in changes.items()
+    }
+    backup.write_text(json.dumps(backup_values, ensure_ascii=False), encoding="utf-8")
     for row, new in changes.values():
-        set_statuses(row, new)
+        items = [{**item, "status": status} for item, status in zip(row.extracted["amounts"], new, strict=True)]
+        text = amounts.describe(items)
+        set_values(row, new, text, text)
     session.flush()
     print(f"已寫入 {len(changes)} 筆；備份在 {backup}")
     return 0
 
 
-def set_statuses(row: Scholarship, statuses: list[str]) -> None:
-    # 不寫變更紀錄（Change）：核對結果不是官網內容的變更。amount 那行文字也不動（docs/amount-check-plan.md「Agent 自行決定」）
+def set_values(row: Scholarship, statuses: list[str], extracted_amount: str | None, amount: str | None) -> None:
+    # 不寫變更紀錄（Change）：核對結果不是官網內容的變更
     verification = {**row.extracted["verification"], "amounts": statuses}
-    row.extracted = {**row.extracted, "verification": verification}  # JSONB 整個重新指定
+    row.extracted = {**row.extracted, "verification": verification, "amount": extracted_amount}  # JSONB 整個重新指定
+    row.amount = amount
 
 
 def main() -> int:

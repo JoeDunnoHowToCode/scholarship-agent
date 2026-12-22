@@ -76,6 +76,34 @@ def _declared(body: str, title: str) -> bool:
     return section(body, title).lower() not in _EMPTY
 
 
+# R7（ADR-168）：PR 範本的「## 計畫外的改動」，每項要寫「使用者同意：「原句」」
+EXTRA_SECTION = "計畫外的改動"
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_LIST_MARKER = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+_CONSENT = re.compile(r"使用者同意\s*[:：]\s*「(.+)」")  # 貪婪比對：原句裡面可以再有「」
+
+
+def _extra_changes(pr_body: str) -> list[str]:
+    """「計畫外的改動」列的每一項；沒縮排的一行是新的一項，縮排的行接在上一項後面。寫「無」回傳空清單。"""
+    items: list[str] = []
+    for line in section(_HTML_COMMENT.sub("", pr_body), EXTRA_SECTION).splitlines():
+        if not line.strip():
+            continue
+        if items and line[0].isspace():
+            items[-1] += "\n" + line.strip()
+        else:
+            items.append(_LIST_MARKER.sub("", line.strip()))
+    return [item for item in items if item.rstrip("。").lower() not in _EMPTY]
+
+
+def _check_extra_changes(pr: PullRequest) -> list[str]:
+    failures: list[str] = []
+    for item in _extra_changes(pr.body):
+        if not _CONSENT.search(item):
+            failures.append(f"R7：計畫外的改動「{item[:40]}」沒有附「使用者同意：「原句」」")
+    return failures
+
+
 def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     """回傳沒通過的規則，每項是「規則代號：原因」。"""
     failures: list[str] = []
@@ -95,6 +123,7 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
         failures.append("R5：改到 UI，但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看")
     if not _CONVENTIONAL_TITLE.match(pr.title.strip()):
         failures.append("R6：PR 標題須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增...）")
+    failures += _check_extra_changes(pr)
     return failures
 
 

@@ -6,15 +6,19 @@
 怎麼改：
 - 有新寫法對不到：在 RULES 那一類加關鍵字
 - 規則判斷錯某一個寫法：在 EXCEPTIONS 加一行，直接寫它的分類（空清單＝看過了，太籠統所以不分類）
+- 改完跑 `uv run python -m app.features.scholarships.field_tags report` 看全部寫法的對照表與搜尋結果（只讀）
 """
 
 import re
+import sys
 from collections import Counter
 
-from sqlalchemy import select
+import httpx
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.models import Scholarship
+from app.shared.db import SessionLocal
 
 # 分類 → 英文關鍵字。整個字相符、不分大小寫、結尾可多一個 s；片段可以用正規表示式：
 # \w* 是「後面接任何字母」（nano\w* 配到 nanotechnology）；(?!…) 是「後面不可以接…」；^…$ 是「整個寫法就是這個字」
@@ -261,3 +265,44 @@ def count_writings(session: Session) -> list[tuple[str, int]]:
     """資料庫裡每個領域寫法出現在幾筆獎學金，多的在前；同一筆重複寫只算一次。"""
     counts = Counter(writing for fields in session.scalars(select(Scholarship.fields)) for writing in {normalize(f) for f in fields})
     return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+
+# 報告裡要看的搜尋字
+REPORT_QUERIES = ["AI", "資工", "商管", "法律", "德國 碩士"]
+
+
+def report(session: Session, before_url: str | None = None) -> str:
+    """只讀資料庫，給人檢查用（Markdown）：每個搜尋字的筆數與前 10 名，加上全部寫法的對照表。
+    before_url：改規則前的伺服器網址（訪客身份），有給就把同一個搜尋字的舊結果列在前面比較。"""
+    from app.features.scholarships.api import (
+        list_scholarships,  # api 會匯入這個檔案，所以用到才匯入，避免互相匯入
+    )
+
+    lines = []
+    for q in REPORT_QUERIES:
+        results = {"現在": [(row.id, row.name) for row in list_scholarships(session, q=q).rows]}
+        if before_url:
+            old = httpx.get(f"{before_url}/api/scholarships", params={"q": q}, timeout=30).raise_for_status().json()["rows"]
+            results = {"改前": [(row["id"], row["name"]) for row in old], **results}
+        for label, rows in results.items():
+            lines += [f"### 搜「{q}」{label}：{len(rows)} 筆", *(f"{n}. {i} {name}" for n, (i, name) in enumerate(rows[:10], 1)), ""]
+    writings = count_writings(session)
+    unmapped = [writing for writing, _ in writings if is_unmapped(writing)]
+    lines += [f"### 全部寫法：{len(writings)} 種，還沒分類 {len(unmapped)} 種", "", "| 寫法 | 筆數 | 分類 |", "| --- | --- | --- |"]
+    for writing, count in writings:
+        lines.append(f"| {writing} | {count} | {'、'.join(tags_for([writing])) or ('（還沒分類）' if is_unmapped(writing) else '（不分類）')} |")
+    return "\n".join(lines)
+
+
+def main() -> int:
+    if sys.argv[1:2] != ["report"]:
+        print("用法：python -m app.features.scholarships.field_tags report [改前的伺服器網址]")
+        return 2
+    with SessionLocal() as session:
+        session.execute(text("SET TRANSACTION READ ONLY"))  # 資料庫直接擋掉任何寫入
+        print(report(session, *sys.argv[2:3]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

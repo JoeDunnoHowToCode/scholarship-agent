@@ -112,42 +112,42 @@
  {
   "id": 71,
   "field": "deadline:0",
-  "value": "2027-02-28（適用國籍：excluded；申請類型：self_funded）",
+  "value": "2027-02-28（適用國籍：excluded EEA；申請類型：self_funded）",
   "evidence": "The application deadline for nationals of non-EEA countries to submit the application form as a self-funding student for intake September 2027 is 28 February 2027.",
   "expected": true
  },
  {
   "id": 71,
   "field": "deadline:0",
-  "value": "2027-05-31（適用國籍：listed；申請類型：self_funded）",
+  "value": "2027-05-31（適用國籍：listed EEA；申請類型：self_funded）",
   "evidence": "The application deadline for nationals of European Economic Area (EEA) countries (all EU countries + Iceland, Liechtenstein, Norway) to submit the application form if applying as a self-funding student for intake September 2026 is 31 May 2027.",
   "expected": true
  },
  {
   "id": 93,
   "field": "deadline:0",
-  "value": "2027-05-31（適用國籍：listed；申請類型：any）",
+  "value": "2027-05-31（適用國籍：listed EU；申請類型：any）",
   "evidence": "Deadline is May 31, 2027 for al EU students",
   "expected": true
  },
  {
   "id": 11,
   "field": "deadline:0",
-  "value": "2027-04-30（適用國籍：excluded；申請類型：self_funded）",
+  "value": "2027-04-30（適用國籍：excluded EEA, EU；申請類型：self_funded）",
   "evidence": "Non-EEA students can apply until 30 April 2027 and EEA students can apply until 30 June 2027.",
   "expected": true
  },
  {
   "id": 158,
   "field": "deadline:0",
-  "value": "2027-04-15（適用國籍：excluded；申請類型：self_funded）",
+  "value": "2027-04-15（適用國籍：excluded EU, EEA；申請類型：self_funded）",
   "evidence": "April 15, 2027: deadline for non-EU/EEA residents who do not wish to apply for financial aid",
   "expected": true
  },
  {
   "id": 158,
   "field": "deadline:0",
-  "value": "2027-07-01（適用國籍：listed；申請類型：self_funded）",
+  "value": "2027-07-01（適用國籍：listed EU, EEA；申請類型：self_funded）",
   "evidence": "July 1, 2027: deadline for EU/EEA residents who do not wish to apply for financial aid",
   "expected": true
  },
@@ -170,7 +170,7 @@
  {
   "id": 4803,
   "field": "deadline:0",
-  "value": "2027-04-15（適用國籍：listed；申請類型：scholarship）",
+  "value": "2027-04-15（適用國籍：listed ERASMUS_PARTNER；申請類型：scholarship）",
   "evidence": "Application deadline for a Scholarship with reduced fee is 15 April 2027, 23:59 CET for applicants from Partner Countries.",
   "expected": true,
   "note": "適用國籍換成人工改好的值"

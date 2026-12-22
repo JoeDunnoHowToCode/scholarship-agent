@@ -107,17 +107,53 @@ ADR-165：獎學金領域用固定分類（23 類），由程式對照表從 AI 
 
 ## 8. 檢查清單
 
-- [ ] `tags_for`：artificial intelligence／AI／machine learning 對到人工智慧；sustainable 不算；一個寫法可以多類 -> verify: `cd backend && uv run pytest tests/test_field_tags.py -q`
-- [ ] 23 類各至少一個「應該對到」與一個「不應該對到」的真實寫法 -> verify: `cd backend && uv run pytest tests/test_field_tags.py -q`
-- [ ] 搜尋字認出分類說法與縮寫（AI、ML、CS、資工、商管），從搜尋字拿掉；「AI 德國碩士」拆成分類＋國家＋學位 -> verify: `cd backend && uv run pytest tests/test_search_words.py -q`
-- [ ] `FIELD_WORDS` 併進分類清單後，#115 原本的中文領域例子照舊通過 -> verify: `cd backend && uv run pytest tests/test_search_words.py -q`
-- [ ] 列表 API：搜「AI」只回有人工智慧分類的獎學金，不含名稱只有 sustainable 的 -> verify: `cd backend && uv run pytest -q -k search`
-- [ ] 3 個字母以內的英文整個字相符；4 個字母以上照舊子字串 -> verify: `cd backend && uv run pytest -q -k search`
-- [ ] `understood` 回傳分類名稱，前端顯示 -> verify: `cd frontend && npm test`
-- [ ] 還沒分類的寫法：管理員 API 回寫法與筆數、訪客 401；紀錄頁顯示 -> verify: `cd backend && uv run pytest -q -k unmapped` 與 `cd frontend && npm test`
-- [ ] 對目前 DB 產生全部寫法對照表與搜尋改前改後報告，附在 PR -> verify: `cd backend && uv run python -m app.features.scholarships.field_tags report`
-- [ ] ADR-165 追加到 `docs/adr.md` -> verify: `grep -n "ADR-165" docs/adr.md`
-- [ ] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
+- [x] `tags_for`：artificial intelligence／AI／machine learning 對到人工智慧；sustainable 不算；一個寫法可以多類 -> verify: `cd backend && uv run pytest tests/test_field_tags.py -q`
+  ```
+  31 passed in 0.10s
+  ```
+- [x] 23 類各至少一個「應該對到」與一個「不應該對到」的真實寫法 -> verify: `cd backend && uv run pytest tests/test_field_tags.py -q`
+  ```
+  31 passed in 0.10s
+  ```
+- [x] 搜尋字認出分類說法與縮寫（AI、ML、CS、資工、商管），從搜尋字拿掉；「AI 德國碩士」拆成分類＋國家＋學位 -> verify: `cd backend && uv run pytest tests/test_search_words.py -q`
+  ```
+  16 passed in 0.04s
+  ```
+- [x] `FIELD_WORDS` 併進分類清單後，#115 原本的中文領域例子照舊通過 -> verify: `cd backend && uv run pytest tests/test_search_words.py -q`
+  ```
+  16 passed in 0.04s
+  ```
+- [x] 列表 API：搜「AI」只回有人工智慧分類的獎學金，不含名稱只有 sustainable 的 -> verify: `cd backend && uv run pytest -q -k search`
+  ```
+  59 passed, 588 deselected, 1 warning in 3.60s
+  ```
+- [x] 3 個字母以內的英文整個字相符；4 個字母以上照舊子字串 -> verify: `cd backend && uv run pytest -q -k search`
+  ```
+  59 passed, 588 deselected, 1 warning in 3.60s
+  ```
+- [x] `understood` 回傳分類名稱，前端顯示 -> verify: `cd frontend && npm test`
+  ```
+  Tests  71 passed (71)
+  ```
+- [x] 還沒分類的寫法：管理員 API 回寫法與筆數、訪客 401；紀錄頁顯示 -> verify: `cd backend && uv run pytest -q -k unmapped` 與 `cd frontend && npm test`
+  ```
+  2 passed, 645 deselected, 1 warning in 0.56s
+  Tests  71 passed (71)
+  ```
+- [x] 對目前 DB 產生全部寫法對照表與搜尋改前改後報告，附在 PR -> verify: `cd backend && uv run python -m app.features.scholarships.field_tags report`
+  ```
+  搜「AI」改前 53 筆 → 現在 16 筆；「資工」18 → 35；「商管」43 → 30；「法律」15 → 15；「德國 碩士」61 → 61
+  全部寫法：773 種，還沒分類 3 種
+  ```
+- [x] ADR-165 追加到 `docs/adr.md` -> verify: `grep -n "ADR-165" docs/adr.md`
+  ```
+  803:### ADR-165 獎學金領域用固定 23 類，由程式對照表算出（#134，使用者 2026-12-22 選 A「用程式對照表」）
+  ```
+- [x] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
+  ```
+  後端：647 passed, 2 warnings；ruff All checks passed!；mypy Success: no issues found in 147 source files
+  前端：✓ built；Tests  71 passed (71)；test:scripts tests 77 / pass 77 / fail 0
+  ```
 
 
 ## 9. 實作中的修正

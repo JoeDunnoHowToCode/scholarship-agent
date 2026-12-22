@@ -115,6 +115,8 @@
 
 - 開新 worktree 時清理已合併的 worktree（2026-12-21，issue #122，計畫 `docs/orca-setup-cleanup-plan.md`）：Orca 更新 main 時關掉所有 git hook，`post-merge` 不會跑；新增 `orca.yaml`，`scripts.setup` 到 main checkout 跑 `git fetch --prune` 與 `cleanup_worktrees.py`，每行吞掉錯誤（Orca 用 `set -e` 執行），失敗不擋 worktree 建立。合併後要在 Orca 核准一次 `orca.yaml` 才會生效。
 
+- 分類重整 PR 3：人工找官網（2026-12-22，issue #138，計畫 `docs/scholarship-scope-plan.md`）：使用者選「Claude 做一次、只看連結」，不建表、不寫快篩提示詞、不接每日檢查。220 筆提及與線索卡逐筆判斷，名單在 `backend/data/leads/2026-12.csv`，36 個要加成來源（預估 NT$14.76）。`python -m app.features.scholarships.leads add <csv> [--dry-run]` 加來源、`missing` 列出名單裡還沒有的提及（以後定期跑，再叫 Claude 補）。**正式加來源要等合併、主目錄更新，並由使用者同意花費後才跑**。
+
 - 名額類別的「待確認」（2026-12-22，issue #132，計畫 `docs/category-issues-plan.md`）：每一類的學位檢查抽成 `verify.category_degree_issues`，抽取與重算共用；`backend/scripts/recheck_degrees.py` 也重算 `verification["categories"]` 的學位警告（名稱、名額的警告不動；倒退就拒絕寫入；備份與還原包含類別，仍看得懂 #121 的舊備份）；訪客的詳細頁不再回傳類別的 `issues`，工作台照舊；`name_too_long` 改顯示中文。乾跑：152 類（148 筆）會變、警告 527 → 367、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
 - 移除獎學金中文名稱（2026-12-22，issue #141，ADR-164，使用者選 C、原話「C」）：全專案拿掉 `name_zh`，頁面只用原名稱；抽取 schema、合併、API（列表、詳細頁、同校／同學程清單）、關鍵字搜尋與前端都不再用中文名稱；遷移刪除 `scholarships.name_zh`（舊資料不可還原）；提示詞版本升到 extract-21、outline-14，依 ADR-104 不重抽全部獎學金；新增 ADR-164。

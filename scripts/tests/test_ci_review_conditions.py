@@ -133,3 +133,8 @@ def test_push_to_main_is_not_reviewed(tmp_path: Path) -> None:
 def test_draft_turned_ready_during_ci_is_reviewed(tmp_path: Path) -> None:
     """重現 PR #142：CI 開始時還是草稿，測試跑完前已改成可審查。"""
     assert _reviews_that_run(tmp_path, draft_at_trigger=True, fake_gh="echo false") == set(REVIEW_JOBS)
+
+
+def test_failed_draft_query_is_reviewed(tmp_path: Path) -> None:
+    """查不到草稿狀態時當成不是草稿：寧可多審一次，不能因此略過。"""
+    assert _reviews_that_run(tmp_path, fake_gh="exit 1") == set(REVIEW_JOBS)

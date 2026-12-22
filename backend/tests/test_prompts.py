@@ -1,6 +1,8 @@
 """提示詞放在檔案裡（ADR-088）：搬過去之後，送給 AI 的文字必須一字不差。"""
 
+import difflib
 import hashlib
+from itertools import pairwise
 
 import pytest
 
@@ -62,6 +64,35 @@ def test_modules_use_the_file_matching_their_version() -> None:
     ]
     for version, text in pairs:
         assert text == prompts.load(version), version
+
+
+def prompt_versions() -> dict[str, list[int]]:
+    """每種提示詞有哪些版號，由小到大，例如 {"extract": [12, 13, 14]}。"""
+    versions: dict[str, list[int]] = {}
+    for path in prompts.PROMPTS_DIR.glob("*/*.md"):
+        versions.setdefault(path.parent.name, []).append(int(path.stem))
+    return {name: sorted(numbers) for name, numbers in versions.items()}
+
+
+def test_prompt_versions_have_no_gaps() -> None:
+    # 舊版要留著（ADR-088）：中間缺號代表有一版被刪掉了（#142 刪過 extract/14.md）
+    for name, numbers in prompt_versions().items():
+        missing = set(range(numbers[0], numbers[-1] + 1)) - set(numbers)
+        assert not missing, f"{name} 缺少版號 {sorted(missing)}"
+
+
+def test_each_prompt_version_resembles_the_previous_one() -> None:
+    # 內容放錯檔（#142 把 extract/13.md 放進 outline/14.md）：和同種前一版幾乎沒有相同的行。
+    # 2026-12-22 實測：正常改版最低 0.45（extract 14→15），放錯的那次 0.08，門檻取中間的 0.3
+    for name, numbers in prompt_versions().items():
+        for old, new in pairwise(numbers):
+            # 直接讀檔，不用 prompts.load：它會記住載入過的版本，影響 identify 的測試
+            before, after = (
+                (prompts.PROMPTS_DIR / name / f"{number}.md").read_text(encoding="utf-8").splitlines()
+                for number in (old, new)
+            )
+            ratio = difflib.SequenceMatcher(None, before, after).ratio()
+            assert ratio >= 0.3, f"{name}-{new} 和 {name}-{old} 只有 {ratio:.2f} 相似，內容可能放錯檔"
 
 
 def test_unknown_version_raises() -> None:

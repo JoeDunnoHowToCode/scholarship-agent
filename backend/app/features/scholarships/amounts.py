@@ -52,6 +52,53 @@ def numbers_in(text: str) -> set[float]:
     return found
 
 
+# 官網用文字寫全免、沒寫數字 100（issue #150）。做法：先拿掉和學費無關的生活費金額與「不用付學費」的說法，
+# 剩下的字只要有一點像部分減免、有條件或否定，就不放行；寧可多警告，也不把部分減免當成全免。
+_FEE = r"(?:tuition|participation|(?:programme |program )?fees?\b)"
+_CURRENCY = r"(?:[€£$]|\b(?:EUR|GBP|USD|CHF|DKK|SEK|NOK|euros?|pounds?)\b)"
+_MONEY = rf"(?:up to )?{_CURRENCY}? ?~?\d[\d.,]* ?{_CURRENCY}?"
+_LIVING_MONEY = re.compile(
+    rf"{_MONEY} ?(?:per month|/ ?month|a month|monthly|(?:towards|for) living)"
+    rf"|monthly (?:allowance|stipend|scholarship) of {_MONEY}", re.IGNORECASE)
+# 不用付：do not (have to) pay fees、not be charged tuition fees、pay no tuition fees、No tuition fees
+_NOT_PAY = re.compile(
+    rf"(?:(?:\bnot|n't) (?:be |have to |need to |required to )?(?:pay|charged)(?: for)?|\bpay no)"
+    rf" (?:(?:any|the|their|your|programme|program) )*{_FEE}(?: fees?| costs?)?+"
+    r"(?! (?:waiver|reduction|in full|in advance|upfront|until|above|over|more))"
+    # 整句就是 No tuition fees；後面還有動詞的不算（No tuition fees are covered）
+    rf"|^no {_FEE}(?: fees?| costs?)?+(?= for\b|[^\w ]|$)", re.IGNORECASE)
+_DOUBT = re.compile(
+    rf"{_CURRENCY}|\bpart(?:s|ly|ial|ially)?\b(?!-time)|\bportion|\bhalf\b|\bthird|\bquarter|\bsome of|\bremaining"
+    r"|\breduced|\bdown to|\bdiscount|\bdifference|\bsurcharge|\bdeposit|\bexcept|\bunless|\bup to (?!\w+ (?:years|months|semesters"
+    r"|applicants|students|places)\b)|\bmaximum of (?!\w+ (?:years|months|semesters)\b)"
+    rf"|\b(?:contribut\w+ to|towards?) (?:(?:the|your|their) )?{_FEE}"
+    r"|\b(?:for|in|during) (?:the|your) first (?:year|semester)|\bfor (?:one|1|a single) (?:year|semester|term)\b"  # 只免一段時間
+    r"|\badditional|\bextra\b|\bworth\b|\bvalued at|\d[.,]\d{3}|\b(?!20\d\d\b)\d{4,}"  # 寫了金額；20xx 是年份
+    r"|\bbut pay|\bby (?:the )?(?:student|applicant|candidate)s?\b|\bwithout (?!a scholarship)"
+    r"|\bnot\b|n't\b|\bcannot\b|\bno\b|\bnever\b"  # 否定
+    r"|\b(?:can|may|might|could) be\b|\bmust\b|\b(?:have|has|need|required) to pay|\bshould pay"  # 有條件、要自己付
+    r"|\b(?:application|admission|visa|processing) fees?", re.IGNORECASE)
+_PERCENT = re.compile(r"(\d+(?:[.,]\d+)?) ?(?:%|per ?cent)", re.IGNORECASE)
+_FULL_WAIVER = re.compile(
+    rf"\bwaiv\w+ (?:[\w'-]+ ){{0,4}}?{_FEE}|{_FEE}[ -](?:[\w'-]+[ -]){{0,4}}?waiv"  # waives tuition、fee is waived
+    rf"|\bexempt\w* (?:[\w'-]+ ){{0,5}}?{_FEE}|\bfree tuition"
+    rf"|\bfull {_FEE}(?: fees?)? (?:reduction|coverage|remission|scholarship)|\bfull coverage of (?:the )?{_FEE}"
+    # covers all tuition fees、provide full home tuition fees
+    rf"|\b(?:cover\w*|provid\w+|pays)[: ]+(?:up )?(?:the )?(?:full|all|total|entire|whole) (?:the |of the |home )*{_FEE}"
+    rf"|{_FEE} (?:[\w'-]+ ){{0,4}}?fully (?:covered|paid|funded)"
+    rf"|\b(?:pays your|covers) (?:[\w'-]+ ){{0,5}}?{_FEE} (?:[\w'-]+ )?in full", re.IGNORECASE)
+
+
+def says_full_waiver(quote: str) -> bool:
+    """引用有沒有寫明學費或參加費全免，例如 the tuition fee is waived；看不準就回傳 False。"""
+    text = unicodedata.normalize("NFKC", quote).replace("\u00ad", "").replace("’", "'")  # U+00AD 是隱形連字號
+    text = _LIVING_MONEY.sub(" ", " ".join(re.sub(r"[()]", " ", text).split()))
+    rest = _NOT_PAY.sub(" ", text)
+    if _DOUBT.search(rest) or any(number != "100" for number in _PERCENT.findall(rest)):
+        return False
+    return rest != text or _FULL_WAIVER.search(rest) is not None
+
+
 SEMESTER = re.compile(r"semester|semestre|學期", re.IGNORECASE)
 
 
@@ -67,6 +114,10 @@ def amount_status(amount: AmountDraft, source: str) -> str:
     if not (quote_in_source(amount.evidence, source) or quote_in_table_text(amount.evidence, source)):
         return "quote_not_found"
     numbers = numbers_in(amount.evidence)
+    # 免學費就是 100%（issue #150）：引用用文字寫明全免時，不用再找數字 100
+    if (amount.percent == 100 and amount.value is None and amount.kind == "tuition_coverage"
+            and says_full_waiver(amount.evidence)):
+        return period_check(amount)
     # 百分比（C1 B，ADR-107）：引用裡要有這個百分比；同時有金額時金額也要在引用裡
     if amount.percent is not None and not any(math.isclose(number, amount.percent) for number in numbers):
         return "number_not_in_quote"

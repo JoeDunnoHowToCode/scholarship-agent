@@ -9,7 +9,7 @@ import { serveBuiltApp } from './built-app.mjs'
 const row = { id: 1, name: 'Sample German Scholarship', name_zh: null, provider: null, countries: [{ code: 'DE', name: '德國' }],
   degrees: ['master'], status: 'active', stale: false, next_deadline: null, deadline_line: null, no_date_text: null, score: null,
   category: null, group: null, time_reason: null, unclear: [], failed: [], amount_headline: null, official_url: null, has_unseen_changes: false }
-const nothing = { country: null, degree: null, q: '', fields: [] }
+const nothing = { country: null, degree: null, q: '', tags: [] }
 const list = (rows, understood = null, alternatives = []) => ({ rows, scores_outdated: false, semantic: false, understood, alternatives })
 
 // 模擬後端：搜尋字裡的「德國」「碩士」變成篩選，剩下的字才當關鍵字；zzz 這種字什麼都找不到

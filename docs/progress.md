@@ -123,4 +123,6 @@
 
 - 金額核對修正（2026-12-22，issue #150，計畫 `docs/amount-check-plan.md`）：官網用文字寫免學費、或寫明由獎學金支付學費時，`percent=100` 就算有依據，不再顯示「AI 讀的金額和官網原文對不上」；有部分減免、金額、否定或有條件的說法照舊警告。新增 `backend/scripts/recheck_amounts.py`（預設試跑、先備份、可還原、倒退就拒絕寫入；不呼叫 AI、不改金額本身；狀態有變的也用 `describe()` 重新產生 `extracted["amount"]` 與 `scholarships.amount`，之後重建索引會多算約 60 筆向量）。試跑：68 個金額會改成通過、11 個仍警告、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
+- 統一 UI 截圖交付（2026-12-22，issue #153，使用者選 A）：UI PR 一律用 Orca 內嵌截圖對照頁（`::orca-visual`）＋PR「## 截圖」固定三欄位（`在哪裡看`、`檔案位置`、`內容`）。新增 `frontend/scripts/screenshot-gallery.mjs --pr <N>`：讀主目錄 `.screenshots/pr-<N>/` 的 PNG，複製到 `ORCA_CHAT_SCRATCH_DIR` 的新檔名，產生依桌機／手機 × 淺色／深色分組的 HTML（不 base64），印出可貼的 `::orca-visual`；每頁 32 張／16 MB、單張 8 MB、最多 8 頁，超過給清楚錯誤。`AGENTS.md`、PR 範本與 `docs/agent-workflow-plan.md` 同步，非 Orca 環境（沒有 `ORCA_CHAT_SCRATCH_DIR`）改在對話貼重點圖並照同欄位填寫。`scripts/pr_policy.py` R5 改查三段固定欄位與「在哪裡看」須說明 Orca 對照頁或對話貼圖，只寫 `open /path/` 會失敗。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

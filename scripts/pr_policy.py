@@ -57,8 +57,12 @@ CHECK_CONFIG_PATHS = (".github/workflows/", ".importlinter", ".dependency-cruise
 _LOOSENING = re.compile(r"ignore|disable_error_code|strict\s*=\s*false", re.IGNORECASE)
 
 
-# 門檻 11（UI 改變）：改到這些就要在 PR 內文附「## 截圖」段落，寫清楚在哪裡看
+# 門檻 11（UI 改變）：改到這些就要在 PR 內文附「## 截圖」段落，
+# 照固定三欄位（在哪裡看、檔案位置、內容）寫清楚（issue #153）
 UI_PATHS = ("frontend/src/pages/", "frontend/src/components/")
+SCREENSHOT_FIELDS = ("在哪裡看", "檔案位置", "內容")
+# 「在哪裡看」要說明是 Orca 內嵌對照頁或對話貼圖，不能只寫 open /path/
+_SCREENSHOT_CHANNEL = re.compile(r"orca.*對照頁|對話貼圖", re.IGNORECASE)
 
 # PR 標題必須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增... 或 fix(ui): 修正...）
 _CONVENTIONAL_TITLE = re.compile(
@@ -76,6 +80,27 @@ def _declared(body: str, title: str) -> bool:
     return section(body, title).lower() not in _EMPTY
 
 
+def screenshot_field(text: str, name: str) -> str:
+    """從「## 截圖」段落找出「- <欄位>：值」那行的值；沒寫或空行回傳空字串。"""
+    # 允許 - 或 * 開頭、全形或半形冒號，值寫在同一行
+    match = re.search(rf"^[ \t]*[-*][ \t]*{re.escape(name)}[ \t]*[：:][ \t]*(.*)$", text, re.MULTILINE)
+    return match.group(1).strip() if match else ""
+
+
+def _screenshot_failures(body: str) -> list[str]:
+    """檢查 R5 的固定三欄位：都要有非空值，且「在哪裡看」要寫明 Orca 對照頁或對話貼圖。"""
+    shots = section(body, "截圖")
+    problems: list[str] = []
+    for name in SCREENSHOT_FIELDS:
+        value = screenshot_field(shots, name)
+        if value.lower() in _EMPTY:
+            problems.append(f"「{name}」")
+    where = screenshot_field(shots, "在哪裡看")
+    if where and not _SCREENSHOT_CHANNEL.search(where):
+        problems.append("「在哪裡看」未說明是 Orca 對照頁或對話貼圖")
+    return problems
+
+
 def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     """回傳沒通過的規則，每項是「規則代號：原因」。"""
     failures: list[str] = []
@@ -89,10 +114,10 @@ def check(pr: PullRequest, issue: Issue | None) -> list[str]:
     if issue is not None and _weakens_checks(pr) and not _declared(issue.body, "檢查變更"):
         failures.append("R4：PR 放寬或略過了檢查，但 issue 的「檢查變更」沒寫理由")
     ui_changed = any(f.startswith(UI_PATHS) or f.endswith(".css") for f in pr.changed_files)
-    shots = section(pr.body, "截圖")
-    # 「寫了位置」＝提到 session 或寫了檔案路徑
-    if ui_changed and not ("session" in shots.lower() or "/" in shots):
-        failures.append("R5：改到 UI，但 PR 內文的「## 截圖」沒寫截圖在哪裡、怎麼看")
+    if ui_changed:
+        problems = _screenshot_failures(pr.body)
+        if problems:
+            failures.append(f"R5：改到 UI，但 PR 內文的「## 截圖」{'、'.join(problems)}（固定欄位：在哪裡看、檔案位置、內容）")
     if not _CONVENTIONAL_TITLE.match(pr.title.strip()):
         failures.append("R6：PR 標題須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增...）")
     return failures

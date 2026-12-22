@@ -16,6 +16,23 @@ def test_quote_in_source_ignores_whitespace_width_and_checks_ellipsis_order() ->
     assert not checks.quote_in_source("…", source)
 
 
+def test_quote_in_source_ignores_case_and_final_punctuation() -> None:
+    # issue #149：AI 抄引用時常改大小寫、在句尾補句點，內容一樣就算找得到
+    source = "Applications must be submitted no later than: 15 January 2027 (23:59 CET)\nAwards: £1,000,000 in total"
+    assert checks.quote_in_source("applications must be submitted no later than: 15 January 2027 (23:59 CET).", source)
+    # 數字、日期、用字改過的仍然不算
+    assert not checks.quote_in_source("Applications must be submitted no later than: 16 January 2027.", source)
+    assert not checks.quote_in_source("Applications must be received no later than: 15 January 2027.", source)
+
+
+def test_quote_in_source_does_not_cut_a_number_short_when_dropping_final_punctuation() -> None:
+    # 拿掉句尾句點後，「January 1」不能對到「January 15」，「£1,000」不能對到「£1,000,000」
+    assert not checks.quote_in_source("Deadline: January 1.", "Deadline: January 15")
+    assert not checks.quote_in_source("Awards: £1,000.", "Awards: £1,000,000 in total")
+    # 後面還有完整相同的數字時，要繼續往後找
+    assert checks.quote_in_source("January 1.", "Interviews January 15, results January 1 (noon)")
+
+
 def test_unverified_numbers_lists_numbers_missing_from_raw_text() -> None:
     # 轉錄稿的「16,000」對得到原文的「16000」，「1400」也對得到「1,400」
     # 「9」和「25.5」原文裡找不到，列出來（重複的只列一次，依出現順序）

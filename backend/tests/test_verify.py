@@ -110,6 +110,15 @@ def test_the_nationality_claim_names_the_country_groups() -> None:
     assert verify.claims(groups_draft)["nationality"] == ("listed CH, EU", "EU and Swiss citizens")
 
 
+def test_the_deadline_claim_names_the_country_groups_too() -> None:
+    # issue #149：id 93 的截止日只給歐盟學生，AI 填的是群組代號；以前送去核對的值只有「listed」，看不出是誰
+    window = WindowDraft(label=None, intake=None, opens_year=None, opens_month=None, opens_day=None,
+                         closes_year=2027, closes_month=5, closes_day=31, closes_time=None, timezone=None,
+                         nationality_scope="listed", nationalities=["CH"], nationality_groups=["EU"], funding="any",
+                         evidence="Deadline is May 31, 2027 for al EU students")
+    assert verify.window_value(window) == "2027-05-31（適用國籍：listed CH, EU；申請類型：any）"
+
+
 def test_not_scholarship_is_judged_by_the_ai_check_too() -> None:
     # A2 C（ADR-107）：11-16 重抽時，引用在原文裡卻判錯的有好幾個（只說這一屆沒有、講的是學費）；
     # 「不是獎學金」也交給核對的 AI：引用要撐得起「完全不提供任何獎學金，不是只有這一屆沒有」

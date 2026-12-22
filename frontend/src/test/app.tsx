@@ -22,7 +22,6 @@ export function sampleRow(change: Partial<Row>): Row {
   return {
     id: 1,
     name: "Sample Scholarship",
-    name_zh: null,
     provider: "範例機構",
     countries: [{ code: "FR", name: "法國" }],
     degrees: ["master"],
@@ -48,7 +47,6 @@ export const sampleDetail: Schemas["ScholarshipDetail"] = {
   id: 7,
   has_unseen_changes: false,
   name: "Sample Scholarship",
-  name_zh: null,
   provider: "範例機構",
   countries: [{ code: "FR", name: "法國" }],
   degrees: ["master"],

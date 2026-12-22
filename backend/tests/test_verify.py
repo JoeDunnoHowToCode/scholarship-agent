@@ -27,7 +27,7 @@ def draft(categories: list[CategoryDraft], degrees_evidence: str | None) -> Scho
         "nationality_evidence": None, "nationality_conditions": None,
         "language_requirements": None, "other_eligibility": None, "requires_admission": None,
     "total_quota": None, "windows": [],
-        "name_zh": None, "requirements": [],
+        "requirements": [],
     }
     return ScholarshipDraft(
         name="GSSA", categories=categories, degrees_evidence=degrees_evidence, **empty

@@ -16,7 +16,7 @@ SOURCE = {"source_id": 7, "name": "Test Scholarship", "url": "https://test.examp
 
 def draft() -> ScholarshipDraft:
     return ScholarshipDraft.model_validate({
-        "name": "Test Scholarship", "name_zh": None, "provider": "Test University", "countries": ["SE"],
+        "name": "Test Scholarship", "provider": "Test University", "countries": ["SE"],
         "degrees": ["phd", "master"], "degrees_evidence": "Master and PhD", "fields": [], "coverage": None,
         "amounts": [{"value": 1400, "currency": "EUR", "period": "month", "kind": "living_allowance",
                      "applies_to": None, "evidence": "1,400 EUR per month"}],

@@ -70,8 +70,8 @@ from app.shared.db import SessionLocal
 from app.shared.settings import settings
 
 # 提示詞版本：改了提示詞就要改號碼；和快照雜湊、模型一起決定要不要重抽（ADR-013）
-PROMPT_VERSION = "extract-20"  # 11-29：認得很多種獎學金的總表頁（ADR-140）
-OUTLINE_VERSION = "outline-13"  # 11-29：總表頁（ADR-140）
+PROMPT_VERSION = "extract-21"  # 12-22：移除獎學金中文名稱（ADR-164）
+OUTLINE_VERSION = "outline-14"  # 12-22：移除獎學金中文名稱（ADR-164）
 SECTION_VERSION = "section-16"
 # 只補金額的提示詞（ADR-074）；改了提示詞就要改號碼
 AMOUNTS_VERSION = "amounts-1"
@@ -310,7 +310,6 @@ def save(
         row = Scholarship(source_id=source.id, key=key)
         session.add(row)
     row.name = draft.name
-    row.name_zh = draft.name_zh
     row.provider = draft.provider
     row.countries = draft.countries
     row.degrees = list(draft.degrees)

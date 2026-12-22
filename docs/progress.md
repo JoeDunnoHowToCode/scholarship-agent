@@ -115,4 +115,6 @@
 
 - 開新 worktree 時清理已合併的 worktree（2026-12-21，issue #122，計畫 `docs/orca-setup-cleanup-plan.md`）：Orca 更新 main 時關掉所有 git hook，`post-merge` 不會跑；新增 `orca.yaml`，`scripts.setup` 到 main checkout 跑 `git fetch --prune` 與 `cleanup_worktrees.py`，每行吞掉錯誤（Orca 用 `set -e` 執行），失敗不擋 worktree 建立。合併後要在 Orca 核准一次 `orca.yaml` 才會生效。
 
+- 移除獎學金中文名稱（2026-12-22，issue #141，ADR-164，使用者選 C、原話「C」）：全專案拿掉 `name_zh`，頁面只用原名稱；抽取 schema、合併、API（列表、詳細頁、同校／同學程清單）、關鍵字搜尋與前端都不再用中文名稱；遷移刪除 `scholarships.name_zh`（舊資料不可還原）；提示詞版本升到 extract-21、outline-14，依 ADR-104 不重抽全部獎學金；新增 ADR-164。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

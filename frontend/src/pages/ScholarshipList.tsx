@@ -20,6 +20,10 @@ import { cn } from "@/lib/utils";
 
 type Row = Schemas["ScholarshipRow"];
 type Degree = "bachelor" | "master" | "phd";
+type Tie = "portable" | "school" | "programme";
+
+// 篩選「可以用在哪裡」的三顆鈕（API 的 tie）
+const TIE_FILTERS: Record<Tie, string> = { portable: "可帶去多所學校", school: "只限學校", programme: "只限學程" };
 
 // 畫面上的分組（ADR-106）：後端的三組（ADR-059）裡，「時間待確認」再依有沒有申請日期拆成兩組，
 // 有日期的排前面，不會被 90 多筆沒有日期的淹沒。只影響顯示，分數與通知不變
@@ -70,6 +74,7 @@ type Filters = {
   after: string;
   before: string;
   archived: boolean;
+  tie: string;
   sort: string; // 管理員的排序：空字串是依適合度（預設），"deadline" 是依截止日
 };
 
@@ -83,6 +88,7 @@ const PARAM_NAMES: Record<keyof Filters, string> = {
   after: "after",
   before: "before",
   archived: "archived",
+  tie: "tie",
   sort: "sort",
 };
 
@@ -95,6 +101,7 @@ function filtersFrom(params: URLSearchParams): Filters {
     after: params.get("after") ?? "",
     before: params.get("before") ?? "",
     archived: params.get("archived") === "1",
+    tie: params.get("tie") ?? "",
     sort: params.get("sort") ?? "",
   };
 }
@@ -117,7 +124,7 @@ export default function ScholarshipList() {
   const isAdmin = auth.isAdmin;
   const [params, setParams] = useSearchParams();
   const filters = filtersFrom(params);
-  // 手機上國家、學位、日期、已封存收進「更多篩選」（ADR-106）；桌機一直顯示
+  // 手機上國家、學位、日期、已封存、可以用在哪裡收進「更多篩選」（ADR-106）；桌機一直顯示
   const [moreOpen, setMoreOpen] = useState(false);
   // 搜尋框打字時先存在這裡，按 Enter 或「搜尋」才送出（管理員搜尋會算向量）
   const [draft, setDraft] = useState(filters.q);
@@ -130,6 +137,7 @@ export default function ScholarshipList() {
     deadline_after: filters.after || undefined,
     deadline_before: filters.before || undefined,
     archived: filters.archived || undefined, // 預設不列已封存的（ADR-106）
+    tie: (filters.tie || undefined) as Tie | undefined,
   };
   const list = useQuery({
     queryKey: ["scholarships", isAdmin, query],
@@ -205,7 +213,7 @@ export default function ScholarshipList() {
     : byDays
       ? (row: Row) => deadlineGroup(days.get(row.id) ?? null)
       : null;
-  const hiddenActive = [filters.country !== ALL, filters.after, filters.before, filters.archived].filter(Boolean).length;
+  const hiddenActive = [filters.country !== ALL, filters.after, filters.before, filters.archived, filters.tie].filter(Boolean).length;
 
   return (
     <div className="space-y-5">
@@ -245,7 +253,7 @@ export default function ScholarshipList() {
                 {label}
               </Chip>
             ))}
-            {/* 手機上國家、日期、已封存收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
+            {/* 手機上國家、日期、已封存、可以用在哪裡收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
             <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">
               {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
             </Chip>
@@ -262,7 +270,7 @@ export default function ScholarshipList() {
             </div>
           )}
         </div>
-        {/* 第二排：國家、截止日範圍、已封存 */}
+        {/* 第二排：國家、截止日範圍、已封存、可以用在哪裡 */}
         <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
           <div className="space-y-1">
             <Select items={countryItems} value={filters.country} onValueChange={(value) => update({ country: value ?? ALL })}>
@@ -292,6 +300,16 @@ export default function ScholarshipList() {
             <Switch checked={filters.archived} onCheckedChange={(checked) => update({ archived: checked })} />
             顯示已封存
           </Label>
+          <div className="space-y-1" role="group" aria-labelledby="tie-label">
+            <Label id="tie-label">可以用在哪裡</Label>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(TIE_FILTERS).map(([value, label]) => (
+                <Chip key={value} pressed={filters.tie === value} onClick={() => update({ tie: filters.tie === value ? "" : value })}>
+                  {label}
+                </Chip>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 

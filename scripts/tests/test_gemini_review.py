@@ -354,3 +354,36 @@ def test_schema_categories_include_missed_update_scope_new_convention() -> None:
     categories = gemini_review.REVIEW_CATEGORIES
     for expected in ("missed-update", "scope", "new-convention"):
         assert expected in categories
+
+
+# 第 2 道（#158）：每項主要改動都要有 issue 的原句，由程式確認那句真的存在
+ISSUE_TEXTS = ["修正核對規則", "## 目標\n引用比對忽略大小寫\n與句尾標點。"]
+
+
+def _review_change(quote: str | None, kind: str = "main") -> gemini_review.ReviewResult:
+    change = {"summary": "截止日多送國家群組", "file": "verify.py", "kind": kind, "issue_quote": quote}
+    payload = {"summary": "", "findings": [], "changes": [change]}
+    return gemini_review.evaluate(payload, model="m", issue_texts=ISSUE_TEXTS)
+
+
+@pytest.mark.parametrize("quote", ["引用比對忽略大小寫", "引用比對忽略大小寫 與句尾標點。"])
+def test_change_with_a_real_issue_quote_is_fine(quote: str) -> None:
+    assert _review_change(quote).recorded == []
+
+
+@pytest.mark.parametrize("quote", ["截止日要帶國家群組", "", None])
+def test_change_without_a_real_issue_quote_is_a_scope_finding(quote: str | None) -> None:
+    res = _review_change(quote)
+    assert [(f.category, f.file) for f in res.recorded] == [("scope", "verify.py")]
+    assert "截止日多送國家群組" in res.recorded[0].detail
+    # 還沒證明不會誤擋之前，只記錄、不擋合併（ADR-168）
+    assert res.verdict == "PASS"
+
+
+def test_supporting_change_does_not_need_an_issue_quote() -> None:
+    assert _review_change(None, kind="supporting").recorded == []
+
+
+def test_missing_change_list_is_an_error_not_a_silent_pass() -> None:
+    with pytest.raises(TypeError):
+        gemini_review.evaluate({"summary": "", "findings": []}, model="m", issue_texts=ISSUE_TEXTS)

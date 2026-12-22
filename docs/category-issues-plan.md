@@ -80,12 +80,42 @@
   紅燈：1 failed, 11 passed（module 'verify' has no attribute 'category_degree_issues'）
   綠燈：12 passed in 0.09s
   ```
-- [ ] 重算程式重算類別的學位警告，`name_*`、`quota_*` 不動，沒問題的類別從字典拿掉 -> verify: `cd backend && uv run pytest tests/test_recheck_degrees.py -q`
-- [ ] 類別多出新的學位警告就算倒退、拒絕寫入；`--apply` 先備份類別結果，`--restore` 還原 -> verify: `cd backend && uv run pytest tests/test_recheck_degrees.py -q`
-- [ ] 訪客的類別 `issues` 是空清單，工作台照舊 -> verify: `cd backend && uv run pytest tests/test_detail_degrees_db.py -q`
-- [ ] `name_too_long` 顯示「類別名稱太長，可能把資格說明當成了名稱，請看原文」 -> verify: `cd frontend && npm test`
-- [ ] 對目前 DB 跑 `--dry-run`，報告附在 PR：類別警告消失約 160 個、0 倒退 -> verify: `cd backend && uv run python scripts/recheck_degrees.py --dry-run`
-- [ ] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
+- [x] 重算程式重算類別的學位警告，`name_*`、`quota_*` 不動，沒問題的類別從字典拿掉 -> verify: `cd backend && uv run pytest tests/test_recheck_degrees.py -q`
+  ```
+  紅燈：1 failed, 3 passed（報告裡沒有 Great Scholarship 那一行）
+  綠燈：4 passed in 0.09s
+  ```
+- [x] 類別多出新的學位警告就算倒退、拒絕寫入；`--apply` 先備份類別結果，`--restore` 還原 -> verify: `cd backend && uv run pytest tests/test_recheck_degrees.py -q`
+  ```
+  紅燈：3 failed, 3 passed（倒退時結束碼是 0；備份檔裡沒有 categories）
+  綠燈：6 passed in 0.08s
+  ```
+- [x] 訪客的類別 `issues` 是空清單，工作台照舊 -> verify: `cd backend && uv run pytest tests/test_detail_degrees_db.py -q`
+  ```
+  紅燈：1 failed, 2 passed（訪客拿到 ['name_too_long', 'degree_not_in_quote:master']）
+  綠燈：3 passed in 0.14s
+  ```
+- [x] `name_too_long` 顯示「類別名稱太長，可能把資格說明當成了名稱，請看原文」 -> verify: `cd frontend && npm test`
+  ```
+  紅燈：1 failed（expected 'name_too_long' to be '類別名稱太長，可能把資格說明當成了名稱，請看原文'）
+  綠燈：Tests 1 passed (1)；完整 npm test 見最後一項
+  ```
+- [x] 對目前 DB 跑 `--dry-run`，報告附在 PR：類別警告消失約 160 個、0 倒退 -> verify: `cd backend && uv run python scripts/recheck_degrees.py --dry-run`
+  ```
+  變成 supported 0 筆；倒退 0 筆
+  類別警告有變的 152 類（148 筆獎學金）；倒退 0 類
+  只出報告（--dry-run）；要寫入請加 --apply
+  （另外統計：類別學位警告 527 → 367，消失 160；一類可能同時有好幾個學位警告，所以是 152 類、160 個）
+  ```
+- [x] 全部檢查通過 -> verify: `cd backend && uv run pytest -q && uv run ruff check . && uv run mypy app`；`cd frontend && npm ci && npm run build && npm test && npm run test:scripts`
+  ```
+  598 passed, 2 warnings in 24.13s
+  All checks passed!
+  Success: no issues found in 145 source files
+  ✓ built in 397ms
+  Test Files  13 passed (13) / Tests  68 passed (68)
+  ℹ tests 77 / ℹ pass 77 / ℹ fail 0
+  ```
 
 ## 8. Agent 自行決定與實作發現
 

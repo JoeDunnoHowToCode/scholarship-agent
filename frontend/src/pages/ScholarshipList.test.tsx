@@ -69,3 +69,22 @@ test("管理員開舊的首頁網址（帶篩選條件），轉到列表頁時�
   await screen.findByRole("heading", { level: 1, name: "獎學金" });
   expect(currentUrl()).toBe("/scholarships?open=1&degree=master");
 });
+
+test("卡片用白話寫出獎學金可以用在哪裡；還不確定或沒判斷的不顯示", async () => {
+  fakeBackend({
+    "/api/auth/me": visitor,
+    "/api/scholarships": listOf(
+      sampleRow({ id: 1, name: "Portable Grant", tie: "portable", tie_owner: "UK Government" }),
+      sampleRow({ id: 2, name: "School Grant", tie: "school", tie_owner: "University of Bath" }),
+      sampleRow({ id: 3, name: "Programme Grant", tie: "programme", tie_owner: "Global MINDS" }),
+      sampleRow({ id: 4, name: "Unclear Grant", tie: "unclear", tie_owner: null }),
+      sampleRow({ id: 5, name: "Unjudged Grant", tie: null, tie_owner: null }),
+    ),
+  });
+  await openApp("/scholarships");
+
+  await screen.findByRole("link", { name: "Portable Grant" });
+  const labels = screen.getAllByRole("article").map((card) => card.textContent?.match(/(可帶去多所學校|只限這所學校|只限這個學程)・(UK Government|University of Bath|Global MINDS)/)?.[0] ?? null);
+  expect(labels).toEqual(["可帶去多所學校・UK Government", "只限這所學校・University of Bath", "只限這個學程・Global MINDS", null, null]);
+  expect(document.body.textContent).not.toContain("unclear");
+});

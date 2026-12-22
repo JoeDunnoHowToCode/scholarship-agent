@@ -1,5 +1,7 @@
 """結構化金額的單元測試（第 9 天，ADR-070）：數字寫法、核對、列表的大概金額、文字說明。"""
 
+import pytest
+
 from app.features.scholarships import amounts, schemas
 
 
@@ -184,3 +186,52 @@ def test_a_percent_is_checked_against_the_quote_and_described_as_a_reduction() -
     money_item = {"value": 1400, "percent": None, "currency": "EUR", "period": "month", "kind": "living_allowance",
                   "applies_to": None, "status": "supported"}
     assert amounts.headline([item, money_item]) == "每月 1,400 EUR"
+
+
+def full_waiver_status(quote: str, percent: float = 100, value: float | None = None) -> str:
+    """學費補助的一筆金額，引用就在原文裡；回傳核對結果。"""
+    item = schemas.AmountDraft(value=value, percent=percent, currency="EUR", period="total",
+                               kind="tuition_coverage", applies_to=None, evidence=quote)
+    return amounts.amount_status(item, f"Scholarships. {quote} Apply now.")
+
+
+@pytest.mark.parametrize("quote", [
+    "Erasmus Mundus scholarship holders are fully exempt from tuition fees.",
+    "For these students, the tuition fee is waived.",
+    "Scholarship holders will not be charged tuition fees",
+    "Students with scholarship do not pay fees.",
+    "It pays your tuition and participation costs in full",
+    "Full tuition fee reduction and £12,000 towards living costs",
+    # 「up to」說的是每月生活費，不是學費（id 166）
+    "an EMJM Scholarship has a value of up to €1,400 per month and the tuition fee is waived.",
+])
+def test_a_full_waiver_in_words_supports_100_percent(quote: str) -> None:
+    # issue #150：官網寫免學費，沒有寫數字 100
+    assert full_waiver_status(quote) == "supported"
+
+
+@pytest.mark.parametrize("quote", [
+    "Tuition fee can be waived down to 1500 €",
+    "a 50% tuition fee waiver",
+    "covers part of the tuition fee",
+    "partial tuition waiver",
+    "Tuition fee reduction of £2,000",
+    "Full or half tuition fee waivers are available",
+    "The scholarship does not cover full tuition fees",
+    "There is no tuition fee waiver",
+    "Students must pay the full tuition fee",
+    "The application fee is waived",
+    "Students do not pay tuition fees in full",
+    "No tuition fees are covered by this scholarship",
+    "Tuition fee waiver for one semester",
+    # 只寫費用名稱、沒寫由誰付（id 1117，字中間有隱形連字號）
+    "stu\u00addent par\u00adtic\u00adi\u00adpa\u00adtion costs (tuition fees, full health insur\u00adance)",
+])
+def test_a_partial_or_unclear_waiver_does_not_support_100_percent(quote: str) -> None:
+    assert full_waiver_status(quote) == "number_not_in_quote"
+
+
+def test_a_full_waiver_in_words_only_counts_for_100_percent_without_an_amount() -> None:
+    quote = "Full tuition fee waiver"
+    assert full_waiver_status(quote, percent=50) == "number_not_in_quote"
+    assert full_waiver_status(quote, value=9000) == "number_not_in_quote"

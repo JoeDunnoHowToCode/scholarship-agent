@@ -111,6 +111,7 @@ export const EVENT_STATUS_NAMES: Record<string, string> = { pending: "待送", s
 // 類別的程式檢查發現的問題（ADR-045），例如 degree_not_in_quote:bachelor
 const ISSUE_NAMES: Record<string, string> = {
   name_not_in_source: "官網原文找不到這個類別名稱",
+  name_too_long: "類別名稱太長，可能把資格說明當成了名稱，請看原文",
   quota_not_in_source: "官網沒寫這個名額數字",
 };
 

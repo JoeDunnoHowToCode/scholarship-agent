@@ -38,6 +38,9 @@ LEADS_DIR = Path(__file__).resolve().parents[3] / "data" / "leads"
 COST_HTML = 0.41
 COST_PDF = 6.21
 
+# 結果的意思見計畫的表；只有 added 會加成來源
+RESULTS = frozenset({"added", "linked", "no_link", "mismatch", "not_eligible", "fetch_failed"})
+
 
 @dataclass(frozen=True)
 class Lead:

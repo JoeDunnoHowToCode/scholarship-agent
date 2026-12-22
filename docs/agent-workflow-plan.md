@@ -55,7 +55,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | 硬性擋住的指令 | `~/.claude/settings.json` 的 `permissions.deny` | `git push` 到 main、`gh pr merge`、加 `approved` 標籤（決定 1A：擋常見寫法，`gh api` 之類仍可能繞過；2026-12-17 起標籤停用，這條 deny 已無作用，設定檔未改） |
 | 分支保護 | GitHub ruleset（main） | 只能透過 PR 合併；必須通過的檢查：`backend`、`frontend`、`pr-policy`、`gemini-review`、`ui`（2026-12-22 起，ADR-167）；不設任何人可以繞過 |
 | 標籤 | GitHub labels | `needs-approval`（還沒得到同意）、`from-plan`（使用者已同意，可以動工）；`approved` 於 2026-12-17 停用 |
-| issue / PR 範本 | `.github/ISSUE_TEMPLATE/task.md`、`.github/pull_request_template.md` | issue 段落：目標、驗收、需要核准的項目、檢查變更；PR 段落：Closes #N、驗證輸出、截圖 |
+| issue / PR 範本 | `.github/ISSUE_TEMPLATE/task.md`、`.github/pull_request_template.md` | issue 段落：目標、驗收、需要核准的項目、檢查變更；PR 段落：Closes #N、計畫外的改動、驗證輸出、截圖 |
 | 規則檢查（不用 AI） | `scripts/pr_policy.py` + `.github/workflows/pr-policy.yml` | 見下表；純函式加一層讀 GitHub 的薄包裝，純函式有 pytest 測試 |
 | Gemini 審查 | `.github/workflows/ci.yml` 的 `gemini-review` 工作（2026-12-22 起是唯一的審查，ADR-167；`claude-review` 已移除） | `scripts/gemini_review.py`，準則在 `.github/REVIEW_RULES.md`；觸發：`backend`、`frontend`、`ui` 通過後，是 PR 且不是 draft 才跑；每次審查只呼叫一次 AI；必修五類 ≥ 3 分、其他類 ≥ 6 分就 FAIL，job 跟著失敗 |
 | 截圖工具 | `frontend/scripts/screenshot.mjs` | 用 `playwright-core` 搭配本機已安裝的 Google Chrome（`channel: 'chrome'`），不下載瀏覽器；存到主目錄 `.screenshots/pr-<N>/`（gitignore，不會被刪 worktree 時一起刪掉） |
@@ -70,12 +70,13 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | R4 降低檢查有宣告 | diff 新增 `# type: ignore`、`# noqa`、`pytest.mark.skip`、`@ts-ignore`、`eslint-disable`，或改到 `.github/workflows/`、`pyproject.toml` 的 `[tool.ruff]` / `[tool.mypy]`、`.importlinter`、`.dependency-cruiser*` 時，issue 的「檢查變更」段落要寫理由 | 失敗 |
 | R5 UI 有截圖提示 | 改到 `frontend/src/pages/`、`frontend/src/components/`、`*.css` 時，PR 內文要有「## 截圖」段落，且寫了位置 | 失敗 |
 | R6 PR 標題格式 | PR 標題須符合「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`） | 失敗 |
+| R7 計畫外的改動有同意（ADR-168） | PR 內文的「## 計畫外的改動」每項都附「使用者同意：「原句」」，且原句（至少 4 個字，空白與換行不算差異）真的在 issue 內文或 issue 留言裡，兩者都要是 repo 擁有者寫的；這一欄寫「無」或沒有這一欄時，內文其他地方不能寫「計畫外」（程式碼與註解除外） | 失敗 |
 
 ### 審查看什麼（必修五類，任何一類有真問題就擋）
 
 1. 有沒有 bug。
 2. 改了某處，呼叫它或依賴它的地方有沒有跟著改（漏改）。
-3. PR 是否照 issue 做：沒有少做，也沒有多做 issue 外的事。
+3. PR 是否照 issue 做：沒有少做，也沒有多做 issue 外的事。PR 自己寫明的由 R7 擋；沒寫明的由 Gemini 列出主要改動與 issue 原句，程式核對原句是否存在，找不到就記為 `scope` 觀察（只記錄、不擋，ADR-168）。
 4. 測試有沒有被削弱（刪 assert、改預期值）且 issue 沒寫理由。
 5. 有沒有引入新的全專案規矩（門檻 8）而 issue 沒宣告。
 
@@ -115,7 +116,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 
 | 行為 | 怎麼驗證 | 測試檔或方式 |
 | --- | --- | --- |
-| pr-policy R1–R6 | pytest，一條規則一組紅綠 | `scripts/tests/test_pr_policy.py` |
+| pr-policy R1–R7 | pytest，一條規則一組紅綠 | `scripts/tests/test_pr_policy.py` |
 | CI 真的擋得住 | 開兩個測試 PR：紅＝沒連 issue 且有刻意的 bug，檢查必須失敗；綠＝正確的 PR，檢查通過 | GitHub 上的實際執行結果（`gh pr checks`） |
 | 分支保護 | 試著直接 push main，必須被拒 | `git push` 的錯誤訊息 |
 | 截圖工具 | 跑一次，檔案存在且 session 收到 | `ls` 與 session 畫面 |

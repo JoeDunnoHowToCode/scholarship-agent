@@ -1,4 +1,4 @@
-# PR 規則檢查（不用 AI）：連到 issue、issue 已授權、門檻項目有宣告、放寬檢查有理由、UI 有截圖提示、PR 標題為英文前綴＋中文。
+# PR 規則檢查（不用 AI）：連到 issue、issue 已授權、門檻項目有宣告、放寬檢查有理由、UI 有截圖提示、PR 標題為英文前綴＋中文、計畫外的改動有使用者同意的原句。
 # 規則在 scripts/pr_policy.py，說明在 docs/agent-workflow-plan.md。
 # 開 PR 之後才把 issue 的標籤換成 from-plan 的話，到 PR 的 Checks 分頁按 Re-run。
 name: pr-policy
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: 檢查 R1–R6（只用 Python 標準函式庫，不用安裝套件）
+      - name: 檢查 R1–R7（只用 Python 標準函式庫，不用安裝套件）
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/pr_policy.py

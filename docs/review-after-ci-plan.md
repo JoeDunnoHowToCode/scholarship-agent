@@ -189,3 +189,9 @@ backend、frontend、ui 都通過
 審查的 `if` 逐一寫明三個測試工作要成功，並加上 `!cancelled()`。只寫 `needs` 的話，`draft-state` 失敗會連帶略過審查，漏洞會換個地方出現。
 
 驗證：`cd backend && uv run pytest -q ../scripts/tests/test_ci_review_conditions.py`（在本機模擬 GitHub 依 `needs` 與 `if` 決定工作跑不跑）。在 GitHub 上的實測結果寫在 PR。
+
+- [x] 草稿 PR 只跑測試，不審查 -> verify: `gh run view 50975919053 --json jobs`
+  ```
+  PR #147 為 draft：backend / frontend / ui / draft-state: success
+  claude-review: skipped / gemini-review: skipped
+  ```

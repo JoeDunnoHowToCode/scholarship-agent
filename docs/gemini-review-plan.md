@@ -1,5 +1,7 @@
 # Gemini PR 審查與自動合併驗證計畫（階段 1：`scholarship-agent`）
 
+> 現況（2026-12-22，ADR-167，issue #156）：Gemini 是唯一的 PR 審查，`gemini-review` 是必過檢查，`claude-review` 已移除。必修五類（`scope`、`missed-update`、`new-convention`、`correctness`、`weakened-test`）≥ 3 分就擋，其他類 ≥ 6 分才擋。最新準則看 `.github/REVIEW_RULES.md`；以下是當時的計畫紀錄。
+
 ## 背景與現況（實查結果）
 
 - Repo：`JoeDunnoHowToCode/scholarship-agent`（`public`）

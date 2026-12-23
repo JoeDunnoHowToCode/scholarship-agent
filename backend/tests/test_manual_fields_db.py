@@ -220,3 +220,11 @@ def test_a_corrected_duplicate_mark_wins_over_the_rules(session: Session) -> Non
     assert (merged.duplicate_of, same_a.duplicate_of, same_b.duplicate_of) == (kept.id, None, None)
     assert follower.duplicate_of == kept.id
     assert (found[merged.id], found[follower.id]) == (kept.id, kept.id)
+
+
+
+def test_a_corrected_official_url_survives_the_next_extraction(session: Session, tmp_path: Path) -> None:
+    url = "https://test-manual.example/award"
+    source, row = corrected(session, tmp_path, {"official_url": {"value": url, "evidence": [], "at": "2026-12-23"}})
+    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    assert row.official_url == url

@@ -1,8 +1,12 @@
 """pr_policy 的規則測試。每條規則的測試名稱以 test_r<編號>_ 開頭，可以用 -k r1 只跑一條。"""
 
+from pathlib import Path
+
 from pr_policy import Issue, PullRequest, check
 
 AUTHORIZED = Issue(number=7, body="", labels=["from-plan"])
+# 真的 PR 範本：範本改了，測試跟著用新的
+PR_TEMPLATE = (Path(__file__).resolve().parents[2] / ".github/pull_request_template.md").read_text(encoding="utf-8")
 
 
 def test_r1_fails_when_pr_body_has_no_closing_keyword() -> None:
@@ -175,6 +179,22 @@ def test_r5_fails_when_where_does_not_mention_gallery_or_chat_images() -> None:
     )
     pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
     assert any(f.startswith("R5") for f in check(pr, AUTHORIZED))
+
+
+def test_r5_fails_when_pr_template_is_left_unfilled() -> None:
+    # 範本註解裡的範例文字不算有填（issue #160）
+    pr = PullRequest(body=PR_TEMPLATE, changed_files=["frontend/src/index.css"])
+    assert any(f.startswith("R5") for f in check(pr, AUTHORIZED))
+
+
+def test_r5_passes_when_fields_are_filled_and_template_comments_remain() -> None:
+    body = PR_TEMPLATE + (
+        "\n- 在哪裡看：對話貼圖（2 張）\n"
+        "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+        "- 內容：列表頁改版前後\n"
+    )
+    pr = PullRequest(body=body, changed_files=["frontend/src/index.css"])
+    assert not any(f.startswith("R5") for f in check(pr, AUTHORIZED))
 
 
 def test_r5_ignores_backend_only_changes() -> None:

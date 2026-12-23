@@ -22,6 +22,8 @@ from app.features.scholarships.schemas import (
     SummarySentence,
 )
 
+from app.features.scholarships.summary import SUMMARY_VERSION
+
 
 class NationalityValue(BaseModel):
     """nationality 的 value：整組換掉，沒寫的當成沒有，才不會留下 AI 的舊國家清單。"""
@@ -110,6 +112,9 @@ def overlay(
         new["deadline"] = earliest_deadline(draft.windows)
     if "amounts" in values:
         new["amount"] = amounts.describe([{**item, "status": "supported"} for item in dumped["amounts"]])
+    if "summary" in values:
+        new["summary"] = [{**sentence.model_dump(), "status": "supported"} for sentence in values["summary"]]
+        new["summary_from"] = SUMMARY_VERSION
     return draft, new
 
 
@@ -159,6 +164,8 @@ def carry_over(
     kept = {field: e for field, e in entries.items() if not e["evidence"] or not missing_quotes(e, text)}
     draft, extracted = overlay(draft, extracted, kept)
     if dropped := [field for field in entries if field not in kept]:
+        if "summary" in dropped:  # 舊的人工介紹不沿用，拿掉後由 AI 重寫（summary.reusable_summary 可能已經帶過來）
+            extracted = {k: v for k, v in extracted.items() if k not in ("summary", "summary_from")}
         extracted = {**extracted, "manual_dropped": {"fields": dropped, "at": datetime.now(UTC).isoformat()}}
     return draft, extracted
 

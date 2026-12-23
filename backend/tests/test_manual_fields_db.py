@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.features.pipeline.report import report_message
-from app.features.scholarships import manual
+from app.features.scholarships import dedup, manual
 from app.features.scholarships.extract import (
     extract_source,
     needs_amounts,
@@ -190,3 +190,33 @@ def test_a_corrected_summary_is_never_rewritten_by_the_ai(session: Session, tmp_
     assert row.extracted["summary"] == [{**text, "status": "supported"}]
     row.extracted = {**row.extracted, "summary_from": "summary-0"}  # 之後介紹的提示詞改版
     assert not needs_summary(row)
+
+
+
+def test_a_corrected_duplicate_mark_wins_over_the_rules(session: Session) -> None:
+    def add(name: str, url: str, entries: dict[str, Any]) -> Scholarship:
+        source = Source(name=name, url=url, kind=SourceKind.UNIVERSITY)
+        session.add(source)
+        session.flush()
+        row = Scholarship(name=name, provider="Test Manual University", source_id=source.id, tie="school",
+                          extracted={"manual": entries})
+        session.add(row)
+        session.flush()
+        return row
+
+    def says(value: int | None) -> dict[str, Any]:
+        return {"duplicate_of": {"value": value, "evidence": [], "at": "2026-12-23"}}
+
+    # 規則認不出、人說是重複；規則說 same_b 和 same_a 重複、人說不是
+    kept = add("Test Kept Award", "https://test-manual-kept.example/", {})
+    merged = add("Test Merged Award", "https://test-manual-merged.example/", says(kept.id))
+    same_a = add("Test Same Award", "https://a.test-manual-same.ac.uk/", {})
+    same_b = add("Test Same Award", "https://b.test-manual-same.ac.uk/", says(None))
+    # 規則把 follower 併到 merged；merged 自己是重複，要一路指到真正的代表
+    follower = add("Test Merged Award", "https://www.test-manual-merged.example/more", {})
+
+    found = dedup.mark(session)
+
+    assert (merged.duplicate_of, same_a.duplicate_of, same_b.duplicate_of) == (kept.id, None, None)
+    assert follower.duplicate_of == kept.id
+    assert (found[merged.id], found[follower.id]) == (kept.id, kept.id)

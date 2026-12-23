@@ -274,6 +274,12 @@ def test_r7_fails_when_an_extra_change_is_only_mentioned_elsewhere() -> None:
     assert _r7(PullRequest(body=f"Closes #7\n\n{mention}"), AUTHORIZED)
 
 
+def test_r7_fails_when_the_section_appears_more_than_once() -> None:
+    # 只看第一段的話，第一段寫「無」、第二段才列出來就會通過
+    pr = _extra("無\n\n## 計畫外的改動\n- 截止日多送國家群組\n")
+    assert any("2 次" in f for f in _r7(pr, AUTHORIZED))
+
+
 def test_r7_allows_open_prs_without_the_section_and_mentions_in_code() -> None:
     assert _r7(PullRequest(body="Closes #7\n\n修好排序"), AUTHORIZED) == []
     # 討論這條規則本身時，用 `…` 或程式碼區塊包起來就不算

@@ -1,5 +1,6 @@
 """人工修正的欄位在重抽後保留（issue #162）。真的資料庫，交易裡跑完就復原；假的 AI。"""
 
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +17,7 @@ from app.features.scholarships.extract import (
     needs_amounts,
     recheck_rules,
 )
-from app.features.scholarships.models import Cycle, Scholarship
+from app.features.scholarships.models import Change, Cycle, Scholarship
 from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
 from app.features.scholarships.summary import needs_summary
 from app.features.sources.models import Snapshot, Source, SourceKind
@@ -228,3 +229,41 @@ def test_a_corrected_official_url_survives_the_next_extraction(session: Session,
     source, row = corrected(session, tmp_path, {"official_url": {"value": url, "evidence": [], "at": "2026-12-23"}})
     extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
     assert row.official_url == url
+
+
+def fixes_file(tmp_path: Path, *fixes: tuple[Scholarship, dict[str, Any]]) -> str:
+    path = tmp_path / "fixes.json"
+    path.write_text(json.dumps([{"id": row.id, "manual": entries} for row, entries in fixes]), encoding="utf-8")
+    return str(path)
+
+
+def test_apply_manual_reports_first_then_writes_and_is_repeatable(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import apply_manual
+
+    _, row = corrected(session, tmp_path, {})
+    award = {"award_type": {"value": "discount", "evidence": [], "at": "2026-12-23"}}
+    file, backup = fixes_file(tmp_path, (row, {**MANUAL, **award})), tmp_path / "backup.json"
+
+    # 預設只試跑：印出改前改後，什麼都不寫
+    assert apply_manual.run(session, [file]) == 0
+    report = capsys.readouterr().out
+    assert "9000" in report and "1400" in report
+    assert closing_dates(session, row) == ["2099-06-15"] and not backup.exists()
+
+    assert apply_manual.run(session, [file, "--apply", "--backup", str(backup)]) == 0
+    assert closing_dates(session, row) == ["2099-01-15"]
+    assert (row.amount, row.nationalities) == ("每月 1,400 EUR（生活津貼）", ["TW"])
+    assert row.extracted["manual"] == {**MANUAL, **award}
+    assert session.scalars(select(Change).where(Change.scholarship_id == row.id)).all() == []  # 官網沒變
+    assert backup.exists()
+
+    # 重跑：沒有要改的，也不會用改過的內容蓋掉備份；分批套用時，之前的人工欄位留著
+    after, saved = row.extracted, backup.read_text(encoding="utf-8")
+    assert apply_manual.run(session, [file, "--apply", "--backup", str(backup)]) == 0
+    assert (row.extracted, backup.read_text(encoding="utf-8")) == (after, saved)
+    later = {"provider": {"value": "Corrected University", "evidence": [], "at": "2026-12-24"}}
+    apply_manual.run(session, [fixes_file(tmp_path, (row, later)), "--apply", "--backup", str(tmp_path / "2.json")])
+    assert row.provider == "Corrected University"
+    assert sorted(row.extracted["manual"]) == ["amounts", "award_type", "nationality", "provider", "windows"]

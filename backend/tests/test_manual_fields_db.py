@@ -13,6 +13,7 @@ from app.features.pipeline.report import report_message
 from app.features.scholarships import manual
 from app.features.scholarships.extract import (
     extract_source,
+    needs_amounts,
     recheck_rules,
 )
 from app.features.scholarships.models import Cycle, Scholarship
@@ -169,3 +170,12 @@ def test_reapplying_the_program_rules_keeps_corrected_fields(session: Session, t
     assert row.extracted == before
     assert before["verification"]["deadlines"] == ["supported"]
     assert closing_dates(session, row) == ["2099-01-15"]
+
+
+
+def test_the_amount_backfill_leaves_corrected_amounts_alone(session: Session, tmp_path: Path) -> None:
+    _, row = corrected(session, tmp_path, MANUAL)
+    row.extracted = {**row.extracted, "meta": {**row.extracted["meta"], "prompts": ["extract-1"]}}
+    assert not needs_amounts(row)
+    row.extracted = {**row.extracted, "manual": {}}
+    assert needs_amounts(row)

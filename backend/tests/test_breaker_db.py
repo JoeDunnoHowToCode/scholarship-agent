@@ -79,3 +79,25 @@ def test_the_breaker_stays_open_otherwise(session: Session, cause: str) -> None:
     session.flush()
     assert jobs.auto_reset_breaker(session, datetime.now(UTC)) is False
     assert breaker.is_open(session) is True
+
+
+def test_a_used_up_gemini_spending_cap_opens_the_breaker_and_notifies(session: Session) -> None:
+    # issue #163：以前當成暫時限速一直重試，斷路器沒開、也沒有通知（訊息依據見 test_pipeline_errors.py）
+    from google.genai.errors import ClientError
+
+    from app.core.llm.gemini import LLMError
+
+    source = add_source(session)
+    error = LLMError("GoogleRateLimitError: 429 RESOURCE_EXHAUSTED")
+    error.__cause__ = ClientError(429, {"error": {
+        "code": 429, "message": "Your project has exceeded its monthly spending cap.", "status": "RESOURCE_EXHAUSTED"}})
+    before = system_titles(session).count("斷路器打開：AI 步驟暫停")
+    try:
+        result = jobs.handle_error(session, source.id, error)["result"]
+    except LLMError:
+        result = "retry"
+    assert result == "paused"
+    row = breaker.get(session)
+    assert row is not None and row.opened_at is not None
+    assert row.source_id is None  # 不是這個來源的錯：不會因為它停用就自動關回（ADR-141）
+    assert system_titles(session).count("斷路器打開：AI 步驟暫停") == before + 1

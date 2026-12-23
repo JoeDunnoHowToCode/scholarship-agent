@@ -1,0 +1,832 @@
+[
+ {
+  "id": 114,
+  "field": "amount",
+  "name": "Erasmus Mundus Joint Master’s in European Environmental Economics and Policy (M3EP)",
+  "source": 126,
+  "snapshots": [
+   "5ffc1cf0918c8eb2f0f0069d541ea4a3ec723398036bd17896fe6be97312409f",
+   "6800334762a69b8e6602f2f5a8bbc81a8843946901d2f9abeda7f2943c3f1c29",
+   "c2d2c4dfe982021778e60cee848bc62cd2e0b5047b97e45a86f669fc5c60ccd7",
+   "d4937f39531b830f2efd9af844f745b523e522640235d1ca494bfc663e68bc5c"
+  ],
+  "item": {
+   "value": 500.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "month",
+   "kind": "living_allowance",
+   "applies_to": null,
+   "evidence": "The grant will expectedly amount to 450-500 EUR per month – the monthly rate depends on your mobility track."
+  },
+  "expected": false,
+  "note": "另一筆 Erasmus Mobility Grant"
+ },
+ {
+  "id": 6165,
+  "field": "amount",
+  "name": "Enhanced International Scholarships",
+  "source": 24889,
+  "snapshots": [
+   "34ddbc4a78201c416fed208263051e7b766da14b81b6b599a7cf468cd3223e24",
+   "a0bd533cae8fc090b40538f19910c3fd433c5407b4d24e7bd41f090d9441ae7a"
+  ],
+  "item": {
+   "value": 13000.0,
+   "percent": null,
+   "currency": "GBP",
+   "period": "total",
+   "kind": "tuition_coverage",
+   "applies_to": "class-based programmed",
+   "evidence": "Reduction of net fee to £13000 (class-based programmed) and £15000 (lab-based programme)"
+  },
+  "expected": false,
+  "note": "減免後還要付的淨學費"
+ },
+ {
+  "id": 85,
+  "field": "amount",
+  "name": "Erasmus Mundus Master in Education, Migration, and Diversity (EDU_MIG)",
+  "source": 117,
+  "snapshots": [
+   "30f011032ba41866310626de15dc3c1a01a22a5434da84a7ebf4c5b41573bc2a",
+   "70d5c71c045be0b0e81f65f4acbee9e19874b401f8d7071dee936cfbfe4ab4b1",
+   "e87d8a5564ba48e2a2a9e49e1cb457d28da271b8deeb7eff65db44842df525d6",
+   "ef7aedc47f877db8908c09f88600ba366cbbcd5328a08a61b4bd952bbce5252c"
+  ],
+  "item": {
+   "value": 1500.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "year",
+   "kind": "tuition_coverage",
+   "applies_to": "Self-funded non-European students",
+   "evidence": "Tuition fees: 1500 € per term"
+  },
+  "expected": false,
+  "note": "自費生要付的學費"
+ },
+ {
+  "id": 171,
+  "field": "amount",
+  "name": "Global-MINDS | European Master in the Psychology of Global Mobility, Inclusion, and Diversity in Society",
+  "source": 226,
+  "snapshots": [
+   "1f9d6d5d2c6a44187e857315f2bd101b259dcaddba0798dceed47c078753e485",
+   "657897ed7d31b2597e4ee73b9dfd50700efa1fc9348e2f32d999ece51acffcf3",
+   "663ea44427e657a68092e0cb07bcb3ce572722a309a9c807e444a375ea87475a",
+   "f4599313b0df197c4c4fbfc65e947b40ff32810ba6a77db788ef351f24cf9f13"
+  ],
+  "item": {
+   "value": 18600.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "total",
+   "kind": "tuition_coverage",
+   "applies_to": "Students with nationalities of non-EU countries",
+   "evidence": "Students with nationalities of non-EU countries €18.600"
+  },
+  "expected": false,
+  "note": "學生要付的學費"
+ },
+ {
+  "id": 147,
+  "field": "amount",
+  "name": "i-MESC Erasmus Mundus Joint Master Scholarship",
+  "source": 185,
+  "snapshots": [
+   "24caf6c666df9c7b1f3d0e5e6a833305117526447a990c3e17b58c011786dacd",
+   "57d46eae4164cba8814537d009e3bc283465347512fd669a389086d6c92722c7",
+   "61f04e31f2bd438acc52dc3620b0e66c51141f47723c4d0cd8fa47ee025b64e4",
+   "6f336c98dafca42aad5cdcb8b11b230ac4d9cb339ca4b437ccdf07f8987e1d72"
+  ],
+  "item": {
+   "value": 20000.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "total",
+   "kind": "other",
+   "applies_to": "Industrial Scholarship holders",
+   "evidence": "The fixed amount of the industrial scholarship per student is 20 000 EUR."
+  },
+  "expected": false,
+  "note": "企業獎學金"
+ },
+ {
+  "id": 156,
+  "field": "amount",
+  "name": "Erasmus Mundus Scholarship – CoDaS",
+  "source": 179,
+  "snapshots": [
+   "1b602541b29007b0cfc7c31437b1e28fc990ba28955dad5d85d5bc1769768745",
+   "2c40f5f5c2adc296200b61c8e07e4f5229cb2af936f27e9ef37c67f85f7f14fa",
+   "ca3b5685e73e8f001b66d315366bae355d31cd963f6fa3bc5649869ba7bf3867"
+  ],
+  "item": {
+   "value": 208.33,
+   "percent": null,
+   "currency": "EUR",
+   "period": "month",
+   "kind": "living_allowance",
+   "applies_to": "students granted the CoDaS Premium scholarship in the 2025 intake",
+   "evidence": "The monthly support for students granted the CoDaS Premium scholarship in the 2025 intake was 208,33€."
+  },
+  "expected": false,
+  "note": "CoDaS Premium"
+ },
+ {
+  "id": 643,
+  "field": "amount",
+  "name": "Tampere University tuition fee scholarships",
+  "source": 10243,
+  "snapshots": [
+   "45c34355ad4229cf26b4d18753e985390b7fcfde61352fd86d4a04098dfb4a6a",
+   "9c49c94a63358568f543b054d93dd5bfba83142702d9f4032cb9be20cdb929ad",
+   "e6cdfb6c39e7928b925a67eb4e3a34ff3d7545e24cfd6d7e9516ce1e98faa97c",
+   "f44d483157e10b2da38458275c2539e390e60de36276bb2addfaf519997bdb36"
+  ],
+  "item": {
+   "value": 2000.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "first_year",
+   "kind": "tuition_coverage",
+   "applies_to": "all fee-paying students who have not been awarded a Tampere University tuition fee scholarship、students who complete a Bachelor's degree at Tampere University and graduate within three academic years",
+   "evidence": "The early bird offer gives a €2,000 reduction on the programme tuition fee during the first year of studies."
+  },
+  "expected": false,
+  "note": "給沒拿到這筆的人的早鳥折扣"
+ },
+ {
+  "id": 657,
+  "field": "amount",
+  "name": "University of Turku Merit Scholarship",
+  "source": 10440,
+  "snapshots": [
+   "6fcaa4b6e50871b0722db0782f07873febb592a2407a130fd080735daa3e3795",
+   "71c6cd0aa38e8601ae194dfcf80f661cf1dc08ce3dd131e3376541297df6a131",
+   "a96936968ee0d2255c380930972e3b857c7920ce1ce2079dbd6d564e1d288aac",
+   "aa3d14c93aa9ef6f39243fc8547f7bd9c4974d110f9a32911005e64a022ce20f",
+   "d74efa0518501d89cfe65eb37a9f26f0e0af374716a0398703671e07dc7f0ad5"
+  ],
+  "item": {
+   "value": 1000.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "month",
+   "kind": "living_allowance",
+   "applies_to": "U.S. citizens that are accepted to one of the programmes in the University",
+   "evidence": "The award includes a grant of 1000€/month and a scholarship covering the tuition fee."
+  },
+  "expected": false,
+  "note": "只給美國公民的 Fulbright 獎"
+ },
+ {
+  "id": 55,
+  "field": "deadline",
+  "name": "EDISS – Erasmus Mundus Joint Master Degree Programme on the Engineering of Data-intensive Intelligent Software Systems",
+  "source": 64,
+  "snapshots": [
+   "02a71cc2236e0ccd2213d9a95e5057e6fbcf94df94b7110d65fffc1e2b4055a5",
+   "222b3dca485c9fc9128c4dad5bc84f0f23fe19cd129d710fcd8ba607e8ee87f1",
+   "c0f88fa1fd6f630da4ab6b86e93ca71a87efc9ac5b59ed554e74da2a423f18ac",
+   "e601b4f8fad289a706e619da19711b48628afc1a7107fc95b018004fded7e82a"
+  ],
+  "how_to_apply": "with_admission",
+  "item": {
+   "label": "Round for Tuition fee waiver scholarship",
+   "closes_year": 2027,
+   "closes_month": 3,
+   "closes_day": 11,
+   "kind": "scholarship",
+   "evidence": "An application round for tuition fee waiver scholarship will open 25 February 2027 at 8:00am Helsinki time to 11 March 2027 at 3:00pm Helsinki time."
+  },
+  "expected": false,
+  "note": "另一筆 Tuition fee waiver 的回合"
+ },
+ {
+  "id": 122,
+  "field": "deadline",
+  "name": "Intelligent Photonics for Security Reliability Sustainability and Safety (iPSRS)",
+  "source": 130,
+  "snapshots": [
+   "2be66663604ac5644e7c069d0f3cc40964cb13b28edc97bb2f3bb74ddd500a5e",
+   "33d7afbe79d375c472050d87365f6736ab737a86a75c7586d2d6d6a3386376d7",
+   "78cf74e4cd761ee9a6aa96804de98c72a0d0f7693238ffa2c926d1fe3feb0583",
+   "bd3227f95bc5e8045ddb9bbb0dd7288c3b6a94e54d814cc5bd9aeb5f3f846de6",
+   "f0de240d31c71152be999828b95a76e049d74d5fd3355adb8848fd0294bfb789"
+  ],
+  "how_to_apply": "with_admission",
+  "item": {
+   "label": null,
+   "closes_year": null,
+   "closes_month": 11,
+   "closes_day": 11,
+   "kind": "scholarship",
+   "evidence": "(Deadline November 11th)"
+  },
+  "expected": false,
+  "note": "Eiffel 獎學金的校內截止日"
+ },
+ {
+  "id": 5492,
+  "field": "deadline",
+  "name": "Bath Global Excellence Scholarship",
+  "source": 17213,
+  "snapshots": [
+   "6ef084fb2ee769c17ea060a734669a124763b36a31d527b721786ce01f66b5b2",
+   "7c0651b5036bc002d585c2601a18c280c68986d1a546cc3e816dceefca518a92",
+   "7dbd303a9307c98b1f94957bf489e92164d889e9d5bcd2d6c1939990b00ddfd1",
+   "979aab36354ffa0bad0dc7e9a43586a46e2a187d4f62925b27dd3f5df3e57cbd"
+  ],
+  "how_to_apply": "unclear",
+  "item": {
+   "label": "Courses starting September 2027",
+   "closes_year": 2027,
+   "closes_month": 2,
+   "closes_day": 4,
+   "kind": "scholarship",
+   "evidence": "Courses starting September 2027 apply by 4 February 2027 for a decision by 27 February 2027"
+  },
+  "expected": false,
+  "note": "管理學院獎學金的日期"
+ },
+ {
+  "id": 6217,
+  "field": "deadline",
+  "name": "Uddeholms International Programme Scholarship",
+  "source": 25338,
+  "snapshots": [
+   "214df7103abfdde4507b47d5f4b09ff7dba4792a4b33f6a71c5ff266b7de8de1",
+   "4676944eabd89129ca370b10f4256a9d4753e0a1d744cc54bacbf322fa70c261",
+   "7764452c00c8d8a3ea07b30342c1b6251ff5b397d18115725def6e2bf8b60a20",
+   "a226a87e4a98608d65afbae1e0a91cc4adc6327358bde60d2df3863e16272160"
+  ],
+  "how_to_apply": "separate",
+  "item": {
+   "label": null,
+   "closes_year": 2027,
+   "closes_month": 3,
+   "closes_day": 15,
+   "kind": "scholarship",
+   "evidence": "Applications for the 2027 scholarship period will be accepted from 1 March to 15 March 2027."
+  },
+  "expected": false,
+  "note": "同校 Global／EH 獎學金的日期"
+ },
+ {
+  "id": 626,
+  "field": "deadline",
+  "name": "Metropolia UAS Scholarships for non-EU/EEA students",
+  "source": 10236,
+  "snapshots": [
+   "6f8832b44645da9854b4cdab6d4054d8624e679104e20c2c16bda07431e47ee7",
+   "7d20425a0c3043aaa8c751f8660dfeb7d7188c2c188be04250b0b46e0716ed74",
+   "c3fe9d41097615ede8f68d5c95168339a2dd85f9e1d7e3359c56a85099b12f41",
+   "c6fab51374d95eb39299609263f20325fa8c013c1250b62b5956a82ccc148fd7"
+  ],
+  "how_to_apply": "after_enrolment",
+  "item": {
+   "label": "Spring Joint Application 2027",
+   "closes_year": 2027,
+   "closes_month": 1,
+   "closes_day": 21,
+   "kind": "scholarship",
+   "evidence": "Application period: 7 January 2027 at 8 am - 21 January 2027 at 3 pm local time in Finland."
+  },
+  "expected": false,
+  "note": "入學申請日期；這筆入學後才申請"
+ },
+ {
+  "id": 5683,
+  "field": "summary",
+  "name": "Sports Scholarships",
+  "source": 10458,
+  "snapshots": [
+   "267f4ad3d72b3bb40058719f2f4115499dc9503340f61ba94b79e285fc3c141a",
+   "6e0db6dfb7b65ca7e2868229960b9b2f106e886fd9662c5720621a0b2fac0780",
+   "87f9888e7e8cc6b7ab9fccb3c5fa1a1c6fe88bbe1323675ecded89a72b7f70a2",
+   "b3187fc832366d5fe8b26e11366cee04ad9e5ddedd8088f6733581b2d98439f9",
+   "c8866889a86d866bb2f7e9b9a006d2013da8bd171a45bf8a7fc2b2c6d0e1a1be"
+  ],
+  "item": {
+   "text": "Coventry University Group 提供 Coventry University Group Scholarship，給符合資格的自費國際學生（不含英國與歐盟）。",
+   "evidence": "The Coventry University Group Scholarship is available to self-funded international students (excluding EU) and applies to all Coventry University Group UK campuses: Coventry University, Coventry University London, CU Coventry, CU London and CU Scarborough."
+  },
+  "expected": false,
+  "note": "Coventry University Group Scholarship"
+ },
+ {
+  "id": 5650,
+  "field": "summary",
+  "name": "The Fulbright-University of Roehampton Award in Dance",
+  "source": 18946,
+  "snapshots": [
+   "42cf09cbef0dda679b70dbcb32d359b6531c63cc238badcde2ad526f85a88584",
+   "6dc0e8b2633a8f52e2f9fbaa608cbd4499aeb8961d0db01f8a9949389f72551d",
+   "954fe566bc48e5dba202115aa3904400b0d6f50c356c0672e3bb179c4a4dd902"
+  ],
+  "item": {
+   "text": "羅漢普頓大學提供國際卓越獎學金，給高成就的研究生國際學生，作為學費折扣。",
+   "evidence": "We offer a range of generous scholarships worth up to £4,000 per year, as a tuition fee discount, to high achieving postgraduate (Masters) international students*."
+  },
+  "expected": false,
+  "note": "國際卓越獎學金"
+ },
+ {
+  "id": 6215,
+  "field": "summary",
+  "name": "Infrakraft International Programme Scholarship",
+  "source": 25338,
+  "snapshots": [
+   "214df7103abfdde4507b47d5f4b09ff7dba4792a4b33f6a71c5ff266b7de8de1",
+   "4676944eabd89129ca370b10f4256a9d4753e0a1d744cc54bacbf322fa70c261",
+   "7764452c00c8d8a3ea07b30342c1b6251ff5b397d18115725def6e2bf8b60a20",
+   "a226a87e4a98608d65afbae1e0a91cc4adc6327358bde60d2df3863e16272160"
+  ],
+  "item": {
+   "text": "Karlstad University 提供獎學金給來自歐盟/歐洲經濟區和瑞士以外地區的優秀學生。",
+   "evidence": "The Karlstad University Global Scholarship provides a 50% tuition-fee reduction for outstanding students from outside the EU/EEA and Switzerland who are admitted to a master’s degree programme at Karlstad University."
+  },
+  "expected": false,
+  "note": "Karlstad University Global Scholarship"
+ },
+ {
+  "id": 2511,
+  "field": "summary",
+  "name": "CoDaS scholarship",
+  "source": 179,
+  "snapshots": [
+   "1b602541b29007b0cfc7c31437b1e28fc990ba28955dad5d85d5bc1769768745",
+   "2c40f5f5c2adc296200b61c8e07e4f5229cb2af936f27e9ef37c67f85f7f14fa",
+   "ca3b5685e73e8f001b66d315366bae355d31cd963f6fa3bc5649869ba7bf3867"
+  ],
+  "item": {
+   "text": "此外，Erasmus Mundus 獎學金得主在學程期間可領取每月 1400 歐元的生活費，最長 24 個月。",
+   "evidence": "In addition, the Erasmus Mundus scholarship holder receives 1400€/month for the subsistence costs for the duration of the programme, max. 24 months."
+  },
+  "expected": false,
+  "note": "Erasmus Mundus 獎學金"
+ },
+ {
+  "id": 2477,
+  "field": "summary",
+  "name": "Erasmus+ scholarship",
+  "source": 111,
+  "snapshots": [
+   "45a967d4a40cc829d2e32df7eebe0f908eafe5252b5b7d5e039d17d91eb681da",
+   "c3a57ea9d8746c114f050dce356918779f82cf5cba5f02ab136c51a5f60282b1",
+   "ec4ba1ff5a489d576d39bc0906bd8d0675e093131a46bbf2d8cf08a76a6b4171",
+   "f6b3b3e230f01e3936879e098bf00e05a2732f5fa1fc702c1ec186159c8a359c"
+  ],
+  "item": {
+   "text": "法德大學（UFA）提供獎學金給已錄取的學生，當學生在申請時不同國家的地區就讀時即可享有此補助，金額為每個月 350 歐元。",
+   "evidence": "Admitted students can obtain UFA grant as the EMMaH master is included in the catalog of UFA trainings. Students benefit from the grant when they are in a different country than the one in which they applied. The grant can go from one semester to two semesters depending on the student situation. For example, a student registered at Lille can benefit from the grant during his/her semester in Hamburg+his/her semester in Porto. The grant is directly proposed and managed by the partner universities once students have been accepted to the program. Students receive 350€ per month."
+  },
+  "expected": false,
+  "note": "UFA 補助"
+ },
+ {
+  "id": 4811,
+  "field": "summary",
+  "name": "Royal Holloway GREAT Scholarships 2027",
+  "source": 10556,
+  "snapshots": [
+   "2574536be32d964f3a6035e4d6729ce9d7221c1cdc8107f434439da5a83d6f78",
+   "a5de02bc49bd438d6cf2ad186017e7320bc65bd994cf146a35a64b13e5065bd1",
+   "ae0de2986bbf6292b67ecb1653d9427a672812149ba6b9f953b557037df2e17c",
+   "d202bde6e142d2e4680b24cd4a25e7213419c5c23be339f6c141771a5f9bed7d"
+  ],
+  "item": {
+   "text": "補助內容為學費減免 2,000 至 4,000 英鎊。",
+   "evidence": "Tuition fee reduction of £2,000 - £4,000 for Masters students from selected countries."
+  },
+  "expected": false,
+  "note": "另一筆 £2,000–4,000 減免"
+ },
+ {
+  "id": 6149,
+  "field": "summary",
+  "name": "Scholarship from the University of Santiago de Compostela, to study there.",
+  "source": 189,
+  "snapshots": [
+   "1b5312c0530953c25a9e1fa8f6186b3bd85fbbbc8549e41ba07a7bdd7bf4815e",
+   "6aeb0be37a2d6908e0e7ea12c6fc168030200dc40e65e280802911bf15cf8e15",
+   "d1ca45401f7b70b13ef8dda84f3dabab7f88852db1bb819514d80f6a82aba1c6"
+  ],
+  "item": {
+   "text": "獎學金得主每月可獲得 1400 歐元的定期補助。",
+   "evidence": "Scholarship holders receive a pro-rata payment totalling 1400 euros/month for the entire duration of the study programme (maximum 24 months), which is used to cover travel expenses, visa and residence permit applications, and the installation and living costs."
+  },
+  "expected": false,
+  "note": "Erasmus Mundus 獎學金"
+ },
+ {
+  "id": 52,
+  "field": "amount",
+  "name": "European Master in Earthen Architecture and Construction (TERRA) Scholarships",
+  "source": 62,
+  "snapshots": [
+   "15a29872fa4191608ffe4689f924a9ce52cb16a970afbeab79d47ed53ef36897",
+   "530d7e796cd04dbc01ec7cc877942af2435a04fbab66a7087477159d2151ce39",
+   "74feb725e01c80b55722e8011ed4b5bdcaaaf515821b1bacecf08775a184018d",
+   "8b33e53ce0d052512159071565c66a151a2ce742ed7d134abf96e56dea73b6e1"
+  ],
+  "item": {
+   "value": 1400.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "month",
+   "kind": "living_allowance",
+   "applies_to": "Erasmus Mundus scholarship holders",
+   "evidence": "Contribution to travel, visa, installation and subsistence costs: 1,400 Euro per month for the entire duration of the Master programme."
+  },
+  "expected": true
+ },
+ {
+  "id": 12,
+  "field": "amount",
+  "name": "Erasmus Mundus Joint Master Degree DENSYS 2.0 Scholarship",
+  "source": 23,
+  "snapshots": [
+   "006e479053d8194876f1d32841a915ec0cda6524c977753cd9e7221b72e9f483",
+   "3e113809cb9e02a3c61df0e6243ecaa22affa9805a2e055dc55502250f03477a",
+   "82fb5d6bc6e0f4116e3ee0109bd95c0f4dfc58828c26078e50f9b4d9aad3bea9",
+   "9d088d8487c289058fd7b28a8c5a4322ef2cd6d2e0fe8928eaeb889dd9f1df0b"
+  ],
+  "item": {
+   "value": 1400.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "month",
+   "kind": "living_allowance",
+   "applies_to": "EMJM scholarship holders",
+   "evidence": "This scholarship covers the participation costs and a monthly allowance (1,400 €/month) for the full 2-year Master’s program."
+  },
+  "expected": true
+ },
+ {
+  "id": 6212,
+  "field": "amount",
+  "name": "Karlstad University Global Scholarship",
+  "source": 25338,
+  "snapshots": [
+   "214df7103abfdde4507b47d5f4b09ff7dba4792a4b33f6a71c5ff266b7de8de1",
+   "4676944eabd89129ca370b10f4256a9d4753e0a1d744cc54bacbf322fa70c261",
+   "7764452c00c8d8a3ea07b30342c1b6251ff5b397d18115725def6e2bf8b60a20",
+   "a226a87e4a98608d65afbae1e0a91cc4adc6327358bde60d2df3863e16272160"
+  ],
+  "item": {
+   "value": null,
+   "percent": 50.0,
+   "currency": "SEK",
+   "period": "total",
+   "kind": "tuition_coverage",
+   "applies_to": "Students from outside the EU/EEA and Switzerland admitted to a master’s degree programme",
+   "evidence": "The Karlstad University Global Scholarship provides a 50% tuition-fee reduction for outstanding students from outside the EU/EEA and Switzerland who are admitted to a master’s degree programme at Karlstad University."
+  },
+  "expected": true
+ },
+ {
+  "id": 42,
+  "field": "amount",
+  "name": "Erasmus Mundus Joint Master in InterCultural Leadership in the Digital Era (CLIDE)",
+  "source": 55,
+  "snapshots": [
+   "163f78c3681b3ae7d08d4b606078bc8b220cee23dc736aee0d7cae99555c2a14",
+   "28bcdbde6ad80c882114968e4f061bbb925334a0ca1990b1ff2d8390d0d09667",
+   "5714dbfe138339b95a4485ed65dab97c0a6a8d5815df655ff24c8882e4c82789",
+   "d326e9c99dc6f0804ab45221b5afa3db01d45d6a4810e3ab462d77943bbab93d",
+   "ebeb06b64aaac13d31435654bbeba482f9c6a8936def6180ec2bb2a7c4670637"
+  ],
+  "item": {
+   "value": 1400.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "month",
+   "kind": "living_allowance",
+   "applies_to": "Erasmus Mundus Scholarship recipients",
+   "evidence": "Erasmus Mundus Scholarship recipients also receive a monthly allowance of €1,400 for 24 months"
+  },
+  "expected": true
+ },
+ {
+  "id": 5653,
+  "field": "amount",
+  "name": "Country Scholarship B",
+  "source": 18946,
+  "snapshots": [
+   "42cf09cbef0dda679b70dbcb32d359b6531c63cc238badcde2ad526f85a88584",
+   "6dc0e8b2633a8f52e2f9fbaa608cbd4499aeb8961d0db01f8a9949389f72551d",
+   "954fe566bc48e5dba202115aa3904400b0d6f50c356c0672e3bb179c4a4dd902"
+  ],
+  "item": {
+   "value": 1500.0,
+   "percent": null,
+   "currency": "GBP",
+   "period": "year",
+   "kind": "tuition_coverage",
+   "applies_to": "Egypt, Kazakhstan, Uzbekistan, Taiwan, Turkey, Mexico, South Africa",
+   "evidence": "Country Scholarship B: This award is worth £1,500 to each successful applicants who enrols."
+  },
+  "expected": true
+ },
+ {
+  "id": 156,
+  "field": "amount",
+  "name": "Erasmus Mundus Scholarship – CoDaS",
+  "source": 179,
+  "snapshots": [
+   "1b602541b29007b0cfc7c31437b1e28fc990ba28955dad5d85d5bc1769768745",
+   "2c40f5f5c2adc296200b61c8e07e4f5229cb2af936f27e9ef37c67f85f7f14fa",
+   "ca3b5685e73e8f001b66d315366bae355d31cd963f6fa3bc5649869ba7bf3867"
+  ],
+  "item": {
+   "value": 1400.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "month",
+   "kind": "living_allowance",
+   "applies_to": "Erasmus Mundus scholarship holder",
+   "evidence": "In addition, the Erasmus Mundus scholarship holder receives 1400€/month for the subsistence costs for the duration of the programme, max. 24 months."
+  },
+  "expected": true
+ },
+ {
+  "id": 147,
+  "field": "amount",
+  "name": "i-MESC Erasmus Mundus Joint Master Scholarship",
+  "source": 185,
+  "snapshots": [
+   "24caf6c666df9c7b1f3d0e5e6a833305117526447a990c3e17b58c011786dacd",
+   "57d46eae4164cba8814537d009e3bc283465347512fd669a389086d6c92722c7",
+   "61f04e31f2bd438acc52dc3620b0e66c51141f47723c4d0cd8fa47ee025b64e4",
+   "6f336c98dafca42aad5cdcb8b11b230ac4d9cb339ca4b437ccdf07f8987e1d72"
+  ],
+  "item": {
+   "value": 1400.0,
+   "percent": null,
+   "currency": "EUR",
+   "period": "month",
+   "kind": "living_allowance",
+   "applies_to": "Erasmus Mundus Joint Master Scholarship holders",
+   "evidence": "The EMJM scholarship is calculated on the basis of a monthly unit cost of 1 400 EUR, for a total duration of 24 months. So the maximum amount per student is 1 400 EUR x 24 months = 33 600 EUR."
+  },
+  "expected": true
+ },
+ {
+  "id": 3831,
+  "field": "amount",
+  "name": "Postgraduate Future Leaders Scholarship",
+  "source": 10480,
+  "snapshots": [
+   "52de8ea587970d5e2a40b85e71f4ad569167446d2312bfaaafcb5589eefc90ed",
+   "85a27cb922b3d1661932c9ba8f8afc00b048859e7c8adf06285e89387b16e630",
+   "9f15a2ee73b4706ea98dbd250525f1560e8fa3bf37e38e06f6282edf2ab2db3e",
+   "f79f124c5540dd36c0ce912502cafb89dd4f8eab5b59ef5cc631d356c9f6ad8b"
+  ],
+  "item": {
+   "value": 10000.0,
+   "percent": null,
+   "currency": "GBP",
+   "period": "year",
+   "kind": "tuition_coverage",
+   "applies_to": "International students",
+   "evidence": "In line with our University strategy - 'Creating Better Futures', the Loughborough University Future Leaders Scholarship offers a £10,000 tuition fee discount for one academic year for students who demonstrate their leadership potential and a commitment to achieving extraordinary things."
+  },
+  "expected": true
+ },
+ {
+  "id": 2533,
+  "field": "deadline",
+  "name": "Partial Fee Waiver – EMILDAI",
+  "source": 202,
+  "snapshots": [
+   "66bea4972b1ec08a5dc99d36fac33122320dae4d0f82fce9dccc1d7e379ae6d1",
+   "b2899b582fb4201b3d841fbd913f03c56500761deb1e3c2f1e3d1fa2689f665f",
+   "ddb8decd157b67025de19867e7a4f29da4a57353ff48acbe2f7a05f896c9865a",
+   "e053766eceb37318922a8eebc6511d822fb7599eb065308d41056e7ebc810f63"
+  ],
+  "how_to_apply": "with_admission",
+  "item": {
+   "label": "First round of applications",
+   "closes_year": 2027,
+   "closes_month": 1,
+   "closes_day": 17,
+   "kind": "scholarship",
+   "evidence": "First round of applications for 2027/2029 open on November 16th 2026 and will close on January 17th 2027."
+  },
+  "expected": true
+ },
+ {
+  "id": 55,
+  "field": "deadline",
+  "name": "EDISS – Erasmus Mundus Joint Master Degree Programme on the Engineering of Data-intensive Intelligent Software Systems",
+  "source": 64,
+  "snapshots": [
+   "02a71cc2236e0ccd2213d9a95e5057e6fbcf94df94b7110d65fffc1e2b4055a5",
+   "222b3dca485c9fc9128c4dad5bc84f0f23fe19cd129d710fcd8ba607e8ee87f1",
+   "c0f88fa1fd6f630da4ab6b86e93ca71a87efc9ac5b59ed554e74da2a423f18ac",
+   "e601b4f8fad289a706e619da19711b48628afc1a7107fc95b018004fded7e82a"
+  ],
+  "how_to_apply": "with_admission",
+  "item": {
+   "label": "Round for Erasmus Mundus and EDISS Scholarship applications",
+   "closes_year": 2027,
+   "closes_month": 1,
+   "closes_day": 12,
+   "kind": "scholarship",
+   "evidence": "The application round with Erasmus Mundus Scholarships for the 6th EDISS intake (academic year September 2026 – August 2028) will open on 16 November 2026 at 8:00am Helsinki time and close on 12 January 2027 at 3:00pm Helsinki time."
+  },
+  "expected": true
+ },
+ {
+  "id": 147,
+  "field": "deadline",
+  "name": "i-MESC Erasmus Mundus Joint Master Scholarship",
+  "source": 185,
+  "snapshots": [
+   "24caf6c666df9c7b1f3d0e5e6a833305117526447a990c3e17b58c011786dacd",
+   "57d46eae4164cba8814537d009e3bc283465347512fd669a389086d6c92722c7",
+   "61f04e31f2bd438acc52dc3620b0e66c51141f47723c4d0cd8fa47ee025b64e4",
+   "6f336c98dafca42aad5cdcb8b11b230ac4d9cb339ca4b437ccdf07f8987e1d72"
+  ],
+  "how_to_apply": "with_admission",
+  "item": {
+   "label": null,
+   "closes_year": 2027,
+   "closes_month": 1,
+   "closes_day": 26,
+   "kind": "scholarship",
+   "evidence": "Applications for Class#23 should open on 9th November 2026 15:00 (Paris time) and close on 26th January 2027 12:00 pm (Paris Time) indicative dates"
+  },
+  "expected": true
+ },
+ {
+  "id": 5683,
+  "field": "deadline",
+  "name": "Sports Scholarships",
+  "source": 10458,
+  "snapshots": [
+   "267f4ad3d72b3bb40058719f2f4115499dc9503340f61ba94b79e285fc3c141a",
+   "6e0db6dfb7b65ca7e2868229960b9b2f106e886fd9662c5720621a0b2fac0780",
+   "87f9888e7e8cc6b7ab9fccb3c5fa1a1c6fe88bbe1323675ecded89a72b7f70a2",
+   "b3187fc832366d5fe8b26e11366cee04ad9e5ddedd8088f6733581b2d98439f9",
+   "c8866889a86d866bb2f7e9b9a006d2013da8bd171a45bf8a7fc2b2c6d0e1a1be"
+  ],
+  "how_to_apply": "separate",
+  "item": {
+   "label": "January 2027 starters",
+   "closes_year": 2027,
+   "closes_month": 1,
+   "closes_day": 17,
+   "kind": "scholarship",
+   "evidence": "January 2027 starters – Sunday 17 January 2027"
+  },
+  "expected": true
+ },
+ {
+  "id": 6036,
+  "field": "deadline",
+  "name": "Aziz Foundation Scholarship (2027)",
+  "source": 19851,
+  "snapshots": [
+   "053c98af423f115d3afffc06b2931df43872dabc30d8e9a29862db9e95f2325a",
+   "10cdeb9524fee583fa533088ff7d340df0cbf99317e1f57320bda94e182cdda9",
+   "9400d1eb77da106c7dd53c0ce347d95b5acb69162cb6519642c13a7f8accbeb6",
+   "bc8a7ec8a1bb58ce75cbe84c6168885003a0725258a1618a6d59ad19c119cdcb"
+  ],
+  "how_to_apply": "unclear",
+  "item": {
+   "label": null,
+   "closes_year": 2027,
+   "closes_month": 5,
+   "closes_day": 15,
+   "kind": "scholarship",
+   "evidence": "Application deadline: 15 May 2027 14:00"
+  },
+  "expected": true
+ },
+ {
+  "id": 28,
+  "field": "deadline",
+  "name": "GEM: Erasmus+ MSc in Geo-Information Science and Earth Observation for Environmental Modelling and Management",
+  "source": 44,
+  "snapshots": [
+   "0f9695dd7c35cb3e1c429390874ab9e1b75de42b985e6861baa172005094fc1d",
+   "ab5a7866fad373c4ada975da6319376243cc85aabe28c80454481d946cbcc604",
+   "f108691fd3567da1c31f14ea2d92362dc740cd5063202979576a0b7daef5793e",
+   "ff3b953960956fe50fe7621b860d4495c3f2d1f6e95baf94570a78fdad9eb866"
+  ],
+  "how_to_apply": "unclear",
+  "item": {
+   "label": null,
+   "closes_year": 2027,
+   "closes_month": 1,
+   "closes_day": 15,
+   "kind": "scholarship",
+   "evidence": "Applications must be submitted through the online application portal no later than: 15 January 2027 (23:59 CET)"
+  },
+  "expected": true
+ },
+ {
+  "id": 156,
+  "field": "summary",
+  "name": "Erasmus Mundus Scholarship – CoDaS",
+  "source": 179,
+  "snapshots": [
+   "1b602541b29007b0cfc7c31437b1e28fc990ba28955dad5d85d5bc1769768745",
+   "2c40f5f5c2adc296200b61c8e07e4f5229cb2af936f27e9ef37c67f85f7f14fa",
+   "ca3b5685e73e8f001b66d315366bae355d31cd963f6fa3bc5649869ba7bf3867"
+  ],
+  "item": {
+   "text": "Erasmus Mundus 獎學金涵蓋規定修業年限（兩學年）內的學費（8000 歐元/學年），並提供每月 1400 歐元的生活費補助（最長 24 個月）。",
+   "evidence": "Erasmus Mundus scholarship covers the Programme fee (8000 EUR/academic year) for the normative duration of studies (two academic years). In addition, the Erasmus Mundus scholarship holder receives 1400€/month for the subsistence costs for the duration of the programme, max. 24 months."
+  },
+  "expected": true
+ },
+ {
+  "id": 6161,
+  "field": "summary",
+  "name": "Vice Chancellor's Postgraduate International Scholarship",
+  "source": 24886,
+  "snapshots": [
+   "029fa722a5b1bc5448f239b275f5ae3e631a6ecd651f0466d9da066d174285b4",
+   "096df4bd17cd9a21e0770069820d29d183520c459a806cf881256ccc937e33bc",
+   "1108fd8808cae3f498af6cbfac4533d3f25f943c078c04a91d0c1500ff011c2a",
+   "d4135985954181385f8661d633c79194fb91b6e5e4d093206ca5d728f1a3be6c"
+  ],
+  "item": {
+   "text": "此獎學金以7,000英鎊學費減免的形式發放給符合條件的學生。",
+   "evidence": "This scholarship is awarded in the form of a £7,000 tuition fee waiver for new students in the first year of a Masters degree and is open to all full-time, self-funding students who are classed as International for tuition fee purposes."
+  },
+  "expected": true
+ },
+ {
+  "id": 6148,
+  "field": "summary",
+  "name": "Erasmus Mundus Joint Master Degree in Lexicography (EMLex)",
+  "source": 189,
+  "snapshots": [
+   "1b5312c0530953c25a9e1fa8f6186b3bd85fbbbc8549e41ba07a7bdd7bf4815e",
+   "6aeb0be37a2d6908e0e7ea12c6fc168030200dc40e65e280802911bf15cf8e15",
+   "d1ca45401f7b70b13ef8dda84f3dabab7f88852db1bb819514d80f6a82aba1c6"
+  ],
+  "item": {
+   "text": "獎學金得主每月可獲得 1400 歐元的定期補助，用於支付旅行費、簽證與居留證申請以及安家與生活費，同時也包含 EMJM-EMLex 的參與費用。",
+   "evidence": "Scholarship holders receive a pro-rata payment totalling 1400 euros/month for the entire duration of the study programme (maximum 24 months), which is used to cover travel expenses, visa and residence permit applications, and the installation and living costs. The scholarship also includes participation costs for the EMJM-EMLex."
+  },
+  "expected": true
+ },
+ {
+  "id": 3820,
+  "field": "summary",
+  "name": "Tuition fee waiver scholarships – EDISS",
+  "source": 64,
+  "snapshots": [
+   "02a71cc2236e0ccd2213d9a95e5057e6fbcf94df94b7110d65fffc1e2b4055a5",
+   "222b3dca485c9fc9128c4dad5bc84f0f23fe19cd129d710fcd8ba607e8ee87f1",
+   "c0f88fa1fd6f630da4ab6b86e93ca71a87efc9ac5b59ed554e74da2a423f18ac",
+   "e601b4f8fad289a706e619da19711b48628afc1a7107fc95b018004fded7e82a"
+  ],
+  "item": {
+   "text": "學費減免獎學金提供參與費用減免與健康保險涵蓋。",
+   "evidence": "The EDISS scholarship includes a waiver of participation costs and health insurance coverage."
+  },
+  "expected": true
+ },
+ {
+  "id": 5592,
+  "field": "summary",
+  "name": "International Postgraduate Masters Scholarship",
+  "source": 17225,
+  "snapshots": [
+   "190ba874175af2c24e9d975694607dfbb9e697bed44ee4a0b6f02d359a4b8358",
+   "274140c1bbc2bfb3d1b66ff9101d884ae45927b020a3b07b2ddef9657f1941d6",
+   "58f493d9d048b999b71433e8372b86b5fa2c6cb2e06d60ff14ffdc7ac030b808",
+   "db8f0e509371d5e1d629cef5d7afeb5415555636a78cb8317b5ff797a6cf9cad"
+  ],
+  "item": {
+   "text": "諾丁漢大學提供 3,000 英鎊的獎學金給 2027 年開始就讀的國際學生。",
+   "evidence": "At the University of Nottingham, we are offering scholarships worth £3,000 to students starting their studies with us in 2027."
+  },
+  "expected": true
+ },
+ {
+  "id": 33,
+  "field": "summary",
+  "name": "Master of Science in European Forestry",
+  "source": 49,
+  "snapshots": [
+   "43466fa4966737900f4b0a4c67bd4bf3f14472a1f62a6fd011037d76277388ff",
+   "88b9e62feae18e108da31dde3a02af67f961c9a059fd8ec443f073002fba9655",
+   "b452c7cbdbeb3232a9b6c528e8d1a4d280a3ffd278eac29dc2870abcdbefd935",
+   "e458e4db561e23e2f91b826c6eaefd5949f608e664d662aaa2e2641ba6e582b0"
+  ],
+  "item": {
+   "text": "Erasmus Mundus 聯合碩士（EMJM）獎學金提供給學生，包含學生參與費用與每月生活津貼。",
+   "evidence": "These scholarships will include student participation costs (including the Consortium fees and full insurance coverage), and a monthly subsistence allowance for the entire duration of the study programme (1 400 EUR/month for a max. of 24 months)."
+  },
+  "expected": true
+ }
+]

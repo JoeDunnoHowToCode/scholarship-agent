@@ -150,9 +150,10 @@ def relevance_fingerprint(session: Session, source_id: int, hashes: list[str]) -
 
 
 def stored_quotes(extracted: dict[str, Any]) -> list[str]:
-    """已存的原文引用：截止日、國籍、學位（核對變更用的同一批），加上金額。"""
+    """已存的原文引用：截止日、國籍、學位（核對變更用的同一批），加上金額與人工欄位附的。"""
     quotes = [q for field in ("nationality_scope", "degrees", "windows") for q in changes._quotes(field, extracted)]
-    return quotes + [a["evidence"] for a in extracted.get("amounts") or [] if a.get("evidence")]
+    quotes += [a["evidence"] for a in extracted.get("amounts") or [] if a.get("evidence")]
+    return quotes + manual.quotes(extracted)
 
 
 def extract_web(

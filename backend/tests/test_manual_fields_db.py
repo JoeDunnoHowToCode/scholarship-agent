@@ -91,7 +91,7 @@ def corrected(session: Session, tmp_path: Path, entries: dict[str, Any]) -> tupl
     session.add(source)
     session.flush()
     add_page(session, tmp_path, source, PAGE, "a")
-    extract_source(session, FakeLLM(WRONG), source)  # type: ignore[arg-type]
+    extract_source(session, FakeLLM(WRONG), source)
     row = session.scalars(select(Scholarship).where(Scholarship.source_id == source.id)).one()
     row.extracted = {**row.extracted, "manual": entries}
     session.flush()
@@ -107,7 +107,7 @@ def test_a_corrected_field_survives_the_next_extraction(session: Session, tmp_pa
     source, row = corrected(session, tmp_path, MANUAL)
     assert closing_dates(session, row) == ["2099-06-15"]
 
-    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    extract_source(session, FakeLLM(WRONG), source, force=True)
 
     # 抽取結果、資料表欄位、申請期和核對狀態都由人工值產生
     assert closing_dates(session, row) == ["2099-01-15"]
@@ -132,7 +132,7 @@ def test_a_corrected_field_is_dropped_and_reported_when_its_quote_leaves_the_pag
     add_page(session, tmp_path, source, PAGE.replace(DEADLINE, changed), "b")
     new = WRONG.model_copy(update={"windows": [WindowDraft.model_validate(window(2, 20, changed))]})
 
-    extract_source(session, FakeLLM(new), source)  # type: ignore[arg-type]
+    extract_source(session, FakeLLM(new), source)
 
     assert closing_dates(session, row) == ["2099-02-20"]  # 截止日改用新抽的
     assert row.amount == "每月 1,400 EUR（生活津貼）"  # 金額照舊用人工的
@@ -154,11 +154,11 @@ def test_a_vanished_quote_triggers_a_new_extraction_even_when_nothing_else_chang
     source, row = corrected(session, tmp_path, entry)
     html = PAGE.replace("</body>", f"<h1>News</h1><p>{news}</p></body>")
     add_page(session, tmp_path, source, html, "c")
-    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    extract_source(session, FakeLLM(WRONG), source, force=True)
     assert row.provider == "Corrected University"
 
     add_page(session, tmp_path, source, html.replace(news, "We moved."), "d")
-    extract_source(session, FakeLLM(WRONG), source)  # type: ignore[arg-type]
+    extract_source(session, FakeLLM(WRONG), source)
 
     assert row.provider == "Test University"
     assert "manual" not in row.extracted
@@ -171,7 +171,7 @@ def test_reapplying_the_program_rules_keeps_corrected_fields(session: Session, t
     entries = {**MANUAL, "windows": {"value": [window(1, 15, quote)], "evidence": [quote], "at": "2026-12-23"}}
     source, row = corrected(session, tmp_path, entries)
     add_page(session, tmp_path, source, PAGE.replace("</body>", f"<p>{quote}</p></body>"), "e")
-    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    extract_source(session, FakeLLM(WRONG), source, force=True)
     before = row.extracted
 
     recheck_rules(session, [source.id])
@@ -194,7 +194,7 @@ def test_the_amount_backfill_leaves_corrected_amounts_alone(session: Session, tm
 def test_a_corrected_summary_is_never_rewritten_by_the_ai(session: Session, tmp_path: Path) -> None:
     text = {"text": "每月 1,400 歐元。", "evidence": GRANT}
     source, row = corrected(session, tmp_path, {"summary": {"value": [text], "evidence": [GRANT], "at": "2026-12-23"}})
-    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    extract_source(session, FakeLLM(WRONG), source, force=True)
     assert row.extracted["summary"] == [{**text, "status": "supported"}]
     row.extracted = {**row.extracted, "summary_from": "summary-0"}  # 之後介紹的提示詞改版
     assert not needs_summary(row)
@@ -234,7 +234,7 @@ def test_a_corrected_duplicate_mark_wins_over_the_rules(session: Session) -> Non
 def test_a_corrected_official_url_survives_the_next_extraction(session: Session, tmp_path: Path) -> None:
     url = "https://test-manual.example/award"
     source, row = corrected(session, tmp_path, {"official_url": {"value": url, "evidence": [], "at": "2026-12-23"}})
-    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    extract_source(session, FakeLLM(WRONG), source, force=True)
     assert row.official_url == url
 
 
@@ -333,11 +333,11 @@ def test_corrected_amounts_clear_the_ai_verdict_about_another_award(session: Ses
             return answer
 
     source, row = corrected(session, tmp_path, {})
-    extract_source(session, Doubtful(WRONG), source, force=True)  # type: ignore[arg-type]
+    extract_source(session, Doubtful(WRONG), source, force=True)
     assert row.extracted["verification"]["other_award"] == ["amount:0"]
 
     row.extracted = {**row.extracted, "manual": MANUAL}
-    extract_source(session, Doubtful(WRONG), source, force=True)  # type: ignore[arg-type]
+    extract_source(session, Doubtful(WRONG), source, force=True)
 
     verification = row.extracted["verification"]
     assert verification["amounts"] == ["supported"]

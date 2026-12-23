@@ -285,7 +285,7 @@ class OwnerJudge:
     """只把 others 列出的項目判成不是這一筆的；記下問了哪些項目與整段提示詞。"""
 
     def __init__(self, *others: str) -> None:
-        self.others, self.asked, self.prompt = others, {}, ""  # type: ignore[var-annotated]
+        self.others, self.asked, self.prompt = others, {}, ""
 
     def extract(self, prompt: str, schema: type[Any]) -> Any:
         from app.features.scholarships.verify import ClaimVerdict, Verdicts

@@ -1,0 +1,320 @@
+{
+ "pr": "114",
+ "commit": "85c50b4270689639a36dfcfcabbde5d4a41e5646",
+ "base": "cb72634123d66c16947362f41da0b204ac0b3091",
+ "versions": {
+  "pr_body": "2026-12-20T08:32:11Z",
+  "issue_body": "沒有編輯過"
+ },
+ "result": {
+  "verdict": "FAIL",
+  "findings": [
+   {
+    "category": "missed-update",
+    "file": "frontend/src/pages/ScholarshipList.tsx",
+    "line": 277,
+    "impact": 2,
+    "likelihood": 3,
+    "reason": "「只看開放中」預設翻成開（filtersFrom 第 91 行 openOnly = params.get(\"open\") !== \"0\"），但既有的「顯示已封存」流程沒有同步調整：切開關時 update({ archived: checked }) 只加 archived，查詢會同時送 open_only=true&archived=true。後端 cycle_filter（backend/app/features/scholarships/api.py:380-391）要求存在 closes_at > now 且非預估的申請期，而獎學金封存的主因正是沒有開放中／即將開放的申請期（backend/app/features/scholarships/cycles.py:126-128 should_archive），所以開發資料庫裡 46 筆已封存幾乎全部被 open_only 濾掉——使用者按「顯示已封存」只會看到「沒有符合條件的獎學金」。這直接違反 ADR-106 記載的行為（已封存預設隱藏、用「顯示已封存」開關打開），舊分享連結 ?archived=1 也同樣變成空列表；PR 改前（預設關）按這個開關會列出全部已封存。建議切「顯示已封存」時自動把 openOnly 設為關（或後端 archived=true 時忽略 open_only），並補一個對應測試。"
+   }
+  ]
+ },
+ "calls": [
+  {
+   "n": 1,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 63.1,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 11770,
+   "completion_tokens": 5184,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 2,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 56.7,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 29749,
+   "completion_tokens": 4181,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 3,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 50.5,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 39729,
+   "completion_tokens": 4325,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 4,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 56.6,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 48544,
+   "completion_tokens": 4411,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 5,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 64.2,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 56201,
+   "completion_tokens": 4999,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 6,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 63.1,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 63722,
+   "completion_tokens": 4782,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 7,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 5.2,
+   "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\", \"provider_name\": \"Decart\", \"is_byok\": false, \"provider_error_code\": \"overloaded\", \"limit_source\": \"upstream_provider_shared_pool\", \"remedy_hint\": \"Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs"
+  },
+  {
+   "n": 8,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 1.1,
+   "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\", \"provider_name\": \"Decart\", \"is_byok\": false, \"provider_error_code\": \"overloaded\", \"limit_source\": \"upstream_provider_shared_pool\", \"remedy_hint\": \"Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs"
+  },
+  {
+   "n": 9,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 19.1,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 69169,
+   "completion_tokens": 1082,
+   "cost": 0,
+   "finish": "stop"
+  }
+ ],
+ "tool_calls": [
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{\"path\":\"\"}",
+   "chars": 14594
+  },
+  {
+   "n": 1,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/pages/ScholarshipList.tsx\",\"start_line\":1,\"end_line\":400}",
+   "chars": 17779
+  },
+  {
+   "n": 1,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/lib/trip.ts\",\"start_line\":1,\"end_line\":200}",
+   "chars": 1771
+  },
+  {
+   "n": 1,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/pages/ScholarshipList.test.tsx\",\"start_line\":1,\"end_line\":300}",
+   "chars": 3259
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"open_only\"}",
+   "chars": 2525
+  },
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{\"path\":\"frontend/scripts\"}",
+   "chars": 543
+  },
+  {
+   "n": 1,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/package.json\",\"start_line\":1,\"end_line\":80}",
+   "chars": 1455
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/api.py\",\"start_line\":360,\"end_line\":470}",
+   "chars": 5526
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/components/ui/button.tsx\",\"start_line\":1,\"end_line\":60}",
+   "chars": 3529
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"ScrollToTop\"}",
+   "chars": 142
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/scripts/built-app.mjs\",\"start_line\":1,\"end_line\":80}",
+   "chars": 1674
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"scholarships\\\\?\",\"regex\":true,\"path\":\"frontend/src\"}",
+   "chars": 1157
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/pages/Home.tsx\",\"start_line\":1,\"end_line\":120}",
+   "chars": 4671
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"獎學金列表\"}",
+   "chars": 995
+  },
+  {
+   "n": 2,
+   "tool": "list_files",
+   "args": "{\"path\":\"frontend/src/pages\"}",
+   "chars": 658
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/App.tsx\",\"start_line\":1,\"end_line\":100}",
+   "chars": 3789
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/pages/Today.tsx\",\"start_line\":95,\"end_line\":135}",
+   "chars": 2215
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/tests/test_list_archived_db.py\",\"start_line\":1,\"end_line\":60}",
+   "chars": 1123
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"ARCHIVED\",\"path\":\"backend/app/features/scholarships\"}",
+   "chars": 1218
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/scripts/a11y.test.mjs\",\"start_line\":1,\"end_line\":80}",
+   "chars": 4702
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"scholarships\",\"path\":\"frontend/scripts/all-pages.test.mjs\"}",
+   "chars": 760
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"list-shown\"}",
+   "chars": 274
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/cycles.py\",\"start_line\":195,\"end_line\":245}",
+   "chars": 2779
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/test/app.tsx\",\"start_line\":1,\"end_line\":90}",
+   "chars": 2719
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"看全部開放中的\",\"path\":\"frontend/scripts\"}",
+   "chars": 6
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"open=1\",\"path\":\"frontend\"}",
+   "chars": 957
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/scripts/all-pages.test.mjs\",\"start_line\":1,\"end_line\":45}",
+   "chars": 3450
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"只看開放中\"}",
+   "chars": 2660
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"parseDeadline\",\"path\":\"frontend/src\"}",
+   "chars": 1055
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"scholarships\",\"path\":\"frontend/scripts/today.test.mjs\"}",
+   "chars": 128
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"scholarships\",\"path\":\"frontend/scripts/home.test.mjs\"}",
+   "chars": 277
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"def should_archive\",\"path\":\"backend/app/features/scholarships\"}",
+   "chars": 99
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"ADR-106\",\"path\":\"docs/adr.md\"}",
+   "chars": 529
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/cycles.py\",\"start_line\":100,\"end_line\":140}",
+   "chars": 1765
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/tests/test_list_filter.py\",\"start_line\":1,\"end_line\":40}",
+   "chars": 938
+  }
+ ],
+ "stopped": null,
+ "seconds": 560.4
+}

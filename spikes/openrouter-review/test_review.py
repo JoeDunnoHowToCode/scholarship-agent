@@ -76,11 +76,11 @@ class ReviewTest(unittest.TestCase):
             self.assertIsNone(log["result"])
 
     def test_three_failures_switch_model_and_wait(self):
-        busy = (429, {"Retry-After": "40"}, '{"error": {"code": 429, "message": "busy SECRET"}}')
+        busy = (429, {"Retry-After": "120"}, '{"error": {"code": 429, "message": "busy SECRET"}}')
         hidden = (200, {}, '{"error": {"code": 502, "message": "upstream"}}')
         log = self.review([busy, hidden, busy, ok(DONE)])
         self.assertEqual([s["model"] for s in self.sent], [r.MODELS[0]] * 3 + [r.MODELS[1]])
-        self.assertIn(40, self.waits)
+        self.assertIn(120, self.waits)
         self.assertIn(r.RETRY_WAIT, self.waits)
         self.assertNotIn("SECRET", json.dumps(log))
         self.assertEqual(json.loads(self.counter.read_text())["total"], 4)

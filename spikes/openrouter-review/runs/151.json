@@ -1,0 +1,248 @@
+{
+ "pr": "151",
+ "commit": "a337e63634d3648564f8d75893df18bff76fe106",
+ "base": "b2378f8cdd7d49b4a69982c52fa1c3c82393bce1",
+ "versions": {
+  "pr_body": "2026-12-22T05:46:37Z",
+  "issue_body": "沒有編輯過"
+ },
+ "result": {
+  "verdict": "PASS",
+  "findings": [
+   {
+    "category": "correctness",
+    "file": "backend/app/features/scholarships/amounts.py",
+    "line": 75,
+    "impact": 2,
+    "likelihood": 2,
+    "reason": "「只免一段時間」的 _DOUBT 過濾只認 `first year/semester`（`\\b(?:for|in|during|of) (?:the|your) first (?:year|semester)`）和 `for one|1|a single year/semester/term`，但「for the first two years」「during the first 2 semesters」「waived for 2 years」這類多單位寫法完全不符合任何 doubt 模式。實測推演：「Tuition fee waiver for the first two semesters」會命中 `_FULL_WAIVER` 的 `{_FEE}[ -]…waiv`（waiver 前面 1 個詞是 fee）而回傳 supported；「Students do not pay tuition fees for the first two years of the four-year programme」則因 _NOT_PAY 刪掉「not pay tuition fees」後 `rest != text` 直接放行。這與本 PR 自己的測試（「Tuition fee waiver for one semester」「the first year」必須擋下）自相矛盾：只免前兩年的部分減免會被標成 supported、壓掉「金額對不上」警告，而這條規則之後會套在每個新抽取上（現有 68 筆已被人工逐筆讀過，未涵蓋未來資料）。建議把時間模式放寬為 `first (?:\\w+ )?(?:year|semester)` 或 `for (?:\\w+|\\d+) (?:years|semesters|terms)` 一類。"
+   },
+   {
+    "category": "missed-update",
+    "file": "backend/app/features/scholarships/extract.py",
+    "line": 783,
+    "impact": 2,
+    "likelihood": 2,
+    "reason": "既有 CLI 入口 `--amounts-only`（extract.py:894 呼叫 extract.py:783 的 recheck_amounts()，docstring 寫明「改了金額的核對規則後，用已存的金額與快照原文重新核對」）就是本 issue 情境的舊工具；這次規則改了它卻沒有同步處理。它直接以一個交易寫入 verification 與 amount 文字，沒有試跑、備份、還原、倒退拒絕等 issue #150 核准的安全程序，也沒有任何註解指向新的 scripts/recheck_amounts.py。兩個同名工具（extract.recheck_amounts 與 scripts/recheck_amounts）並存，維護者日後照舊執行 --amounts-only 就會繞過核准程序、無備份地批次改寫資料。建議至少在舊函式 docstring 或 --help 註明改用新 script，或直接讓 --amounts-only 委派新 script。"
+   }
+  ]
+ },
+ "calls": [
+  {
+   "n": 1,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 48.2,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 14487,
+   "completion_tokens": 5035,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 2,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 15.3,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 28206,
+   "completion_tokens": 243,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 3,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 22.8,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 32474,
+   "completion_tokens": 501,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 4,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 23.0,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 34206,
+   "completion_tokens": 1250,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 5,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 123.2,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 40796,
+   "completion_tokens": 12035,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 6,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 24.1,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 54110,
+   "completion_tokens": 399,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 7,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 99.6,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 56168,
+   "completion_tokens": 9031,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 8,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 88.6,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 67273,
+   "completion_tokens": 8325,
+   "cost": 0,
+   "finish": "stop"
+  }
+ ],
+ "tool_calls": [
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{\"path\":\"\"}",
+   "chars": 14981
+  },
+  {
+   "n": 1,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/amounts.py\",\"start_line\":1,\"end_line\":200}",
+   "chars": 10471
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"amount_status\"}",
+   "chars": 3110
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"says_full_waiver\"}",
+   "chars": 190
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/amounts.py\",\"start_line\":196,\"end_line\":219}",
+   "chars": 1181
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/schemas.py\",\"start_line\":1,\"end_line\":120}",
+   "chars": 5187
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"amount_items|def amount_items\",\"path\":\"backend/app/features/scholarships/api.py\"}",
+   "chars": 6
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/extract.py\",\"start_line\":450,\"end_line\":520}",
+   "chars": 4045
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"amount_items\"}",
+   "chars": 1176
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/extract.py\",\"start_line\":516,\"end_line\":560}",
+   "chars": 2147
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"verification\",\"path\":\"backend/app/features/scholarships/api.py\"}",
+   "chars": 833
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/api.py\",\"start_line\":270,\"end_line\":300}",
+   "chars": 1629
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/extract.py\",\"start_line\":700,\"end_line\":830}",
+   "chars": 7001
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/scripts/recheck_degrees.py\"}",
+   "chars": 8021
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"recheck-amounts|recheck_amounts\"}",
+   "chars": 6
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"def embed_row\",\"path\":\"backend/app/features/search/index.py\"}",
+   "chars": 107
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"number_not_in_quote\",\"path\":\"frontend\"}",
+   "chars": 6
+  },
+  {
+   "n": 5,
+   "tool": "read_file",
+   "args": "{\"path\":\"docs/extraction-standard-plan.md\",\"start_line\":1,\"end_line\":40}",
+   "chars": 2009
+  },
+  {
+   "n": 6,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"recheck_amounts\"}",
+   "chars": 2181
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/search/index.py\",\"start_line\":140,\"end_line\":200}",
+   "chars": 2767
+  },
+  {
+   "n": 7,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/extract.py\",\"start_line\":855,\"end_line\":949}",
+   "chars": 4234
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"待確認\",\"path\":\"frontend\"}",
+   "chars": 1999
+  }
+ ],
+ "stopped": null,
+ "seconds": 445.4
+}

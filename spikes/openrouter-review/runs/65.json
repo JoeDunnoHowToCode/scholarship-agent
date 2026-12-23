@@ -1,0 +1,254 @@
+{
+ "pr": "65",
+ "commit": "750b4fbf63abc5e6e227aef18955cb3819aa6b71",
+ "base": "32a0b4210cbab74551738e98e87048478d17dcd0",
+ "versions": {
+  "pr_body": "2026-12-16T08:47:56Z",
+  "issue_body": "沒有編輯過"
+ },
+ "result": null,
+ "calls": [
+  {
+   "n": 1,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 40.1,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 26906,
+   "completion_tokens": 3264,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 2,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 23.0,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 32541,
+   "completion_tokens": 241,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 3,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 35.6,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 39835,
+   "completion_tokens": 1509,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 4,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 33.6,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 43170,
+   "completion_tokens": 1908,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 5,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 35.7,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 48209,
+   "completion_tokens": 3232,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 6,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 18.0,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 53587,
+   "completion_tokens": 779,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 7,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 5.1,
+   "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\", \"provider_name\": \"Decart\", \"is_byok\": false, \"provider_error_code\": \"overloaded\", \"limit_source\": \"upstream_provider_shared_pool\", \"remedy_hint\": \"Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs"
+  },
+  {
+   "n": 8,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 39.4,
+   "served_by": "z-ai/glm-5.3:free",
+   "prompt_tokens": 60645,
+   "completion_tokens": 3016,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 9,
+   "model": "z-ai/glm-5.3:free",
+   "seconds": 4.7,
+   "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\", \"provider_name\": \"Decart\", \"is_byok\": false, \"provider_error_code\": \"overloaded\", \"limit_source\": \"upstream_provider_shared_pool\", \"remedy_hint\": \"Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs"
+  }
+ ],
+ "tool_calls": [
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{\"path\":\"frontend/src\"}",
+   "chars": 1502
+  },
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{\"path\":\"frontend/scripts\"}",
+   "chars": 222
+  },
+  {
+   "n": 1,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/pages/ScholarshipList.tsx\",\"start_line\":1,\"end_line\":140}",
+   "chars": 5837
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/pages/ScholarshipList.tsx\",\"start_line\":140,\"end_line\":347}",
+   "chars": 9300
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/App.tsx\"}",
+   "chars": 2780
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/App.test.tsx\"}",
+   "chars": 6629
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"describe_cycle\"}",
+   "chars": 3800
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/matching/score.py\",\"start_line\":80,\"end_line\":130}",
+   "chars": 2882
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"open_only\",\"path\":\"backend/app/features/scholarships/api.py\"}",
+   "chars": 564
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"to=\\\"/\\\"\",\"path\":\"frontend/src\"}",
+   "chars": 275
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/scripts/built-app.mjs\"}",
+   "chars": 1674
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"STATUS_NAMES\",\"path\":\"backend\"}",
+   "chars": 205
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/scripts/theme.test.mjs\"}",
+   "chars": 2515
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/scripts/check-ui.mjs\"}",
+   "chars": 4707
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/package.json\"}",
+   "chars": 1455
+  },
+  {
+   "n": 5,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/matching/score.py\",\"start_line\":30,\"end_line\":60}",
+   "chars": 1272
+  },
+  {
+   "n": 5,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/components/layout/VisitorShell.tsx\"}",
+   "chars": 1708
+  },
+  {
+   "n": 5,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/scripts/shell.test.mjs\"}",
+   "chars": 2996
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"navigate\\\\(\\\"/\",\"path\":\"frontend/src\"}",
+   "chars": 6
+  },
+  {
+   "n": 6,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"def cycle_status\",\"path\":\"backend\"}",
+   "chars": 157
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/index.css\"}",
+   "chars": 7874
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/lib/labels.ts\"}",
+   "chars": 6262
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\":\"frontend/src/pages/ScholarshipDetail.tsx\",\"start_line\":370,\"end_line\":400}",
+   "chars": 925
+  },
+  {
+   "n": 8,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/cycles.py\",\"start_line\":40,\"end_line\":75}",
+   "chars": 1327
+  },
+  {
+   "n": 8,
+   "tool": "read_file",
+   "args": "{\"path\":\"backend/app/features/scholarships/api.py\",\"start_line\":340,\"end_line\":430}",
+   "chars": 4363
+  },
+  {
+   "n": 8,
+   "tool": "search_text",
+   "args": "{\"pattern\":\"next_deadline\",\"path\":\"frontend/src/api/schema.d.ts\"}",
+   "chars": 75
+  }
+ ],
+ "stopped": null,
+ "seconds": 325.9
+}

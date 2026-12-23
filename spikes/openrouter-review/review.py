@@ -22,7 +22,7 @@ MODELS = ("z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free")
 TOTAL_LIMIT = 48  # 全部加起來最多送幾次（失敗也算）
 CASE_LIMIT = 9  # 每題最多送幾次（失敗也算），最後一次強制給結論
 MIN_GAP = 4  # 兩次呼叫至少隔幾秒（每分鐘上限 20 次）
-RETRY_WAIT = 25
+RETRY_WAIT = 90
 MAX_FAILS = 3
 SKIP_FILES = ("uv.lock", "package-lock.json")
 

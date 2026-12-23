@@ -3,32 +3,45 @@
 import re
 import unicodedata
 
-# 刪節號：三個半形點，或一個「…」
-ELLIPSIS = re.compile(r"\.\.\.|…")
+# 刪節號：連續三個以上的半形點（句點後接刪節號會有四個），或一個「…」
+ELLIPSIS = re.compile(r"\.{3,}|…")
 
 # 數字：可以帶千分位逗號或小數點，例如 16,000、25.5
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
+# 句尾標點（全形的先被 NFKC 轉成半形）：整句引用的最後多了這些，不算和原文不同（issue #149）
+FINAL_PUNCTUATION = ".,;:!?。、"
+
 
 def _normalize(text: str) -> str:
-    """全形轉半形（NFKC），再去掉所有空白和換行。"""
-    return "".join(unicodedata.normalize("NFKC", text).split())
+    """全形轉半形（NFKC）、不分大小寫，再去掉所有空白和換行。"""
+    return "".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
 def quote_in_source(quote: str, source: str) -> bool:
-    """引用是否真的出現在原文；引用裡用刪節號省略的部分，每一截都要依序出現。"""
-    parts = [part for part in ELLIPSIS.split(_normalize(quote)) if part]
-    if not parts:
-        return False
-    normalized_source = _normalize(source)
+    """引用是否真的出現在原文；引用裡用刪節號省略的部分，每一截都要依序出現。
+    大小寫與整句引用的句尾標點不同也算（issue #149）。"""
+    normalized_quote, normalized_source = _normalize(quote), _normalize(source)
+    if _parts_in_order(normalized_quote, normalized_source):
+        return True
+    trimmed = normalized_quote.rstrip(FINAL_PUNCTUATION)
+    # 拿掉句尾標點再找一次；最後是數字時，原文的數字也要剛好在這裡結束（「1 月 1」不能對到「1 月 15」）
+    return trimmed != normalized_quote and _parts_in_order(trimmed, normalized_source, r"(?![.,]?\d)")
+
+
+def _parts_in_order(quote: str, source: str, number_end: str = "") -> bool:
+    """用刪節號切開的每一截依序出現在原文；number_end 是最後一截以數字結尾時，後面要符合的條件。"""
+    parts = [part for part in ELLIPSIS.split(quote) if part]
     position = 0
-    for part in parts:
-        found = normalized_source.find(part, position)
-        if found == -1:
+    for index, part in enumerate(parts):
+        ends_with_number = index == len(parts) - 1 and part[-1].isdigit()
+        pattern = re.compile(re.escape(part) + (number_end if ends_with_number else ""))
+        found = pattern.search(source, position)
+        if found is None:
             return False
         # 下一截要從這一截的結尾之後開始找，才能確認順序
-        position = found + len(part)
-    return True
+        position = found.end()
+    return bool(parts)
 
 
 # 表格引用的每一截至少幾個字、下一截要在上一截結尾後幾個字內出現

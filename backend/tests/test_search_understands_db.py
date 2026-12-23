@@ -8,12 +8,14 @@ from collections.abc import Iterator
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.features.scholarships import api
 from app.features.scholarships.models import Scholarship
+from app.features.search_misses.models import SearchMiss
 from app.features.sources.models import Source, SourceKind
-from app.shared.db import engine
+from app.shared.db import SessionLocal, engine
 
 
 @pytest.fixture
@@ -143,3 +145,14 @@ def test_short_english_word_must_match_a_whole_word(db: Session) -> None:
     assert whole in short
     assert inside not in short
     assert inside in ids(api.list_scholarships(db, q="oxqz"))
+
+
+def test_zero_result_search_leaves_nothing_in_the_real_database(db: Session) -> None:
+    # #137：搜不到時 record_miss() 會 commit；另一條連線看得到，就代表已經真的存進資料庫、回滾也救不回來
+    sample = add(db, ["DE"], ["master"])
+    word = f"zzqx{uuid4().hex}"
+    assert api.list_scholarships(db, q=word).rows == []
+    assert db.scalar(select(SearchMiss.count).where(SearchMiss.query == word)) == 1  # 真的走到會 commit 的那一步
+    with SessionLocal() as other:
+        assert other.get(Scholarship, sample) is None
+        assert other.scalar(select(SearchMiss.id).where(SearchMiss.query == word)) is None

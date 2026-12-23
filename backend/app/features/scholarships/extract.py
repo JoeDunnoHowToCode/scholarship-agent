@@ -847,9 +847,10 @@ def recheck_rules(session: Session, source_ids: list[int] | None = None) -> tupl
             "verification": {**old["verification"], "amounts": statuses, "deadlines": deadlines},
         }
         # 人工修正的欄位不套程式規則（issue #162）：例如人查過屆別才補上的年份
-        _, new = manual.overlay(ScholarshipDraft.model_validate(new), new, old.get("manual") or {})
-        windows = [WindowDraft.model_validate(w) for w in new.get("windows", [])]
-        deadlines = new["verification"]["deadlines"]
+        if entries := old.get("manual"):
+            _, new = manual.overlay(ScholarshipDraft.model_validate(new), new, entries)
+            windows = [WindowDraft.model_validate(w) for w in new["windows"]]
+            deadlines = new["verification"]["deadlines"]
         if new != old:
             changed += 1
             row.extracted = new  # JSONB 整個重新指定

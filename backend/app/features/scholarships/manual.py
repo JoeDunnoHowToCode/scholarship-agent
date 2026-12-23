@@ -21,7 +21,6 @@ from app.features.scholarships.schemas import (
     ScholarshipDraft,
     SummarySentence,
 )
-
 from app.features.scholarships.summary import SUMMARY_VERSION
 
 

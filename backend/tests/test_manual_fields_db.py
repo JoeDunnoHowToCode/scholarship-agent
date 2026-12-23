@@ -139,7 +139,7 @@ def test_a_vanished_quote_triggers_a_new_extraction_even_when_nothing_else_chang
     news = "Our office moved to Building 7."
     entry = {"provider": {"value": "Corrected University", "evidence": [news], "at": "2026-12-23"}}
     source, row = corrected(session, tmp_path, entry)
-    html = PAGE.replace("</body>", f"<h2>News</h2><p>{news}</p></body>")
+    html = PAGE.replace("</body>", f"<h1>News</h1><p>{news}</p></body>")
     add_page(session, tmp_path, source, html, "c")
     extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
     assert row.provider == "Corrected University"

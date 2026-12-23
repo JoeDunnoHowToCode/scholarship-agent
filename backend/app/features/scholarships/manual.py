@@ -146,6 +146,8 @@ def checked(draft: ScholarshipDraft, verification: dict[str, Any], values: dict[
         kept = {k: v for k, v in status.pop(key, {}).items() if field_of(k) not in values}
         if kept:
             status[key] = kept
+    if others := [claim for claim in status.pop("other_award", []) if field_of(claim) not in values]:
+        status["other_award"] = others
     return status
 
 

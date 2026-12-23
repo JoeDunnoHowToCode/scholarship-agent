@@ -47,13 +47,17 @@ def classify(error: BaseException) -> Kind:
 
 def _kind_of(error: BaseException) -> Kind | None:
     """只看這一個例外：認得就回傳處理方式，認不得回傳 None，讓 classify 繼續往裡面找。"""
-    # 下面三種情況，之後每件 AI 工作都會失敗：打開斷路器，暫停所有 AI 工作，等你處理
+    # 下面幾種情況，之後每件 AI 工作都會失敗：打開斷路器，暫停所有 AI 工作，等你處理
     if isinstance(error, (CostLimitError, MissingApiKeyError)):
         return "pause_ai"  # 費用超過上限、沒設定金鑰
     if isinstance(error, APIError) and error.code in (401, 402, 403, 404):
         return "pause_ai"  # Gemini 金鑰有問題（401、403）、額度用完（402）、模型名稱錯（404）
     if isinstance(error, APIError) and error.code == 400 and "API_KEY_INVALID" in str(error):
         return "pause_ai"  # 金鑰無效時 Gemini 常回 400，內容寫 API_KEY_INVALID
+    if isinstance(error, APIError) and error.code == 429 and "monthly spending cap" in str(error).lower():
+        # 每月花費上限用完：到調高上限或下個月前都會失敗。每 10 分鐘的花費限速也是 429，但等一下就好，照舊重試
+        # 依據：ai.google.dev/gemini-api/docs/billing#spend-caps、rate-limits#spend-rate-limits
+        return "pause_ai"
     if isinstance(error, APIError) and (error.code == 429 or error.code >= 500):
         return "retry"  # Gemini 限速（429）或 Google 那邊暫時出錯（5xx）
     if isinstance(error, (httpx.TimeoutException, httpx.NetworkError)):

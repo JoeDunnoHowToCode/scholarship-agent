@@ -13,26 +13,33 @@ from sqlalchemy.orm import Session
 from app.features.scholarships import api
 from app.features.scholarships.models import Scholarship
 from app.features.sources.models import Source, SourceKind
-from app.shared.db import SessionLocal
+from app.shared.db import engine
 
 
 @pytest.fixture
 def db() -> Iterator[Session]:
-    session = SessionLocal()
+    # 訪客搜到 0 筆時，API 會記下搜尋字並 commit（#118）。外面多包一層交易、裡面的 commit 只到 savepoint，
+    # 最後整筆回滾才真的什麼都不留；只在結束時 rollback 擋不住已經 commit 的資料
+    connection = engine.connect()
+    outside = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
     try:
         yield session
     finally:
-        session.rollback()
         session.close()
+        outside.rollback()
+        connection.close()
 
 
-def add(session: Session, countries: list[str], degrees: list[str], fields: list[str] | None = None) -> int:
+def add(
+    session: Session, countries: list[str], degrees: list[str], fields: list[str] | None = None, name: str | None = None
+) -> int:
     """加一筆測試用的獎學金，回傳 id。"""
     source = Source(name=f"Search {uuid4().hex}", url=f"https://search-{uuid4().hex}.example/", kind=SourceKind.UNIVERSITY)
     session.add(source)
     session.flush()
     row = Scholarship(
-        source_id=source.id, name=f"Sample {uuid4().hex}", countries=countries, degrees=degrees,
+        source_id=source.id, name=name or f"Sample {uuid4().hex}", countries=countries, degrees=degrees,
         fields=fields or [], nationality_scope="all", nationalities=[], extracted={},
     )
     session.add(row)
@@ -96,3 +103,43 @@ def test_zero_results_lists_each_condition_alone_with_its_count(db: Session) -> 
 
 def test_no_alternatives_when_only_one_condition(db: Session) -> None:
     assert api.list_scholarships(db, q="zzqxnothing").alternatives == []
+
+
+def test_ai_search_lists_only_scholarships_tagged_ai(db: Session) -> None:
+    learning = add(db, ["FR"], ["master"], fields=["Machine Learning"])
+    # 兩筆都有「ai」這兩個字母，但不是人工智慧（#134：原本搜 AI 有 53 筆，大半是這種）
+    sustainable = add(db, ["FR"], ["master"], fields=["Sustainability"], name="Sustainable Cities Fee Waiver")
+    no_fields = add(db, ["FR"], ["master"], name="Fee Waiver")
+    searched = api.list_scholarships(db, q="AI")
+    assert learning in ids(searched)
+    assert not {sustainable, no_fields} & ids(searched)
+    # 前端用它告訴訪客「AI」被當成哪個分類
+    assert searched.understood is not None
+    assert searched.understood.tags == ["人工智慧"]
+
+
+def test_ai_search_with_country_and_keyword_applies_all_of_them(db: Session) -> None:
+    wanted = add(db, ["DE"], ["master"], fields=["AI"], name="Zqxgrant one")
+    other_country = add(db, ["FR"], ["master"], fields=["AI"], name="Zqxgrant two")
+    other_name = add(db, ["DE"], ["master"], fields=["AI"])
+    other_field = add(db, ["DE"], ["master"], fields=["Law"], name="Zqxgrant three")
+    found = ids(api.list_scholarships(db, q="AI 德國 Zqxgrant"))
+    assert wanted in found
+    assert not {other_country, other_name, other_field} & found
+
+
+def test_field_search_puts_names_with_the_field_first(db: Session) -> None:
+    plain = add(db, ["FR"], ["master"], fields=["AI"])
+    named = add(db, ["FR"], ["master"], fields=["AI"], name="Artificial Intelligence Grant")
+    order = [row.id for row in api.list_scholarships(db, q="AI").rows]
+    assert order.index(named) < order.index(plain)  # plain 先建立，id 比較小，但名稱沒寫
+
+
+def test_short_english_word_must_match_a_whole_word(db: Session) -> None:
+    # 沒列在分類說法裡的縮寫也不會配到單字中間（#134）：3 個字母以內要整個字，4 個以上照舊找得到一部分
+    whole = add(db, ["FR"], ["master"], name="The XQZ Grant")
+    inside = add(db, ["FR"], ["master"], name="Fooxqzbar Grant")
+    short = ids(api.list_scholarships(db, q="xqz"))
+    assert whole in short
+    assert inside not in short
+    assert inside in ids(api.list_scholarships(db, q="oxqz"))

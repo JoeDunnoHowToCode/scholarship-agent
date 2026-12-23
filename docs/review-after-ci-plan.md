@@ -1,6 +1,6 @@
 # 審查接在測試之後自動執行（計畫）
 
-狀態：**使用者 2026-12-16 核准，已實作並驗證，等合併**（issue #58，PR #59，ADR-160）。
+狀態：**使用者 2026-12-16 核准，已實作並驗證，等合併**（issue #58，PR #59，ADR-160）。2026-12-22 補上「審查被誤略過」的漏洞，見第 11 節（issue #144）。同日起審查只剩 `gemini-review`，`claude-review` 已移除（ADR-167，issue #156）；觸發規則不變，以下提到「兩個審查」的是當時的紀錄。
 
 Track：Everything else（Gates 1–3）。
 
@@ -74,6 +74,7 @@ Track：Everything else（Gates 1–3）。
 ### 邊界情況
 
 - **推到 `main`（合併後）**：`ci.yml` 也在這時候跑。審查工作用 `if: github.event_name == 'pull_request'` 排除，不會審。
+- **CI 跑到一半才改草稿狀態**：以測試跑完當下的狀態為準（`draft-state` 工作即時查詢），不看觸發當下的狀態（第 11 節）。
 - **連續快速推兩次**：`concurrency` 取消舊的那一次。舊的如果已經進到審查，已花的費用不退。
 - **轉 ready**：整個 CI 重跑一次（約 1–2 分鐘），通過後才審。
 - **改 PR 內文**：不觸發 CI，也不觸發審查（`edited` 不在清單裡）。
@@ -164,3 +165,39 @@ Track：Everything else（Gates 1–3）。
 - 搬進 `ci.yml` 後檢查名稱是否維持 `claude-review`（第 6 節會驗證）。
 - 每次審查的實際金額：我沒有數字，要看 Claude Console 與 Gemini 的用量紀錄。
 - `claude-code-action` 在 `synchronize` 事件下的行為是否和 `ready_for_review` 相同（第 6 節第四項會驗證）。
+
+## 11. 修正：審查被略過卻算通過（2026-12-22，issue #144）
+
+**發生什麼事**：PR #142 連續執行 `gh pr ready --undo` → push → `gh pr ready`，commit `7d97d07` 只有一次 CI（run 50965084483），兩個審查都是 skipped。`claude-review` 是必過檢查，GitHub 把 skipped 當成通過，所以沒審過也能合併。
+
+**原因**：審查的 `if` 看 `github.event.pull_request.draft`，那是事件觸發當下的狀態，不是審查要開始時的狀態。
+
+**改法**：
+
+```
+backend、frontend、ui 都通過
+  → draft-state：gh pr view --json isDraft 查即時狀態
+  → claude-review、gemini-review：明確查到是草稿才略過，其他都審
+```
+
+| 情況 | 審查 |
+| --- | --- |
+| 觸發時是草稿，測試跑完前改成可審查 | 會審（修正前：略過） |
+| 查不到草稿狀態，或 `draft-state` 自己失敗 | 會審 |
+| 測試跑完時是草稿、測試沒過、推到 `main` | 不審（不變） |
+
+審查的 `if` 逐一寫明三個測試工作要成功，並加上 `!cancelled()`。只寫 `needs` 的話，`draft-state` 失敗會連帶略過審查，漏洞會換個地方出現。
+
+驗證：`cd backend && uv run pytest -q ../scripts/tests/test_ci_review_conditions.py`（在本機模擬 GitHub 依 `needs` 與 `if` 決定工作跑不跑）。在 GitHub 上的實測結果寫在 PR。
+
+- [x] 草稿 PR 只跑測試，不審查 -> verify: `gh run view 50975919053 --json jobs`
+  ```
+  PR #147 為 draft：backend / frontend / ui / draft-state: success
+  claude-review: skipped / gemini-review: skipped
+  ```
+- [x] 觸發時是草稿、測試跑完前改成可審查，審查會執行 -> verify: `gh run view 50976395165 --json jobs`
+  ```
+  改回草稿 → push e06612d → 馬上改成可審查，兩次 CI 中留下 push 那一次（重跑沿用原事件）：
+  backend / frontend / ui / draft-state: success
+  claude-review、gemini-review 都有執行，不是 skipped
+  ```

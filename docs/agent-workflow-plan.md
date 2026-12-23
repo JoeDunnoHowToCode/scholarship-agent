@@ -14,7 +14,7 @@
 | --- | --- |
 | 授權方式 | B 分級授權：小決定 agent 自己做並記錄，門檻內的事才問 |
 | 動工前要問的門檻 | 1 資料庫結構變更、2 刪除資料或改寫 git 歷史、4 對真人發出東西、5 會花錢、6 新增依賴套件、8 架構決定（新的全專案規矩，例如 `b85bc91` 一次改 7 個 feature） |
-| 3 推到 main | 一律走 PR；GitHub CI 加 Claude 審查（用 Claude API key）：有沒有 bug、有沒有影響到其他地方卻沒改、有沒有照 issue 做 |
+| 3 推到 main | 一律走 PR；GitHub CI 加 Claude 審查（用 Claude API key）：有沒有 bug、有沒有影響到其他地方卻沒改、有沒有照 issue 做 → 2026-12-22 改為只用 Gemini 審查，看的問題不變（ADR-167） |
 | 7 公開介面改變 | 不用問；CI 失敗交回 agent 修 |
 | 9 + 12 降低檢查標準 | 禁止；只有功能改變使舊檢查不適用時，在 issue 寫明哪個檢查、為什麼，審查核對 |
 | 10 超出範圍 | 每個修改先有 issue（像 TDD 先紅燈）；審查核對 PR 是否照 issue |
@@ -41,7 +41,7 @@ B：agent 發現問題 → 開 issue（標 needs-approval）→ 在對話問使�
                                    ↓
 agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
   → CI：backend、frontend、pr-policy（不用 AI 的規則檢查）
-  → 全綠 → agent 標記 ready for review → claude-review 執行
+  → 全綠 → agent 標記 ready for review → gemini-review 執行
   → 有問題 → agent 改回 draft、修正、再標 ready（最多 3 輪，之後通知使用者）
   → 全部通過 → 使用者看 PR（含截圖提示）→ 使用者 merge
 ```
@@ -53,11 +53,11 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | 門檻規則（跨專案） | `~/.claude/CLAUDE.md` | 列出 6 個要問的門檻、降低檢查標準的禁令、Decisions 格式只用在門檻題目、Gate 3 改成永遠走 PR、CI 失敗最多修 3 輪 |
 | 專案流程 | 專案 `CLAUDE.md` | 取代「直接 commit 到 main、不開 PR」那行；寫 issue 流程（B/C、標籤）、PR 內文格式、截圖規則；沿用既有的「Claude 自行決定」段落當小決定紀錄 |
 | 硬性擋住的指令 | `~/.claude/settings.json` 的 `permissions.deny` | `git push` 到 main、`gh pr merge`、加 `approved` 標籤（決定 1A：擋常見寫法，`gh api` 之類仍可能繞過；2026-12-17 起標籤停用，這條 deny 已無作用，設定檔未改） |
-| 分支保護 | GitHub ruleset（main） | 只能透過 PR 合併；必須通過的檢查：`backend`、`frontend`、`pr-policy`、`claude-review`；不設任何人可以繞過 |
+| 分支保護 | GitHub ruleset（main） | 只能透過 PR 合併；必須通過的檢查：`backend`、`frontend`、`pr-policy`、`gemini-review`、`ui`（2026-12-22 起，ADR-167）；不設任何人可以繞過 |
 | 標籤 | GitHub labels | `needs-approval`（還沒得到同意）、`from-plan`（使用者已同意，可以動工）；`approved` 於 2026-12-17 停用 |
 | issue / PR 範本 | `.github/ISSUE_TEMPLATE/task.md`、`.github/pull_request_template.md` | issue 段落：目標、驗收、需要核准的項目、檢查變更；PR 段落：Closes #N、驗證輸出、截圖 |
 | 規則檢查（不用 AI） | `scripts/pr_policy.py` + `.github/workflows/pr-policy.yml` | 見下表；純函式加一層讀 GitHub 的薄包裝，純函式有 pytest 測試 |
-| Claude 審查 | `.github/workflows/ci.yml` 的 `claude-review` 工作（2026-12-16 起，ADR-160；原本是獨立的 `claude-review.yml`） | `anthropics/claude-code-action`（固定到 commit SHA）；觸發：`backend`、`frontend`、`ui` 通過後，是 PR 且不是 draft 才跑；權限只讀；`--max-turns`、`timeout-minutes`、`concurrency` 限制費用；Claude 把結論寫成 PASS / FAIL，下一步讀結論決定 job 成敗 |
+| Gemini 審查 | `.github/workflows/ci.yml` 的 `gemini-review` 工作（2026-12-22 起是唯一的審查，ADR-167；`claude-review` 已移除） | `scripts/gemini_review.py`，準則在 `.github/REVIEW_RULES.md`；觸發：`backend`、`frontend`、`ui` 通過後，是 PR 且不是 draft 才跑；每次審查只呼叫一次 AI；必修五類 ≥ 3 分、其他類 ≥ 6 分就 FAIL，job 跟著失敗 |
 | 截圖工具 | `frontend/scripts/screenshot.mjs` | 用 `playwright-core` 搭配本機已安裝的 Google Chrome（`channel: 'chrome'`），不下載瀏覽器；存到主目錄 `.screenshots/pr-<N>/`（gitignore，不會被刪 worktree 時一起刪掉） |
 | 截圖對照頁 | `frontend/scripts/screenshot-gallery.mjs` | 讀主目錄 `.screenshots/pr-<N>/` 的 PNG，複製到 `ORCA_CHAT_SCRATCH_DIR` 的新檔名，產生依桌機／手機 × 淺色／深色分組的 HTML（不 base64），印出可貼的 `::orca-visual{file="..." title="PR #<N> 截圖"}`；每頁 32 張／16 MB、最多 8 頁 |
 
@@ -72,7 +72,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | R5 UI 有截圖提示 | 改到 `frontend/src/pages/`、`frontend/src/components/`、`*.css` 時，PR 內文的「## 截圖」要有固定三欄位（`在哪裡看`、`檔案位置`、`內容`）且皆有非空值，「在哪裡看」要說明 Orca 對照頁或對話貼圖（只寫 `open /path/` 不算） | 失敗 |
 | R6 PR 標題格式 | PR 標題須符合「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`） | 失敗 |
 
-### Claude 審查看什麼
+### 審查看什麼（必修五類，任何一類有真問題就擋）
 
 1. 有沒有 bug。
 2. 改了某處，呼叫它或依賴它的地方有沒有跟著改（漏改）。
@@ -96,13 +96,13 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 ### 邊界情況
 
 - **PR 沒連 issue、或 issue 沒授權** → R1/R2 失敗，不能 merge。
-- **review 之後又 push** → 新的 commit 沒有 `claude-review` 結果，required check 缺席，不能 merge；agent 要改回 draft 再標 ready，重新審。這是刻意的。
-- **審查 API 出錯或逾時** → `claude-review` 失敗，擋 merge；使用者可以在 GitHub 按 re-run。
+- **review 之後又 push** → CI 重跑，測試通過後 `gemini-review` 自動重審新的 commit（ADR-160）。
+- **審查 API 出錯或逾時** → 先自動換下一個 Gemini 模型，全部失敗時 `gemini-review` 失敗，擋 merge；使用者可以在 GitHub 按 re-run。
 - **fork 來的 PR** → GitHub 不給 secret，審查跑不了 → 擋 merge。單人 repo，可接受。
 - **agent 沒得到同意就自己換成 `from-plan`** → 規則禁止，但 CI 分辨不出來；靠 issue 裡的使用者原話事後查（ADR-161 接受的代價）。
-- **審查被 PR 內容誘導（prompt injection）** → 只審同 repo 分支、工具只讀、權限 `contents: read`。
+- **審查被 PR 內容誘導（prompt injection）** → 只審同 repo 分支；Gemini 只回傳文字、沒有工具可用。
 - **agent 修 3 輪仍失敗** → 停下，在 session 通知使用者並說明懷疑的原因（沿用全域規則）。
-- **費用失控** → `--max-turns`、`timeout-minutes`、`concurrency: cancel-in-progress`、Console workspace 花費上限四層。
+- **費用失控** → 每次審查只呼叫一次 AI、`timeout-minutes`、`concurrency: cancel-in-progress` 三層。
 - **`feat/architecture-docs` 尚未合併（39 個 commit）** → 它合併後 CI 多一個 `architecture` job，要加進 required checks（checklist 最後一項）。
 
 ### 不在範圍內

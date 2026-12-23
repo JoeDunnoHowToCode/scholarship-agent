@@ -155,6 +155,28 @@ def find_duplicates(items: list[Candidate]) -> dict[int, int]:
     return {item.id: leader(item.id) for item in items if leader(item.id) != item.id}
 
 
+def follow_manual(found: dict[int, int], marks: dict[int, int | None]) -> dict[int, int]:
+    """人工指定的重複標記優先於規則（issue #162）：marks 是 {id: 代表的 id，或 None 代表不是重複}。
+
+    代表自己也是重複時，一路指到最後的代表；規則和人工互相指時，以人工指的那筆當代表。
+    """
+    merged: dict[int, int] = {i: target for i, target in found.items() if i not in marks}
+
+    def leader(item_id: int) -> int:
+        while item_id in merged:
+            item_id = merged[item_id]
+        return item_id
+
+    for item_id, target in marks.items():
+        if target is None:
+            continue
+        if leader(target) == item_id:
+            merged.pop(target)  # 規則把 target 併到這筆，人工說反過來
+        if target != item_id:
+            merged[item_id] = target
+    return {item_id: leader(item_id) for item_id in merged}
+
+
 SIMILAR_THRESHOLD = 0.95  # 向量相似度門檻（第 5 天，實測後再調）
 
 
@@ -173,6 +195,9 @@ def mark(session: Session) -> dict[int, int]:
             for r, url in rows
         ]
     )
+    ids = {row.id for row, _ in rows}
+    marks = {row.id: entry["value"] for row, _ in rows if (entry := (row.extracted.get("manual") or {}).get("duplicate_of"))}
+    found = follow_manual(found, {i: target for i, target in marks.items() if target is None or target in ids})
     for row, _ in rows:
         row.duplicate_of = found.get(row.id)
     return found

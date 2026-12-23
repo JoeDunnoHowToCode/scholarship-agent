@@ -134,3 +134,22 @@ def test_the_summary_is_about_this_scholarship_only(tmp_path: Path) -> None:
     finally:
         session.rollback()
         session.close()
+
+
+def test_a_summary_written_by_the_previous_version_is_kept(tmp_path: Path) -> None:
+    # issue #162：改版只用在新抽的頁；現有約 300 頁不重寫，也不因重抽而重寫（避免付費呼叫）
+    session = SessionLocal()
+    try:
+        row = scholarship(session, tmp_path)
+        old = {"summary": [{"text": "由 Test Foundation 提供。", "evidence": TEXT, "status": "supported"}],
+               "summary_from": "summary-1"}
+        row.extracted = {**row.extracted, **old}
+        llm = FakeLLM()
+
+        assert not summary.needs_summary(row)
+        assert summary.ensure_summary(session, llm, row) is False and llm.calls == 0
+        # 重抽後引用還在：原樣沿用，版本照實記舊的
+        assert summary.reusable_summary(row.extracted, TEXT) == old
+    finally:
+        session.rollback()
+        session.close()

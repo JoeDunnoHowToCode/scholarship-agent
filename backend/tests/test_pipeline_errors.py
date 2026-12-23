@@ -202,13 +202,17 @@ def gemini_429(message: str) -> BaseException:
     "message",
     [
         # 專案的花費上限：2026-12 worker.log 裡 Gemini 真的回的內容（12-12 起每件 AI 工作都是這個）
-        "Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to "
-        "manage your project spend cap. Learn more at "
-        "https://ai.google.dev/gemini-api/docs/billing#project-spend-caps. ",
+        (
+            "Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to "
+            "manage your project spend cap. Learn more at "
+            "https://ai.google.dev/gemini-api/docs/billing#project-spend-caps. "
+        ),
         # 帳單帳戶的花費上限：Google 論壇 discuss.ai.google.dev/t/146350 貼出的內容
-        "Your billing account has exceeded its monthly spending cap. Please go to AI Studio at "
-        "https://ai.studio/billing to manage your billing. Learn more at "
-        "https://ai.google.dev/gemini-api/docs/billing#tier-spend-caps. ",
+        (
+            "Your billing account has exceeded its monthly spending cap. Please go to AI Studio at "
+            "https://ai.studio/billing to manage your billing. Learn more at "
+            "https://ai.google.dev/gemini-api/docs/billing#tier-spend-caps. "
+        ),
     ],
     ids=["project", "billing_account"],
 )

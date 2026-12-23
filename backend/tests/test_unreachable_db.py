@@ -8,7 +8,12 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 
 from app.features.notifications.models import Event
-from app.features.pipeline.jobs import due_source_ids, outcome_of, taipei_date, track_unreachable
+from app.features.pipeline.jobs import (
+    due_source_ids,
+    outcome_of,
+    taipei_date,
+    track_unreachable,
+)
 from app.features.sources.models import Source
 from app.shared.db import SessionLocal
 

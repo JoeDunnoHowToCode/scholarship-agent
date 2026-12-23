@@ -196,6 +196,11 @@ class ReviewResult:
     model: str
 
 
+# 對應原本 Claude 審查的五類（ADR-167）：是真的問題就要修，3 分以上就擋，不等到一般門檻 6 分
+MUST_FIX_CATEGORIES = frozenset({"scope", "missed-update", "new-convention", "correctness", "weakened-test"})
+MUST_FIX_THRESHOLD = 3
+
+
 def _validate_rating(value: Any, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not (1 <= value <= 3):
         raise ValueError(f"{name} 必須是 1 到 3 的整數，收到：{value!r}")
@@ -214,7 +219,7 @@ def evaluate(
     *,
     docs_only: bool = False,
 ) -> ReviewResult:
-    """依 impact × likelihood 分類問題；>= threshold 為 blocking（FAIL），3..threshold-1 為 recorded，<= 2 忽略。"""
+    """依 impact × likelihood 分類問題：必修五類 >= 3、其他類 >= threshold 為 blocking（FAIL）；其餘 >= 3 為 recorded，<= 2 忽略。"""
     summary = str(payload.get("summary") or "").strip()
     raw_findings = payload.get("findings")
     if not isinstance(raw_findings, list):
@@ -240,7 +245,8 @@ def evaluate(
             detail=str(item.get("detail") or ""),
             suggestion=str(item.get("suggestion") or ""),
         )
-        if finding.score >= threshold and (not docs_only or finding.category == "security"):
+        limit = MUST_FIX_THRESHOLD if finding.category in MUST_FIX_CATEGORIES else threshold
+        if finding.score >= limit and (not docs_only or finding.category == "security"):
             blocking.append(finding)
         elif finding.score >= 3:
             recorded.append(finding)
@@ -270,18 +276,18 @@ def format_comment(result: ReviewResult, threshold: int = 6) -> str:
     """產出貼到 PR 的繁體中文審查留言。"""
     lines = [
         f"## Gemini 審查：{result.verdict}",
-        f"> 使用模型：`{result.model}`｜阻擋門檻：≥ {threshold} 分",
+        f"> 使用模型：`{result.model}`｜阻擋門檻：必修五類 ≥ {MUST_FIX_THRESHOLD} 分，其他類 ≥ {threshold} 分",
         "",
         result.summary or "（無摘要）",
     ]
     if result.blocking:
-        lines += ["", f"### 必改項目（≥ {threshold} 分，阻擋合併）"]
+        lines += ["", "### 必改項目（阻擋合併）"]
         lines += [_format_finding(f) for f in result.blocking]
     else:
-        lines += ["", f"未發現 ≥ {threshold} 分的 Critical 問題。"]
+        lines += ["", "未發現需要阻擋合併的問題。"]
 
     if result.recorded:
-        lines += ["", "### 觀察紀錄（3–5 分，不擋合併）"]
+        lines += ["", "### 觀察紀錄（不擋合併）"]
         lines += [_format_finding(f) for f in result.recorded]
 
     return "\n".join(lines) + "\n"
@@ -293,6 +299,7 @@ REVIEW_CATEGORIES: tuple[str, ...] = (
     "correctness",
     "breaking-change",
     "verification-gap",
+    "weakened-test",
     "missed-update",
     "scope",
     "new-convention",
@@ -412,6 +419,8 @@ def _build_prompt(
         "審查前請先做兩件事：\n"
         "1. 逐條核對 Issue 的「目標」與「驗收項目」是否和 PR 實作方向一致，並對照相關專案上下文檢查有無漏改（missed-update）。\n"
         "2. 凡改動刪除、覆寫、權限判斷或過濾條件，主動構造 1 個正常使用卻可能被誤傷的反例。\n\n"
+        "findings 只放需要修改的問題：稱讚、確認做對了、或寫不出要改什麼的，都不是 finding，寫進 summary 就好；"
+        "沒有問題時 findings 給空陣列。\n\n"
         "請只回傳符合以下 JSON 結構的物件（不要多餘文字）：\n"
         '{"summary": "繁體中文一句到三句總結", "findings": ['
         f'{{"category": "{categories_str}", '

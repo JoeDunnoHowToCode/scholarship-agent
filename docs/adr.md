@@ -815,6 +815,11 @@
 - 理由：每個 worktree 預設都連同一個 `scholar`。2026-12-22 #142 還沒合併，worktree 就先刪了欄位，`main` 上的 API 還在讀那個欄位，因此回 500。只寫規則靠人記得，所以同時由程式擋
 - 後果：(1) worktree 要測遷移得先開測試資料庫，做完自己刪掉；(2) 合併後要記得在 main checkout 跑 `alembic upgrade head`；(3) 只擋 alembic 指令、只認本機的 `scholar`，直接用 SQL 改資料庫或連雲端資料庫不在保護範圍；main checkout 切到未合併的分支時也不會擋
 
+### ADR-167 PR 審查只用 Gemini，並搬入 Claude 的擋合併標準（issue #156，使用者 2026-12-22 選 B，修改 ADR-160）
+- 決定：`ci.yml` 移除 `claude-review`，`main` 的必過檢查改成 `gemini-review`（名稱不可改）。`scope`、`missed-update`、`new-convention`、`correctness`、`weakened-test` 這五類對應 Claude 原本的五類，影響分數 ≥ 3 就擋合併；其他類照舊 ≥ 6 才擋。`weakened-test`（弱化既有測試）從 `verification-gap` 拆成獨立一類。純 `.md` PR 除了 `security` 都不擋，這點不變。準則與提示詞寫明 finding 只能是需要修改的問題，稱讚不算
+- 理由：Claude 審查從 2026-12-22 起一呼叫就失敗，必過檢查會擋住所有 PR。Gemini 的準則本來就看同樣的問題，差別在 Claude 有任何問題就 FAIL，Gemini 要 6 分；#147、#154 就是 Gemini 有看到但只給 4 分而放行
+- 後果：架構審查——(1) 只剩一個審查者，而且 Gemini 只讀 diff 與預抓的檔案、不能自己查檔案，跨檔漏改較容易漏掉（最近 60 個 PR 有 9 輪是 Claude FAIL、Gemini PASS，其中 7 輪 Gemini 完全沒提到，這次的改動救不到）；(2) 五類的門檻變低，誤擋會變多；(3) Gemini 全部模型都失敗時審查會失敗並擋住合併，要重跑
+
 ## 待決定
 
 | # | 題目 | 什麼時候決定 |

@@ -12,11 +12,15 @@ from pydantic import BaseModel, Field
 
 from app.core import prompts
 from app.core.llm.base import StructuredLLM
-from app.features.documents.checks import quote_in_source, quote_in_table_text
-from app.features.scholarships import countries, rules
+from app.features.documents.checks import (
+    quote_in_source,
+    quote_in_table_text,
+    surrounding,
+)
+from app.features.scholarships import amounts, countries, rules
 from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
 
-PROMPT_VERSION = "verify-6"  # 改提示詞就要改版本號；12-22：寫清楚什麼算有依據（issue #149）
+PROMPT_VERSION = "verify-7"  # 改提示詞就要改版本號；12-23：加問金額與截止日是不是這一筆的（issue #162）
 
 # 每個欄位的結果：
 # supported 有依據；empty 沒抽到值（沒有要核對的）；no_evidence 有值但沒附引用；
@@ -169,12 +173,25 @@ def other_issues(draft: ScholarshipDraft, source: str) -> list[str]:
     return issues
 
 
+def award_claims(draft: ScholarshipDraft, amount_statuses: Sequence[str]) -> dict[str, tuple[str, str]]:
+    """要問「是不是這一筆獎學金的」的項目（issue #162）：程式核對通過、會顯示的金額。"""
+    found: dict[str, tuple[str, str]] = {}
+    for index, (amount, status) in enumerate(zip(draft.amounts, amount_statuses, strict=True)):
+        if status == "supported" and amount.for_this and amount.evidence:
+            value = amounts.describe([{**amount.model_dump(), "status": status}])
+            found[f"award_amount:{index}"] = (value or "", amount.evidence)
+    return found
+
+
 def judge(
-    llm: StructuredLLM, to_ask: Mapping[str, tuple[Any, str]], prompt: str = PROMPT
+    llm: StructuredLLM, to_ask: Mapping[str, tuple[Any, str]], prompt: str = PROMPT, name: str = "", source: str = ""
 ) -> dict[str, ClaimVerdict]:
-    """把要核對的項目（值, 引用）一次問完 AI，回傳每一項的判斷；scripts/verify_cases.py 用 prompt 比較新舊版。"""
-    lines = [f"- {field}：值 = {value}；引用 = 「{evidence}」" for field, (value, evidence) in to_ask.items()]
-    verdicts = llm.extract(prompt.format(claims="\n".join(lines)), Verdicts)
+    """把要核對的項目（值, 引用）一次問完 AI，回傳每一項的判斷；scripts/verify_cases.py 用 prompt 比較新舊版。
+    name、source 是獎學金名稱與原文：award_ 開頭的項目要知道是哪一筆，並附上引用的前後文。"""
+    lines = [f"- {field}：值 = {value}；引用 = 「{evidence}」" + (
+        f"；前後文 = 「{surrounding(evidence, source)}」" if field.startswith("award_") else ""
+    ) for field, (value, evidence) in to_ask.items()]
+    verdicts = llm.extract(prompt.format(claims="\n".join(lines), name=name), Verdicts)
     return {v.claim: v for v in verdicts.verdicts}
 
 
@@ -213,14 +230,20 @@ def verify(
             status[field] = "quote_not_found"
         else:
             to_ask[field] = (value, evidence)
+    # 金額先用程式核對引用與數字（docs/day-09.md「Claude 自行決定」第 21 點），通過的再問是不是這一筆的
+    amount_statuses = [amounts.amount_status(a, source) for a in draft.amounts]
+    to_ask |= award_claims(draft, amount_statuses)
     reasons: dict[str, str] = {}
     if to_ask:
         # 第三關：只把需要判斷的項目一次問完；AI 沒回答到的項目算不支持
-        answers = judge(llm, to_ask)
-        for field in to_ask:
-            answer = answers.get(field)
-            status[field] = "supported" if answer and answer.supported else "not_supported"
-            if status[field] == "not_supported":
+        answers = judge(llm, to_ask, name=draft.name, source=source)
+        for claim in to_ask:
+            answer = answers.get(claim)
+            field = claim.removeprefix("award_")
+            if answer and answer.supported:
+                status.setdefault(field, "supported")
+            else:
+                status[field] = "not_supported"
                 reasons[field] = answer.reason if answer else "核對的 AI 沒有回答這一項"
     original = original_answers(draft, status)
     return {
@@ -228,6 +251,7 @@ def verify(
         "degrees": status["degrees"],
         # 每個申請窗口的核對結果，順序和 draft.windows 一樣
         "deadlines": [status[f"deadline:{i}"] for i in range(len(draft.windows))],
+        "amounts": [status.get(f"amount:{i}", program) for i, program in enumerate(amount_statuses)],
         "categories": category_issues(draft, source),
         "issues": other_issues(draft, source),
         # 只有 AI 填了 yes／no、或判斷不是獎學金、是總表時才有這幾項

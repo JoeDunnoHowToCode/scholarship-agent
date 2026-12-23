@@ -29,6 +29,24 @@ def quote_in_source(quote: str, source: str) -> bool:
     return trimmed != normalized_quote and _parts_in_order(trimmed, normalized_source, r"(?![.,]?\d)")
 
 
+def surrounding(quote: str, source: str, before: int = 500, after: int = 200) -> str:
+    """引用在原文裡的前後文，換行寫成「 | 」排成一行（issue #162）：引用上面的標題常寫著是哪一筆獎學金。
+    只找引用的第一截；表格的字交錯排列、整句找不到時回傳空字串。"""
+    chars: list[str] = []
+    positions: list[int] = []  # 正規化後的每個字，在原文的哪個位置
+    for index, char in enumerate(source):
+        for normal in _normalize(char):
+            chars.append(normal)
+            positions.append(index)
+    part = next((p for p in ELLIPSIS.split(_normalize(quote).rstrip(FINAL_PUNCTUATION)) if p), "")
+    found = "".join(chars).find(part)
+    if not part or found < 0:
+        return ""
+    start, end = positions[found], positions[found + len(part) - 1] + 1
+    lines = source[max(0, start - before) : end + after].splitlines()
+    return " | ".join(" ".join(line.split()) for line in lines if line.strip())
+
+
 def _parts_in_order(quote: str, source: str, number_end: str = "") -> bool:
     """用刪節號切開的每一截依序出現在原文；number_end 是最後一截以數字結尾時，後面要符合的條件。"""
     parts = [part for part in ELLIPSIS.split(quote) if part]

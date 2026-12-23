@@ -2,12 +2,14 @@
 
 from collections.abc import Iterator
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.api import list_scholarships, read_scholarship
 from app.features.scholarships.models import Scholarship
+from app.features.sources.models import Source, SourceKind
 from app.shared.db import SessionLocal
 
 
@@ -20,8 +22,11 @@ def session() -> Iterator[Session]:
 
 def shown_award_types(session: Session, extracted: dict[str, Any]) -> tuple[str | None, str | None]:
     """存一筆獎學金，回傳（列表的 award_type, 詳細頁的 award_type）。"""
+    source = Source(name="Test award type", url=f"https://test-award-type-{uuid4()}.example/", kind=SourceKind.UNIVERSITY)
+    session.add(source)
+    session.flush()  # 列表只列有來源的獎學金
     row = Scholarship(name="Test award type", countries=["FR"], degrees=["master"], nationality_scope="all",
-                      nationalities=[], extracted=extracted)
+                      nationalities=[], source_id=source.id, extracted=extracted)
     session.add(row)
     session.flush()
     card = next(r for r in list_scholarships(session).rows if r.id == row.id)

@@ -31,6 +31,7 @@ from app.features.scholarships import (
     countries,
     cycles,
     groups,
+    manual,
     merge,
     relevance,
     retry,
@@ -588,9 +589,12 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
     verified, extracted = build_extraction(session, llm, source, snapshots, meta, allow_retry=existing is None)
     if existing is not None:
         # 舊說明版本最新且每句引用仍在新版原文找得到時沿用，覆寫時不再多花錢重寫（docs/slim-down-plan.md）
-        kept_summary = reusable_summary(existing.extracted, new_text if new_text is not None else snapshot_text(session, source.id, hashes))
+        page_text = new_text if new_text is not None else snapshot_text(session, source.id, hashes)
+        kept_summary = reusable_summary(existing.extracted, page_text)
         if kept_summary:
             extracted = {**extracted, **kept_summary}
+        # 人工修正的欄位不被這次抽的蓋掉（issue #162）
+        verified, extracted = manual.carry_over(existing.extracted, verified, extracted, page_text)
     status = extracted["verification"]
     deadline = extracted["deadline"]
     latest = max(snapshots, key=lambda snap: snap.fetched_at)

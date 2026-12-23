@@ -126,7 +126,7 @@
 
 - 金額核對修正（2026-12-22，issue #150，計畫 `docs/amount-check-plan.md`）：官網用文字寫免學費、或寫明由獎學金支付學費時，`percent=100` 就算有依據，不再顯示「AI 讀的金額和官網原文對不上」；有部分減免、金額、否定或有條件的說法照舊警告。新增 `backend/scripts/recheck_amounts.py`（預設試跑、先備份、可還原、倒退就拒絕寫入；不呼叫 AI、不改金額本身；狀態有變的也用 `describe()` 重新產生 `extracted["amount"]` 與 `scholarships.amount`，之後重建索引會多算約 60 筆向量）。試跑：68 個金額會改成通過、11 個仍警告、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
-- 遷移防護與提示詞檢查（2026-12-22，issue #143，ADR-166）：worktree 裡對本機真實資料庫 `scholar` 跑 upgrade、downgrade、stamp 會被 `backend/migrations/env.py` 擋下，並說明怎麼改用測試資料庫；真實資料庫等 PR 合併後在 main checkout 套用。`test_prompts.py` 新增兩個檢查：同種提示詞版號不能缺號、每一版和前一版的相似度不能低於 0.3（抓放錯檔）。
+- 遷移防護與提示詞檢查（2026-12-22，issue #143，ADR-166）：worktree 裡對本機真實資料庫 `scholar` 跑 upgrade、downgrade、stamp 會被 `backend/migrations/env.py` 擋下，並說明怎麼改用測試資料庫；真實資料庫等 PR 合併後在 main checkout 套用。`test_prompts.py` 新增兩個檢查：同種提示詞版號不能缺號、每一版和前一版相同的行數，除以較短那一版的行數，不能低於 0.4（抓放錯檔；2026-12-23 用 verify 5→6 重新校準，正常改版最低 0.50，#142 放錯的那次是 0）。
 
 - 核對規則修正（2026-12-22，issue #149，計畫 `docs/verify-rules-plan.md`）：引用比對忽略大小寫與句尾標點，句點後接刪節號也能比對；核對提示詞升到 verify-6，寫清楚什麼算有依據（EU and non-EU 算所有人、只寫 international 不算）；截止日送去核對的值補上國家群組；沒過的理由與原答案存進 `verification` 的 `reasons`、`original`（訪客 API 不回傳）；訪客看到的「對不上」依原因分成四句話。新增 `backend/scripts/verify_cases.py`：47 題真實案例，第 5 版錯 7 題、第 6 版 0 題。只影響之後抓到的頁面，舊資料不重跑。
 

@@ -46,3 +46,8 @@ def test_award_type_is_none_without_a_mark(session: Session) -> None:
     assert shown_award_types(session, {}) == (None, None)
     # 人工改過別的欄位，但沒有標類型
     assert shown_award_types(session, {"manual": {"name": {"value": "X", "evidence": [], "at": "2026-12-23"}}}) == (None, None)
+
+
+def test_unknown_award_type_counts_as_no_mark(session: Session) -> None:
+    # 一筆資料寫錯，不能讓整個列表打不開
+    assert shown_award_types(session, manual("something_else")) == (None, None)

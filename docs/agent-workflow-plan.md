@@ -21,7 +21,7 @@
 | 11 UI 改變 | PR 時看，**必須附截圖** |
 | issue 來源 | B：agent 自己發現的（bug、漏洞等）→ 開 issue、~~通知使用者、使用者加 `approved` 才動工~~ → 2026-12-17 改為「在對話問使用者，同意後把原話記在 issue、標籤換成 `from-plan` 才動工」（ADR-161）。C：使用者叫它做的 → 從核准的計畫產生 issue，計畫核准即授權 |
 | 決定 1：`approved` 怎麼保證是使用者加的 | ~~A 規則禁止（CLAUDE.md + settings.json deny），接受 agent 可能繞過的風險~~ → 2026-12-17 取消 `approved` 標籤，對話同意就算授權（ADR-161，見「2026-12-17 修改」） |
-| 決定 2：截圖放哪 | 截圖存本機，傳到 Claude Code session；PR 內文寫清楚「截圖在哪、怎麼看」 |
+| 決定 2：截圖放哪 | 截圖存本機，傳到 Claude Code session；PR 內文寫清楚「截圖在哪、怎麼看」。2026-12-22（issue #153）改為方案 A：一律用 Orca 內嵌截圖對照頁（`::orca-visual`）＋PR「## 截圖」固定三欄位；非 Orca 環境在對話貼圖並照同欄位寫 |
 | 決定 3：審查何時跑 | ~~B 開 PR 與標記 ready for review 時，不是每次 push~~ → 2026-12-16 改為「測試通過且不是 draft 時自動審」（ADR-160，`docs/review-after-ci-plan.md`） |
 
 ### 我的假設（核准時一併確認）
@@ -59,6 +59,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | 規則檢查（不用 AI） | `scripts/pr_policy.py` + `.github/workflows/pr-policy.yml` | 見下表；純函式加一層讀 GitHub 的薄包裝，純函式有 pytest 測試 |
 | Gemini 審查 | `.github/workflows/ci.yml` 的 `gemini-review` 工作（2026-12-22 起是唯一的審查，ADR-167；`claude-review` 已移除） | `scripts/gemini_review.py`，準則在 `.github/REVIEW_RULES.md`；觸發：`backend`、`frontend`、`ui` 通過後，是 PR 且不是 draft 才跑；每次審查只呼叫一次 AI；必修五類 ≥ 3 分、其他類 ≥ 6 分就 FAIL，job 跟著失敗 |
 | 截圖工具 | `frontend/scripts/screenshot.mjs` | 用 `playwright-core` 搭配本機已安裝的 Google Chrome（`channel: 'chrome'`），不下載瀏覽器；存到主目錄 `.screenshots/pr-<N>/`（gitignore，不會被刪 worktree 時一起刪掉） |
+| 截圖對照頁 | `frontend/scripts/screenshot-gallery.mjs` | 讀主目錄 `.screenshots/pr-<N>/` 的 PNG，複製到 `ORCA_CHAT_SCRATCH_DIR` 的新檔名，產生依桌機／手機 × 淺色／深色分組的 HTML（不 base64），印出可貼的 `::orca-visual{file="..." title="PR #<N> 截圖"}`；每頁 32 張／16 MB、最多 8 頁 |
 
 ### pr-policy 規則（每條都是可測試的純函式）
 
@@ -68,7 +69,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | R2 issue 已授權 | issue 有 `from-plan` 標籤（2026-12-17 起不再認 `approved`） | 失敗 |
 | R3 門檻項目有宣告 | 改到 `backend/migrations/versions/`、`backend/uv.lock`、`frontend/package-lock.json` 時，issue 的「需要核准的項目」段落要提到 | 失敗 |
 | R4 降低檢查有宣告 | diff 新增 `# type: ignore`、`# noqa`、`pytest.mark.skip`、`@ts-ignore`、`eslint-disable`，或改到 `.github/workflows/`、`pyproject.toml` 的 `[tool.ruff]` / `[tool.mypy]`、`.importlinter`、`.dependency-cruiser*` 時，issue 的「檢查變更」段落要寫理由 | 失敗 |
-| R5 UI 有截圖提示 | 改到 `frontend/src/pages/`、`frontend/src/components/`、`*.css` 時，PR 內文要有「## 截圖」段落，且寫了位置 | 失敗 |
+| R5 UI 有截圖提示 | 改到 `frontend/src/pages/`、`frontend/src/components/`、`*.css` 時，PR 內文的「## 截圖」要有固定三欄位（`在哪裡看`、`檔案位置`、`內容`）且皆有非空值，「在哪裡看」要說明 Orca 對照頁或對話貼圖（只寫 `open /path/` 不算） | 失敗 |
 | R6 PR 標題格式 | PR 標題須符合「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`） | 失敗 |
 | R7 計畫外的改動有同意（ADR-168） | PR 內文的「## 計畫外的改動」每項都附「使用者同意：「原句」」，且原句（至少 4 個字，空白與換行不算差異）真的在 issue 內文或 issue 留言裡，兩者都要是 repo 擁有者寫的；這一欄寫「無」或沒有這一欄時，內文其他地方不能寫「計畫外」（程式碼與註解除外） | 失敗 |
 
@@ -84,11 +85,12 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 
 ```markdown
 ## 截圖
-- 在哪裡看：Claude Code 桌面 App，session「<session 名稱>」，已傳送 3 張
+- 在哪裡看：Orca 對照頁（回覆內 `::orca-visual`，標題「PR #<N> 截圖」）
 - 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-<N>/
-- 怎麼打開：open /Users/joe/Develop/scholarship-agent/.screenshots/pr-<N>/
 - 內容：列表頁、詳細頁、手機寬度（375px）
 ```
+
+流程：`cd frontend && node scripts/screenshot.mjs --pr <N> <網址>` → `node scripts/screenshot-gallery.mjs --pr <N>` → 回覆附上印出的 `::orca-visual{...}` → 填 PR 固定三欄位。非 Orca 環境（沒有 `ORCA_CHAT_SCRATCH_DIR`）：在對話直接貼重點截圖，`在哪裡看` 寫「對話貼圖」，其餘欄位照填。
 
 截圖只留在本機、不進公開 repo，所以可以用本機真實資料；CI 審查看不到圖，UI 由使用者看截圖判斷。
 
@@ -127,7 +129,7 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 - `scripts/pr_policy.py` 只用標準函式庫，CI 不必裝套件；另加 `added_lines()` 的測試（解析 diff 的邏輯）
 - R3、R4 的「有宣告」＝段落存在且不是「無」「-」「none」；不檢查有沒有逐一點名檔案
 - R4 的 pyproject.toml：只有新增含 ignore、disable_error_code、strict = false 的行才算放寬（同一檔也放套件設定）。限制：判斷時用的是整個 PR 的新增行，其他檔案剛好有 ignore 字樣時可能誤判
-- R5 的「寫了位置」＝「## 截圖」段落提到 session 或有路徑（含 /）
+- R5 的「有截圖」＝「## 截圖」段落有固定三欄位（`在哪裡看`、`檔案位置`、`內容`）且非空，「在哪裡看」要含 Orca 對照頁或對話貼圖（2026-12-22 issue #153 取代原本的「提到 session 或有路徑」）
 - 先 commit 一個空的 pr_policy 骨架，讓紅燈是 assertion failure 而不是 import error
 - claude-review 用工作流程自己的 `github.token`，不安裝 Claude GitHub App（少一個手動步驟，也不用授權 App 的大範圍權限）
 - claude-review 用結構化輸出（`--json-schema`）回傳 PASS/FAIL，留言由下一個步驟用 `gh pr comment` 貼，Claude 本身沒有寫入工具

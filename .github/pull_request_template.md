@@ -13,9 +13,8 @@ Closes #
 <!-- 貼上驗收指令的輸出 -->
 
 ## 截圖
-<!-- 有改 UI 才需要（frontend/src/pages、components、.css）。沒有就刪掉這段。格式：
-- 在哪裡看：桌面 App session「<名稱>」，已傳送 N 張
+<!-- 有改 UI 才需要（frontend/src/pages、components、.css）。沒有就刪掉這段。固定三個欄位：
+- 在哪裡看：Orca 對照頁（回覆內 `::orca-visual`，標題「PR #<編號> 截圖」）；非 Orca 環境寫「對話貼圖（N 張）」
 - 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-<編號>/
-- 怎麼打開：open /Users/joe/Develop/scholarship-agent/.screenshots/pr-<編號>/
 - 內容：<Before / After 與關鍵狀態說明>
 -->

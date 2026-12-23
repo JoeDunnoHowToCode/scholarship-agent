@@ -126,6 +126,8 @@
 
 - 金額核對修正（2026-12-22，issue #150，計畫 `docs/amount-check-plan.md`）：官網用文字寫免學費、或寫明由獎學金支付學費時，`percent=100` 就算有依據，不再顯示「AI 讀的金額和官網原文對不上」；有部分減免、金額、否定或有條件的說法照舊警告。新增 `backend/scripts/recheck_amounts.py`（預設試跑、先備份、可還原、倒退就拒絕寫入；不呼叫 AI、不改金額本身；狀態有變的也用 `describe()` 重新產生 `extracted["amount"]` 與 `scholarships.amount`，之後重建索引會多算約 60 筆向量）。試跑：68 個金額會改成通過、11 個仍警告、0 倒退。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
 
+- 統一 UI 截圖交付（2026-12-22，issue #153，使用者選 A）：UI PR 一律用 Orca 內嵌截圖對照頁（`::orca-visual`）＋PR「## 截圖」固定三欄位（`在哪裡看`、`檔案位置`、`內容`）。新增 `frontend/scripts/screenshot-gallery.mjs --pr <N>`：讀主目錄 `.screenshots/pr-<N>/` 的 PNG，複製到 `ORCA_CHAT_SCRATCH_DIR` 的新檔名，產生依桌機／手機 × 淺色／深色分組的 HTML（不 base64），印出可貼的 `::orca-visual`；每頁 32 張／16 MB、單張 8 MB、最多 8 頁，超過給清楚錯誤。`AGENTS.md`、PR 範本與 `docs/agent-workflow-plan.md` 同步，非 Orca 環境（沒有 `ORCA_CHAT_SCRATCH_DIR`）改在對話貼重點圖並照同欄位填寫。`scripts/pr_policy.py` R5 改查三段固定欄位與「在哪裡看」須說明 Orca 對照頁或對話貼圖，只寫 `open /path/` 會失敗。
+
 - PR 審查只用 Gemini（2026-12-22，issue #156，ADR-167）：`ci.yml` 移除 `claude-review`（服務已停用），必過檢查改成 `gemini-review`；必修五類 3 分以上就擋合併，其他類照舊 6 分；稱讚不能寫成 finding。
 
 - PR 計畫外的改動由程式擋下（2026-12-22，issue #158，ADR-168）：`pr_policy.py` 新增 R7，計畫外的改動要附使用者同意的原句，且真的在 issue 裡、由 repo 擁有者寫的；Gemini 另外列出每項主要改動的 issue 原句由程式核對，目前只記錄、不擋合併。

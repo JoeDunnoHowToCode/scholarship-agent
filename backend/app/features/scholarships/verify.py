@@ -185,8 +185,10 @@ def award_claims(
     how = "" if draft.how_to_apply == "unclear" else f"；{HOW_TO_APPLY_CLAIMS[draft.how_to_apply]}"
     for index in windows:
         window = draft.windows[index]
-        if window.kind not in ("scholarship", "admission_only"):
-            continue  # 補件、繳費這些不會變成申請期（ADR-105）
+        if window.kind != "scholarship" and not (
+            window.kind == "admission_only" and draft.how_to_apply == "with_admission"
+        ):
+            continue  # 不會變成申請期的不用問（和 extract.save_cycles 同一條規則，ADR-105、119）
         year = f"{window.closes_year} 年 " if window.closes_year else ""
         label = f"（{window.label}）" if window.label else ""
         value = f"{year}{window.closes_month} 月 {window.closes_day} 日截止{label}{how}"
@@ -253,6 +255,7 @@ def verify(
     ]
     to_ask |= award_claims(draft, amount_statuses, dated)
     reasons: dict[str, str] = {}
+    other_award: list[str] = []  # 值本身有依據、但不是這一筆獎學金的（issue #162）
     if to_ask:
         # 第三關：只把需要判斷的項目一次問完；AI 沒回答到的項目算不支持
         answers = judge(llm, to_ask, name=draft.name, source=source)
@@ -262,6 +265,8 @@ def verify(
             if answer and answer.supported:
                 status.setdefault(field, "supported")
             else:
+                if claim != field and status.get(field) != "not_supported":
+                    other_award.append(field)
                 status[field] = "not_supported"
                 reasons[field] = answer.reason if answer else "核對的 AI 沒有回答這一項"
     original = original_answers(draft, status)
@@ -276,6 +281,7 @@ def verify(
         # 只有 AI 填了 yes／no、或判斷不是獎學金、是總表時才有這幾項
         **{field: status[field] for field in ("offered", "not_scholarship", "how_to_apply", "listing_page")
            if field in status},
+        **({"other_award": other_award} if other_award else {}),
         # 只供事後查原因（issue #149），訪客 API 不回傳；沒有就不存
         **({"reasons": reasons} if reasons else {}),
         **({"original": original} if original else {}),

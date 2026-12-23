@@ -233,3 +233,16 @@ def test_report_lists_sources_disabled_as_listing_pages() -> None:
         listing=["GREAT - Imperial College London Scholarship"],
     )
     assert "判斷是很多種獎學金的總表而停用 1 個（判斷錯請到設定頁重新打開）：GREAT - Imperial College London Scholarship" in lines
+
+
+def test_report_counts_ai_failures_apart_from_unreachable_sites() -> None:
+    # issue #163：Gemini 停擺時分開寫，才看得出是 AI 的問題、不是官網的問題
+    _, lines = report.report_message(
+        local_date=date(2026, 12, 22),
+        started_at=datetime(2026, 12, 22, 0, 10, tzinfo=UTC),
+        finished_at=datetime(2026, 12, 22, 2, 0, tzinfo=UTC),
+        sources={"extracted": 2, "unchanged": 100, "failed": 3, "ai_failed": 58, "skipped": 1},
+        new_events=0,
+        skipped=[],
+    )
+    assert lines[1] == "164 個來源：有變 2、沒變 100、抓不到 3、AI 失敗 58、其他 1"

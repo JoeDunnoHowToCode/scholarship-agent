@@ -9,9 +9,11 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.features.pipeline.report import report_message
+from app.features.scholarships import manual
 from app.features.scholarships.extract import extract_source
 from app.features.scholarships.models import Cycle, Scholarship
-from app.features.scholarships.schemas import ScholarshipDraft
+from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
 from app.features.sources.models import Snapshot, Source, SourceKind
 from app.shared.db import SessionLocal
 from tests.test_extract_build import DRAFT, FakeLLM
@@ -70,7 +72,7 @@ def add_page(session: Session, tmp_path: Path, source: Source, html: str, digest
     session.flush()
 
 
-def corrected(session: Session, tmp_path: Path, manual: dict[str, Any]) -> tuple[Source, Scholarship]:
+def corrected(session: Session, tmp_path: Path, entries: dict[str, Any]) -> tuple[Source, Scholarship]:
     """抽過一次（AI 抽錯）、而且已經記了人工修正的獎學金。"""
     source = Source(name="Test manual", url="https://test-manual.example/", kind=SourceKind.UNIVERSITY)
     session.add(source)
@@ -78,7 +80,7 @@ def corrected(session: Session, tmp_path: Path, manual: dict[str, Any]) -> tuple
     add_page(session, tmp_path, source, PAGE, "a")
     extract_source(session, FakeLLM(WRONG), source)  # type: ignore[arg-type]
     row = session.scalars(select(Scholarship).where(Scholarship.source_id == source.id)).one()
-    row.extracted = {**row.extracted, "manual": manual}
+    row.extracted = {**row.extracted, "manual": entries}
     session.flush()
     return source, row
 
@@ -104,3 +106,46 @@ def test_a_corrected_field_survives_the_next_extraction(session: Session, tmp_pa
     assert (verification["deadlines"], verification["amounts"], verification["nationality"]) == (
         ["supported"], ["supported"], "supported")
     assert row.extracted["manual"] == MANUAL
+
+
+def test_a_corrected_field_is_dropped_and_reported_when_its_quote_leaves_the_page(
+    session: Session, tmp_path: Path
+) -> None:
+    started = datetime.now(UTC)
+    merged = {"duplicate_of": {"value": None, "evidence": [], "at": "2026-12-23"}}  # 沒有引用可核對：一律沿用
+    source, row = corrected(session, tmp_path, {**MANUAL, **merged})
+    # 官網改了截止日那一句；金額與國籍的句子還在
+    changed = "Scholarship applications close on 20 February 2099."
+    add_page(session, tmp_path, source, PAGE.replace(DEADLINE, changed), "b")
+    new = WRONG.model_copy(update={"windows": [WindowDraft.model_validate(window(2, 20, changed))]})
+
+    extract_source(session, FakeLLM(new), source)  # type: ignore[arg-type]
+
+    assert closing_dates(session, row) == ["2099-02-20"]  # 截止日改用新抽的
+    assert row.amount == "每月 1,400 EUR（生活津貼）"  # 金額照舊用人工的
+    assert sorted(row.extracted["manual"]) == ["amounts", "duplicate_of", "nationality"]
+    # 每日報告列出名稱與欄位；這一輪之前就移除的不再列
+    dropped = manual.dropped_since(session, started)
+    assert dropped == [("Test Global Scholarship", ["截止日"])]
+    _, lines = report_message(started.date(), started, started, {}, 0, [], manual_dropped=dropped)
+    assert "・Test Global Scholarship：截止日" in lines
+    assert manual.dropped_since(session, datetime.now(UTC)) == []
+
+
+def test_a_vanished_quote_triggers_a_new_extraction_even_when_nothing_else_changed(
+    session: Session, tmp_path: Path
+) -> None:
+    # 只有和獎學金無關的段落變了，平常會略過不重抽（ADR-079）；人工值的引用在那一段裡就要重抽
+    news = "Our office moved to Building 7."
+    entry = {"provider": {"value": "Corrected University", "evidence": [news], "at": "2026-12-23"}}
+    source, row = corrected(session, tmp_path, entry)
+    html = PAGE.replace("</body>", f"<h2>News</h2><p>{news}</p></body>")
+    add_page(session, tmp_path, source, html, "c")
+    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    assert row.provider == "Corrected University"
+
+    add_page(session, tmp_path, source, html.replace(news, "We moved."), "d")
+    extract_source(session, FakeLLM(WRONG), source)  # type: ignore[arg-type]
+
+    assert row.provider == "Test University"
+    assert "manual" not in row.extracted

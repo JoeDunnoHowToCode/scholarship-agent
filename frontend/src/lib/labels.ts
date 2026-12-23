@@ -48,10 +48,10 @@ export const FUNDING_NAMES: Record<string, string> = { scholarship: "給申請�
 export const MISMATCH = "AI 讀的結果和官網原文對不上，請看下面的原文";
 export const VERIFICATION_NAMES: Record<string, string> = {
   catalogue: "依歐盟 Erasmus Mundus 目錄",
-  no_evidence: MISMATCH,
-  quote_not_found: MISMATCH,
-  not_supported: MISMATCH,
-  year_not_in_quote: MISMATCH,
+  no_evidence: "這一項沒有附上官網原文，請到官網確認",
+  quote_not_found: "附上的原文和官網寫法不同，請到官網確認",
+  not_supported: "附上的原文不足以確認這一項，請看下面的原文",
+  year_not_in_quote: "原文沒寫年份，請到官網確認",
   conflict: "官網不同段落的說法不一樣，請看原文",
   degree_not_in_quote: "官網原文沒寫到這個學位，可能不能讀",
   incomplete: "官網沒寫完整日期",

@@ -64,6 +64,14 @@ def test_modules_use_the_file_matching_their_version() -> None:
         assert text == prompts.load(version), version
 
 
+def test_verify_uses_version_6_and_version_5_stays_for_comparison() -> None:
+    # issue #149：第 6 版寫清楚什麼算有依據；第 5 版留著，scripts/verify_cases.py 才能並排比較
+    assert verify.PROMPT_VERSION == "verify-6"
+    sent = verify.PROMPT.format(claims="- nationality：值 = all；引用 = 「EU and non-EU」")
+    assert prompts.identify(sent) == "verify-6"  # 費用紀錄認得出新版
+    assert prompts.load("verify-5") != verify.PROMPT
+
+
 def test_unknown_version_raises() -> None:
     with pytest.raises(FileNotFoundError):
         prompts.load("extract-999")

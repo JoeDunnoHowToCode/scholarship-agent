@@ -1,5 +1,5 @@
 # 持續整合（ADR-099）：每次推送到 main 或開 PR，都在乾淨的環境跑一次完整檢查。
-# 審查也在這裡（docs/review-after-ci-plan.md）：測試通過、是 PR、審查前查到不是 draft，才跑 claude-review 與 gemini-review。
+# 審查也在這裡（docs/review-after-ci-plan.md）：測試通過、是 PR、審查前查到不是 draft，才跑 gemini-review。
 # 用到的 actions 都固定到特定 commit（供應鏈安全，和 npm ci 照 lockfile 安裝同一個道理），註解是對應的版本。
 name: CI
 
@@ -11,7 +11,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
-  contents: read  # 只需要讀程式碼；審查的兩個工作各自多要留言用的權限
+  contents: read  # 只需要讀程式碼；審查的工作另外多要留言用的權限
 
 # 同一個 PR 連續推兩次時，取消還在跑的舊那一次（舊 commit 的結果已經沒用，也避免多花審查費用）。
 # 推到 main 沒有 PR 編號，改用 commit 編號分組，彼此不會互相取消。
@@ -173,78 +173,10 @@ jobs:
           is_draft=$(gh pr view "$PR" --json isDraft --jq .isDraft)
           echo "is_draft=$is_draft" >> "$GITHUB_OUTPUT"
 
-  # ── 審查：以下兩個工作會呼叫 AI，所以排在最後 ──────────────────────────────
-  # Claude 審查：結論是 FAIL 就讓這個檢查失敗，main 的分支規則會擋住合併（檢查名稱 claude-review 不可改）。
-  # 費用上限：--max-turns、timeout-minutes、上面的 concurrency，加上 Claude Console 的 workspace 花費上限。
-  claude-review:
-    # 測試的三個工作都通過才審；有一個失敗，這個工作會被略過，不花 AI 費用
-    needs: [backend, frontend, ui, draft-state]
-    # 只審 PR（推到 main 不審），而且 draft 不審。測試結果要逐一寫明：只靠 needs 的話，draft-state 自己失敗
-    # （例如 GitHub API 出錯）也會讓審查被略過；這樣寫，查不到草稿狀態時照常審查
-    if: >-
-      !cancelled() && github.event_name == 'pull_request'
-      && needs.backend.result == 'success' && needs.frontend.result == 'success' && needs.ui.result == 'success'
-      && needs.draft-state.outputs.is_draft != 'true'
-    permissions:
-      contents: read
-      pull-requests: write  # 只用來貼審查結果的留言
-      issues: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 1
-      - name: Claude 審查
-        id: review
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # v1.0.290
-        env:
-          GH_TOKEN: ${{ github.token }}
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          github_token: ${{ github.token }}  # 用工作流程自己的權杖，不需要安裝 Claude GitHub App
-          prompt: |
-            你是 ${{ github.repository }} 的程式審查者。審查 PR #${{ github.event.pull_request.number }}，用繁體中文寫結果。
-
-            步驟：
-            1. `gh pr view ${{ github.event.pull_request.number }}` 讀 PR 內文，找出 Closes #N 的 issue，再用 `gh issue view N` 讀 issue。
-            2. `gh pr diff ${{ github.event.pull_request.number }}` 讀改動；需要時用 Read、Grep 讀 repo 裡其他檔案。
-            3. 只回報下面五類問題，每個問題要有檔案、行號和具體理由：
-               - bug：會產生錯誤結果、例外或資料問題的程式
-               - missed-update：改了函式、資料表、API 或設定，但呼叫它或依賴它的地方沒有跟著改
-               - scope：PR 少做了 issue 的驗收項目，或做了 issue 沒寫的事
-               - weakened-test：刪掉 assert、改預期值去配合錯誤結果、略過測試，而 issue 的「檢查變更」沒寫理由
-               - new-convention：引入新的全專案規矩（例如所有 feature 都要改用某個新寫法），而 issue 的「需要核准的項目」沒宣告
-            4. 風格、命名、可以更好但沒錯的地方都不要回報。沒有把握的不要回報。
-            5. 有任何一個問題，verdict 就是 FAIL；沒有就是 PASS。
-          claude_args: |
-            --model claude-sonnet-5-5
-            --max-turns 30
-            --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*)"
-            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["PASS","FAIL"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"category":{"type":"string","enum":["bug","missed-update","scope","weakened-test","new-convention"]},"file":{"type":"string"},"line":{"type":"integer"},"detail":{"type":"string"}},"required":["category","file","detail"]}}},"required":["verdict","summary","findings"]}'
-      - name: 貼出審查結果，FAIL 時讓檢查失敗
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OUTPUT: ${{ steps.review.outputs.structured_output }}  # 用 env 傳，避免 Claude 的文字被當成指令執行
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          if [ -z "$OUTPUT" ]; then
-            echo "::error::Claude 審查沒有產生結果（API 錯誤或逾時），請到 Actions 按 Re-run"
-            exit 1
-          fi
-          {
-            echo "## Claude 審查：$(echo "$OUTPUT" | jq -r .verdict)"
-            echo
-            echo "$OUTPUT" | jq -r .summary
-            echo
-            echo "$OUTPUT" | jq -r '.findings[] | "- **\(.category)** `\(.file):\(.line // "?")` \(.detail)"'
-          } > review.md
-          gh pr comment "$PR" --body-file review.md
-          [ "$(echo "$OUTPUT" | jq -r .verdict)" = "PASS" ]
-
+  # ── 審查：這個工作會呼叫 AI，所以排在最後 ──────────────────────────────
   # Gemini 審查（詳見 docs/gemini-review-plan.md）：單次 REST API 呼叫，內建 5 順位免費模型自動 fallback 鏈。
-  # 影響分數（impact × likelihood）>= 6 才 FAIL；3-5 分只記錄不擋；<= 2 分過濾。
+  # 結論是 FAIL 就讓這個檢查失敗，main 的分支規則會擋住合併（檢查名稱 gemini-review 不可改）。
+  # 影響分數（impact × likelihood）：必修五類 >= 3、其他類 >= 6 就 FAIL；其他類 3-5 分只記錄不擋；<= 2 分過濾（ADR-167）。
   gemini-review:
     # 測試的三個工作都通過才審；有一個失敗，這個工作會被略過，不花 AI 費用
     needs: [backend, frontend, ui, draft-state]
@@ -275,11 +207,11 @@ jobs:
             gh pr edit "$PR_NUMBER" --add-label "needs-human-ui"
           fi
 
-      - name: Gemini 單次審查（>= 6 分阻擋）
+      - name: Gemini 單次審查（必修五類 >= 3 分、其他類 >= 6 分阻擋）
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          REVIEW_THRESHOLD: "6"
+          REVIEW_THRESHOLD: "6"  # 其他類的門檻；必修五類的 3 分寫在 gemini_review.py
           REVIEW_RULES_PATH: ".github/REVIEW_RULES.md"
         run: python3 scripts/gemini_review.py

@@ -1,6 +1,6 @@
 """獎學金說明（ADR-100 說明那條，docs/summary-plan.md）：2–3 句中文，每句附原文引用並核對三關。
 
-獨立的一步，不改抽取的提示詞；有自己的版本號（extracted["summary_from"]），改說明的提示詞只會重做說明。
+獨立的一步，不改抽取的提示詞；有自己的版本號（extracted["summary_from"]），改版後只有新抽的頁用新提示詞。
 """
 
 from typing import Any
@@ -22,6 +22,8 @@ from app.features.scholarships.verify import Verdicts
 
 SUMMARY_VERSION = "summary-2"  # 改提示詞就要改版本號；12-23：只寫這一筆獎學金（issue #162）
 CHECK_VERSION = "summary-check-2"
+# 這些版本寫的介紹都算數：改版只用在新抽的頁，現有的不自動重寫，避免約 300 次付費呼叫（issue #162）
+ACCEPTED_VERSIONS = ("summary-1", SUMMARY_VERSION)
 PROMPT = prompts.load(SUMMARY_VERSION)  # 文字在 backend/prompts/（ADR-088）
 CHECK_PROMPT = prompts.load(CHECK_VERSION)
 MAX_SENTENCES = 3
@@ -82,14 +84,14 @@ def needs_summary(row: Scholarship) -> bool:
     return (
         row.status != ScholarshipStatus.ARCHIVED
         and row.duplicate_of is None
-        and row.extracted.get("summary_from") != SUMMARY_VERSION
+        and row.extracted.get("summary_from") not in ACCEPTED_VERSIONS
         and "summary" not in (row.extracted.get("manual") or {})
     )
 
 
 def ensure_summary(session: Session, llm: StructuredLLM, row: Scholarship) -> bool:
-    """說明不是最新版本就讀這筆抽取用的快照原文、產生並核對，寫進 extracted；回傳有沒有呼叫 AI。"""
-    if row.extracted.get("summary_from") == SUMMARY_VERSION or row.source_id is None:
+    """還沒有說明就讀這筆抽取用的快照原文、產生並核對，寫進 extracted；回傳有沒有呼叫 AI。"""
+    if row.extracted.get("summary_from") in ACCEPTED_VERSIONS or row.source_id is None:
         return False
     # 放在函式裡匯入：extract 的補抽指令也會用到這個模組，放在檔案開頭會互相匯入
     from app.features.scholarships.extract import snapshot_text
@@ -107,14 +109,14 @@ def summarize_source(session: Session, llm: StructuredLLM, source_id: int) -> in
 
 
 def reusable_summary(old: dict[str, Any] | None, new_text: str) -> dict[str, Any]:
-    """重抽時沿用舊的獎學金說明（docs/slim-down-plan.md）：版本是最新、有通過核對的句子，
+    """重抽時沿用舊的獎學金說明（docs/slim-down-plan.md）：版本在 ACCEPTED_VERSIONS 裡、有通過核對的句子，
     而且每句通過核對的原文引用在新版網頁都還找得到，就原樣保留 summary 與 summary_from。"""
-    if not old or old.get("summary_from") != SUMMARY_VERSION:
+    if not old or old.get("summary_from") not in ACCEPTED_VERSIONS:
         return {}
     items = old.get("summary") or []
     supported = [s for s in items if s.get("status") == "supported" and s.get("evidence")]
     if not supported:
         return {}
     if all(quote_in_source(s["evidence"], new_text) or quote_in_table_text(s["evidence"], new_text) for s in supported):
-        return {"summary": items, "summary_from": SUMMARY_VERSION}
+        return {"summary": items, "summary_from": old["summary_from"]}
     return {}

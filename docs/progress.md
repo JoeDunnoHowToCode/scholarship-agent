@@ -136,4 +136,6 @@
 
 - PR 計畫外的改動由程式擋下（2026-12-22，issue #158，ADR-168）：`pr_policy.py` 新增 R7，計畫外的改動要附使用者同意的原句，且真的在 issue 裡、由 repo 擁有者寫的；Gemini 另外列出每項主要改動的 issue 原句由程式核對，目前只記錄、不擋合併。
 
+- AI 失敗不算網站抓不到（2026-12-23，issue #163）：Gemini 失敗的來源不再累計抓不到的天數，每日報告分開寫「AI 失敗 N」；每月花費上限用完的 429 會打開斷路器並通知，一般限速照舊重試。新增 `backend/scripts/clear_ai_failure_marks.py`（預設只列出、`--apply` 先備份、`--restore` 還原），試跑會清掉 60 個來源。**正式寫入待 PR 合併後在 main checkout 跑 `--apply`**。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

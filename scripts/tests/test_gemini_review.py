@@ -380,6 +380,32 @@ def test_change_without_a_real_issue_quote_is_a_scope_finding(quote: str | None)
     assert res.verdict == "PASS"
 
 
+# PR #159 審查時真的發生的兩筆誤報：issue #158 原文有反引號，AI 抄寫時漏掉了
+@pytest.mark.parametrize(
+    ("issue_text", "quote"),
+    [
+        (
+            "`scripts/pr_policy.py` 加一條規則：有列項目時，每項都要附使用者同意的原句，"
+            "程式確認那句真的在對應 issue 的內文或 repo 擁有者的留言裡，否則失敗。",
+            "scripts/pr_policy.py 加一條規則：有列項目時，每項都要附使用者同意的原句，"
+            "程式確認那句真的在對應 issue 的內文或 repo 擁有者的留言裡，否則失敗",
+        ),
+        (
+            "Gemini 要列出每項主要改動，並附上 issue 的原句；由程式確認原句真的存在（空白與換行差異不算）。"
+            "沒有原句或原句不存在，就列為 `scope` 問題。",
+            "Gemini 要列出每項主要改動，並附上 issue 的原句；由程式確認原句真的存在（空白與換行差異不算）。"
+            "沒有原句或原句不存在，就列為 scope 問題",
+        ),
+    ],
+)
+def test_quote_that_only_lost_its_backticks_still_counts(issue_text: str, quote: str) -> None:
+    # 反過來（AI 多加了反引號）也一樣
+    for source, copied in [(issue_text, quote), (quote, issue_text)]:
+        change = {"summary": "新增規則", "file": "x.py", "kind": "main", "issue_quote": copied}
+        payload = {"summary": "", "findings": [], "changes": [change]}
+        assert gemini_review.evaluate(payload, model="m", issue_texts=[source + "。"]).recorded == []
+
+
 def test_supporting_change_does_not_need_an_issue_quote() -> None:
     assert _review_change(None, kind="supporting").recorded == []
 

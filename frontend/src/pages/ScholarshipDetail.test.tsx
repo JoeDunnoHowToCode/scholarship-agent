@@ -164,7 +164,7 @@ test("原文引用：核對沒通過的直接放在那一項旁邊，其餘集�
     how_to_apply_evidence: "Master and PhD students may apply.", // 和學位是同一句：合併成一段
   });
   const eligibility = within(screen.getByRole("region", { name: "資格" }));
-  expect(eligibility.getByText(/AI 讀的結果和官網原文對不上/)).toBeTruthy();
+  expect(eligibility.getByText("附上的原文不足以確認這一項，請看下面的原文")).toBeTruthy();
   expect(eligibility.getByText(/Open to some nationalities/)).toBeTruthy();
   expect(eligibility.queryByText(/Master and PhD students/)).toBeNull();
 

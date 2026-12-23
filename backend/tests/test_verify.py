@@ -110,6 +110,15 @@ def test_the_nationality_claim_names_the_country_groups() -> None:
     assert verify.claims(groups_draft)["nationality"] == ("listed CH, EU", "EU and Swiss citizens")
 
 
+def test_the_deadline_claim_names_the_country_groups_too() -> None:
+    # issue #149：id 93 的截止日只給歐盟學生，AI 填的是群組代號；以前送去核對的值只有「listed」，看不出是誰
+    window = WindowDraft(label=None, intake=None, opens_year=None, opens_month=None, opens_day=None,
+                         closes_year=2027, closes_month=5, closes_day=31, closes_time=None, timezone=None,
+                         nationality_scope="listed", nationalities=["CH"], nationality_groups=["EU"], funding="any",
+                         evidence="Deadline is May 31, 2027 for al EU students")
+    assert verify.window_value(window) == "2027-05-31（適用國籍：listed CH, EU；申請類型：any）"
+
+
 def test_not_scholarship_is_judged_by_the_ai_check_too() -> None:
     # A2 C（ADR-107）：11-16 重抽時，引用在原文裡卻判錯的有好幾個（只說這一屆沒有、講的是學費）；
     # 「不是獎學金」也交給核對的 AI：引用要撐得起「完全不提供任何獎學金，不是只有這一屆沒有」
@@ -209,3 +218,53 @@ def test_category_degree_issues_can_be_checked_without_the_page_source() -> None
     assert verify.category_degree_issues(["master"], entry, None, multiple=True) == []  # 碩士班的入學條件句
     assert verify.category_degree_issues(["master"], slogan, taught, multiple=True) == ["degree_not_in_quote:master"]  # id 7
     assert verify.category_degree_issues(["master"], slogan, taught, multiple=False) == []  # 只有一類才能借用整個獎學金的
+
+
+def test_failed_checks_keep_the_reason_and_the_original_answer_but_visitors_never_see_them() -> None:
+    # issue #149：沒過的理由和被改成 unclear 前的答案以前都丟掉，事後查不出 AI 為什麼判錯
+    from app.features.scholarships import api
+    from app.features.scholarships.models import Scholarship
+    from app.features.scholarships.verify import ClaimVerdict, Verdicts
+    from app.shared.db import SessionLocal
+
+    quote = "Be an international fee paying student and complete the application form below"
+
+    class Judge:
+        """學位通過；國籍沒過並說明理由；申請方式沒有回答。"""
+
+        def extract(self, prompt: str, schema: type[Any]) -> Any:
+            return Verdicts(verdicts=[
+                ClaimVerdict(claim="nationality", supported=False, reason="只寫學費身分，沒寫國籍"),
+                ClaimVerdict(claim="degrees", supported=True, reason="寫明碩士"),
+            ])
+
+    scholarship = draft([], "Master programme").model_copy(update={
+        "degrees": ["master"], "nationality_scope": "excluded", "nationality_groups": ["GB"],
+        "nationality_evidence": quote, "how_to_apply": "separate", "how_to_apply_evidence": quote,
+        "offered": "yes", "offered_evidence": None,
+    })
+    status = verify.verify(Judge(), scholarship, f"Master programme. {quote}.", [])
+
+    # AI 判斷沒過的才有理由；通過的、程式就能判斷的（狀態本身就是原因）不另外寫
+    assert status.get("reasons") == {"nationality": "只寫學費身分，沒寫國籍", "how_to_apply": "核對的 AI 沒有回答這一項"}
+    assert status.get("original") == {
+        "nationality": {"scope": "excluded", "nationalities": [], "groups": ["GB"]},
+        "offered": "yes",
+        "how_to_apply": "separate",
+    }
+
+    # 訪客的詳細頁 API 不回傳理由與原答案（測試資料庫，交易裡跑完就復原）
+    with SessionLocal() as session:
+        row = Scholarship(name="Test reasons", countries=["GB"], degrees=["master"], nationality_scope="unclear",
+                          nationalities=[], extracted={"verification": status})
+        session.add(row)
+        session.flush()
+        shown = api.read_scholarship(row.id, session).model_dump_json()
+        session.rollback()
+    assert "只寫學費身分" not in shown and "separate" not in shown
+
+
+def test_passed_checks_store_no_reasons_or_original_answers() -> None:
+    # 全部通過或沒有值時不多存欄位
+    status = verify.verify(NoCallLLM(), draft([], None).model_copy(update={"degrees": []}), "text", [])
+    assert "reasons" not in status and "original" not in status

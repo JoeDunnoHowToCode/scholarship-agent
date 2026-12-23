@@ -297,20 +297,8 @@ def save_cycles(
         row.status = ScholarshipStatus.ACTIVE
 
 
-def save(
-    session: Session,
-    source: Source,
-    draft: ScholarshipDraft,
-    extracted: dict[str, Any],
-    snapshot_id: int | None,
-    key: str = MAIN_KEY,
-) -> Scholarship:
-    """獎學金以 source_id 找同一筆更新；類別、文件清單、申請期整批重寫，變更紀錄一起寫（同一個交易）。"""
-    row = session.scalars(main_of(source.id)).first() if key == MAIN_KEY else find_other(session, source.id, key)
-    old = dict(row.extracted) if row is not None else None
-    if row is None:
-        row = Scholarship(source_id=source.id, key=key)
-        session.add(row)
+def write_columns(row: Scholarship, draft: ScholarshipDraft, extracted: dict[str, Any]) -> None:
+    """抽取結果寫進 scholarships 的欄位；重抽和人工修正（scripts/apply_manual.py）共用。"""
     row.name = draft.name
     row.provider = draft.provider
     row.countries = draft.countries
@@ -327,34 +315,13 @@ def save(
     row.other_eligibility = draft.other_eligibility
     row.requires_admission = draft.requires_admission
     row.how_to_apply = draft.how_to_apply  # ADR-119：取代 requires_admission
-    # 目錄來的學程網址是首頁：連到 AI 挑的第一個子頁（ADR-113）；agent 找到的網址本身就是獎學金頁
-    row.official_url = source.picked_urls[0] if source.discovery == Discovery.CATALOGUE and source.picked_urls else source.url
     if url := (extracted.get("manual") or {}).get("official_url"):
         row.official_url = url["value"]  # 人工指定的優先（issue #162）
-    row.last_verified_at = datetime.now(UTC)
     row.extracted = extracted  # JSONB 整個重新指定
-    session.flush()  # 先拿到 id，類別與文件才能指向它
 
-    # 變更紀錄（ADR-020）：原文真的變了才寫；只因提示詞或模型改版而重抽的不寫（「Claude 自行決定」第 12 點）
-    if old is not None and old.get("meta", {}).get("snapshots") != extracted["meta"]["snapshots"]:
-        # ADR-064：會推播的欄位（截止日、國籍、學位）要核對新舊兩版原文，官網真的改了才寫
-        old_text = snapshot_text(session, source.id, old.get("meta", {}).get("snapshots") or [])
-        new_text = snapshot_text(session, source.id, extracted["meta"]["snapshots"])
-        for change in changes.diff_important(old, extracted):
-            if change.field in changes.QUOTE_KEYS and not changes.website_changed(
-                change.field, old, extracted, old_text, new_text
-            ):
-                continue  # 只是 AI 這次挑了不同的句子，官網這部分沒改
-            session.add(
-                Change(
-                    scholarship_id=row.id,
-                    field=change.field,
-                    old_value=change.old,
-                    new_value=change.new,
-                    changed_at=datetime.now(UTC),
-                    snapshot_id=snapshot_id,
-                )
-            )
+
+def write_children(session: Session, row: Scholarship, draft: ScholarshipDraft, extracted: dict[str, Any]) -> None:
+    """申請期、類別、文件清單整批重寫；重抽和人工修正共用。"""
     save_cycles(
         session, row, draft.windows, extracted["verification"]["deadlines"], draft.offered, draft.how_to_apply
     )
@@ -389,6 +356,49 @@ def save(
                 evidence=r.evidence,
             )
         )
+
+
+def save(
+    session: Session,
+    source: Source,
+    draft: ScholarshipDraft,
+    extracted: dict[str, Any],
+    snapshot_id: int | None,
+    key: str = MAIN_KEY,
+) -> Scholarship:
+    """獎學金以 source_id 找同一筆更新；類別、文件清單、申請期整批重寫，變更紀錄一起寫（同一個交易）。"""
+    row = session.scalars(main_of(source.id)).first() if key == MAIN_KEY else find_other(session, source.id, key)
+    old = dict(row.extracted) if row is not None else None
+    if row is None:
+        row = Scholarship(source_id=source.id, key=key)
+        session.add(row)
+    # 目錄來的學程網址是首頁：連到 AI 挑的第一個子頁（ADR-113）；agent 找到的網址本身就是獎學金頁
+    row.official_url = source.picked_urls[0] if source.discovery == Discovery.CATALOGUE and source.picked_urls else source.url
+    row.last_verified_at = datetime.now(UTC)
+    write_columns(row, draft, extracted)
+    session.flush()  # 先拿到 id，類別與文件才能指向它
+
+    # 變更紀錄（ADR-020）：原文真的變了才寫；只因提示詞或模型改版而重抽的不寫（「Claude 自行決定」第 12 點）
+    if old is not None and old.get("meta", {}).get("snapshots") != extracted["meta"]["snapshots"]:
+        # ADR-064：會推播的欄位（截止日、國籍、學位）要核對新舊兩版原文，官網真的改了才寫
+        old_text = snapshot_text(session, source.id, old.get("meta", {}).get("snapshots") or [])
+        new_text = snapshot_text(session, source.id, extracted["meta"]["snapshots"])
+        for change in changes.diff_important(old, extracted):
+            if change.field in changes.QUOTE_KEYS and not changes.website_changed(
+                change.field, old, extracted, old_text, new_text
+            ):
+                continue  # 只是 AI 這次挑了不同的句子，官網這部分沒改
+            session.add(
+                Change(
+                    scholarship_id=row.id,
+                    field=change.field,
+                    old_value=change.old,
+                    new_value=change.new,
+                    changed_at=datetime.now(UTC),
+                    snapshot_id=snapshot_id,
+                )
+            )
+    write_children(session, row, draft, extracted)
     scope.fill_one(session, row, source)  # 新卡判斷「綁在哪」（issue #108）；已判過的不動
     return row
 

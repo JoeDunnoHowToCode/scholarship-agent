@@ -18,6 +18,7 @@ from app.features.scholarships.extract import (
 )
 from app.features.scholarships.models import Cycle, Scholarship
 from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
+from app.features.scholarships.summary import needs_summary
 from app.features.sources.models import Snapshot, Source, SourceKind
 from app.shared.db import SessionLocal
 from tests.test_extract_build import DRAFT, FakeLLM
@@ -179,3 +180,13 @@ def test_the_amount_backfill_leaves_corrected_amounts_alone(session: Session, tm
     assert not needs_amounts(row)
     row.extracted = {**row.extracted, "manual": {}}
     assert needs_amounts(row)
+
+
+
+def test_a_corrected_summary_is_never_rewritten_by_the_ai(session: Session, tmp_path: Path) -> None:
+    text = {"text": "每月 1,400 歐元。", "evidence": GRANT}
+    source, row = corrected(session, tmp_path, {"summary": {"value": [text], "evidence": [GRANT], "at": "2026-12-23"}})
+    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    assert row.extracted["summary"] == [{**text, "status": "supported"}]
+    row.extracted = {**row.extracted, "summary_from": "summary-0"}  # 之後介紹的提示詞改版
+    assert not needs_summary(row)

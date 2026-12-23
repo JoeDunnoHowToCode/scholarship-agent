@@ -117,7 +117,8 @@ def test_the_summary_is_about_this_scholarship_only(tmp_path: Path) -> None:
         row = scholarship(session, tmp_path)
         page = tmp_path / "page.html"
         page.write_text(f"<p>{TEXT}</p><h2>Solidarity Grant</h2><p>Students receive 310 EUR per month.</p>", encoding="utf-8")
-        money = {"value": 1400, "currency": "EUR", "period": "month", "kind": "living_allowance", "applies_to": None}
+        money = {"value": 1400, "currency": "EUR", "period": "month", "kind": "living_allowance", "applies_to": None,
+                 "evidence": TEXT}
         row.extracted = {**row.extracted, "amounts": [money, {**money, "value": 310}],
                          "verification": {"amounts": ["supported", "not_supported"]}}
         summary.ensure_summary(session, TwoAwards(), row)

@@ -8,7 +8,7 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -196,6 +196,7 @@ class ReviewResult:
     ignored_count: int
     verdict: Literal["PASS", "FAIL"]
     model: str
+    changes: list[dict[str, Any]] = field(default_factory=list)  # AI 列的每項改動與 issue 原句
 
 
 # 對應原本 Claude 審查的五類（ADR-167）：是真的問題就要修，3 分以上就擋，不等到一般門檻 6 分
@@ -294,6 +295,7 @@ def evaluate(
         ignored_count=ignored_count,
         verdict=verdict,
         model=model,
+        changes=payload["changes"] if issue_texts else [],
     )
 
 
@@ -322,6 +324,13 @@ def format_comment(result: ReviewResult, threshold: int = 6) -> str:
     if result.recorded:
         lines += ["", "### 觀察紀錄（不擋合併）"]
         lines += [_format_finding(f) for f in result.recorded]
+
+    if result.changes:
+        lines += ["", "### 改動對照 issue（AI 列的，只供觀察）"]
+        for c in result.changes:
+            quote = " ".join(str(c.get("issue_quote") or "").split())
+            source = f"「{quote}」" if quote else "沒有附原句"
+            lines.append(f"- [{c.get('kind')}] {c.get('summary')}（`{c.get('file')}`）：{source}")
 
     return "\n".join(lines) + "\n"
 

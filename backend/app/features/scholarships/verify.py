@@ -173,13 +173,24 @@ def other_issues(draft: ScholarshipDraft, source: str) -> list[str]:
     return issues
 
 
-def award_claims(draft: ScholarshipDraft, amount_statuses: Sequence[str]) -> dict[str, tuple[str, str]]:
-    """要問「是不是這一筆獎學金的」的項目（issue #162）：程式核對通過、會顯示的金額。"""
+def award_claims(
+    draft: ScholarshipDraft, amount_statuses: Sequence[str], windows: Sequence[int]
+) -> dict[str, tuple[str, str]]:
+    """要問「是不是這一筆獎學金的」的項目（issue #162）：程式核對通過、會顯示的金額，和 windows 列出的第幾個截止日。"""
     found: dict[str, tuple[str, str]] = {}
     for index, (amount, status) in enumerate(zip(draft.amounts, amount_statuses, strict=True)):
         if status == "supported" and amount.for_this and amount.evidence:
             value = amounts.describe([{**amount.model_dump(), "status": status}])
             found[f"award_amount:{index}"] = (value or "", amount.evidence)
+    how = "" if draft.how_to_apply == "unclear" else f"；{HOW_TO_APPLY_CLAIMS[draft.how_to_apply]}"
+    for index in windows:
+        window = draft.windows[index]
+        if window.kind not in ("scholarship", "admission_only"):
+            continue  # 補件、繳費這些不會變成申請期（ADR-105）
+        year = f"{window.closes_year} 年 " if window.closes_year else ""
+        label = f"（{window.label}）" if window.label else ""
+        value = f"{year}{window.closes_month} 月 {window.closes_day} 日截止{label}{how}"
+        found[f"award_deadline:{index}"] = (value, window.evidence or "")
     return found
 
 
@@ -232,7 +243,15 @@ def verify(
             to_ask[field] = (value, evidence)
     # 金額先用程式核對引用與數字（docs/day-09.md「Claude 自行決定」第 21 點），通過的再問是不是這一筆的
     amount_statuses = [amounts.amount_status(a, source) for a in draft.amounts]
-    to_ask |= award_claims(draft, amount_statuses)
+    # 只有月日的截止日程式會推算年份後顯示（ADR-110），引用在原文裡的也要問
+    dated = [
+        i for i, w in enumerate(draft.windows)
+        if f"deadline:{i}" in to_ask or (
+            status[f"deadline:{i}"] == "incomplete" and w.closes_month and w.closes_day and w.evidence
+            and (quote_in_source(w.evidence, source) or quote_in_table_text(w.evidence, source))
+        )
+    ]
+    to_ask |= award_claims(draft, amount_statuses, dated)
     reasons: dict[str, str] = {}
     if to_ask:
         # 第三關：只把需要判斷的項目一次問完；AI 沒回答到的項目算不支持

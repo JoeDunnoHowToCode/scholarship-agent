@@ -8,7 +8,7 @@
 import logging
 import re
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -414,9 +414,9 @@ def unseen_scholarship_ids(session: Session, scholarship_ids: list[int], today: 
 
 
 def award_type_of(extracted: dict[str, Any]) -> AwardType | None:
-    """人工標記的類型（extracted["manual"]["award_type"]）；沒有標記就是一般獎學金。"""
-    value: AwardType | None = extracted.get("manual", {}).get("award_type", {}).get("value")
-    return value
+    """人工標記的類型（extracted["manual"]["award_type"]）；沒有標記或不認得的值，都當成一般獎學金。"""
+    value = extracted.get("manual", {}).get("award_type", {}).get("value")
+    return value if value in get_args(AwardType) else None
 
 
 def tie_owner(row: Scholarship, programme_name: str | None) -> str | None:

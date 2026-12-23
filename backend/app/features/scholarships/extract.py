@@ -792,8 +792,8 @@ def recheck_amounts() -> None:
         checked = changed = 0
         for row in rows:
             items = row.extracted.get("amounts")
-            if not items or row.source_id is None:
-                continue  # 第 9 天改版前抽的，還沒有金額清單
+            if not items or row.source_id is None or "amounts" in (row.extracted.get("manual") or {}):
+                continue  # 第 9 天改版前抽的，還沒有金額清單；人工修正的金額不重新核對（issue #162）
             raw = snapshot_text(session, row.source_id, row.extracted["meta"]["snapshots"])
             statuses = [amounts.amount_status(AmountDraft.model_validate(item), raw) for item in items]
             checked += 1
@@ -841,6 +841,10 @@ def recheck_rules(session: Session, source_ids: list[int] | None = None) -> tupl
             "amount": amounts.describe(items),
             "verification": {**old["verification"], "amounts": statuses, "deadlines": deadlines},
         }
+        # 人工修正的欄位不套程式規則（issue #162）：例如人查過屆別才補上的年份
+        _, new = manual.overlay(ScholarshipDraft.model_validate(new), new, old.get("manual") or {})
+        windows = [WindowDraft.model_validate(w) for w in new.get("windows", [])]
+        deadlines = new["verification"]["deadlines"]
         if new != old:
             changed += 1
             row.extracted = new  # JSONB 整個重新指定

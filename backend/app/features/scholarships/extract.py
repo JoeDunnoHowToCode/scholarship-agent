@@ -808,7 +808,11 @@ def recheck_amounts() -> None:
             if not items or row.source_id is None or "amounts" in (row.extracted.get("manual") or {}):
                 continue  # 第 9 天改版前抽的，還沒有金額清單；人工修正的金額不重新核對（issue #162）
             raw = snapshot_text(session, row.source_id, row.extracted["meta"]["snapshots"])
-            statuses = [amounts.amount_status(AmountDraft.model_validate(item), raw) for item in items]
+            others = row.extracted["verification"].get("other_award", [])  # AI 判斷過不是這一筆的錢，不改回通過
+            statuses = [
+                "not_supported" if f"amount:{i}" in others else amounts.amount_status(AmountDraft.model_validate(item), raw)
+                for i, item in enumerate(items)
+            ]
             checked += 1
             if statuses == row.extracted["verification"].get("amounts"):
                 continue
@@ -840,6 +844,13 @@ def recheck_rules(session: Session, source_ids: list[int] | None = None) -> tupl
         cleaned = merge.clean_amounts(saved)
         raw = snapshot_text(session, row.source_id, old["meta"]["snapshots"]) if cleaned else ""
         statuses = [amounts.amount_status(a, raw) for a in cleaned]
+        # AI 判斷過不是這一筆的錢（issue #162）：程式看不出歸屬，照舊標沒通過；去重後換成新的順序
+        others = old["verification"].get("other_award", [])
+        foreign = [i for i, a in enumerate(cleaned) if any(
+            f"amount:{n}" in others and s.model_copy(update={"applies_to": a.applies_to}) == a for n, s in enumerate(saved)
+        )]
+        statuses = ["not_supported" if i in foreign else s for i, s in enumerate(statuses)]
+        others = [o for o in others if not o.startswith("amount:")] + [f"amount:{i}" for i in foreign]
         items = [{**a.model_dump(mode="json"), "status": s} for a, s in zip(cleaned, statuses, strict=True)]
         # 截止日：程式檢查排在「沒值、沒引用、各節說法不同」之後（和 verify.verify 的順序一樣）
         deadlines = [
@@ -852,7 +863,8 @@ def recheck_rules(session: Session, source_ids: list[int] | None = None) -> tupl
             # 留下的金額沿用原本存的那筆（不重新產生，格式和當初抽取存的一樣）；核對結果放在 verification
             "amounts": [stored(kept, old.get("amounts", []), saved) for kept in cleaned],
             "amount": amounts.describe(items),
-            "verification": {**old["verification"], "amounts": statuses, "deadlines": deadlines},
+            "verification": {**old["verification"], "amounts": statuses, "deadlines": deadlines,
+                             **({"other_award": others} if others else {})},
         }
         # 人工修正的欄位不套程式規則（issue #162）：例如人查過屆別才補上的年份
         if entries := old.get("manual"):

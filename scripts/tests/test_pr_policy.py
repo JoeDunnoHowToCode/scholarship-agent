@@ -187,6 +187,16 @@ def test_r5_fails_when_pr_template_is_left_unfilled() -> None:
     assert any(f.startswith("R5") for f in check(pr, AUTHORIZED))
 
 
+def test_r5_passes_when_fields_are_filled_and_template_comments_remain() -> None:
+    body = PR_TEMPLATE + (
+        "\n- 在哪裡看：對話貼圖（2 張）\n"
+        "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+        "- 內容：列表頁改版前後\n"
+    )
+    pr = PullRequest(body=body, changed_files=["frontend/src/index.css"])
+    assert not any(f.startswith("R5") for f in check(pr, AUTHORIZED))
+
+
 def test_r5_ignores_backend_only_changes() -> None:
     pr = PullRequest(body="Closes #7", changed_files=["backend/app/main.py"])
     assert not any(f.startswith("R5") for f in check(pr, AUTHORIZED))

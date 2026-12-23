@@ -45,7 +45,7 @@
 - 提示詞有版本號；改提示詞必須同步改版號（為快取鍵一部分）。
 - 截止時間以 UTC 儲存，同時保留原始時區。
 - RQ 背景工作必須冪等：寫入前先以網址與內容雜湊檢查。
-- Alembic 自動產生的遷移腳本須先人工讀過再套用（欄位改名易誤判為刪後新增）。
+- Alembic 自動產生的遷移腳本須先人工讀過再套用（欄位改名易誤判為刪後新增）。worktree 裡只能套用到另開的測試資料庫（例如 `scholar_t<issue 編號>`，用 `DATABASE_URL` 指定）；真實資料庫等 PR 合併後，在 main checkout 套用（ADR-166）。
 - 秘密放 `backend/.env`（不進 git）；`backend/data/snapshots/` 不進 git。
 
 ## 常用指令

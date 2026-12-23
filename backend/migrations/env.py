@@ -1,7 +1,9 @@
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from alembic.util import CommandError
+from sqlalchemy import engine_from_config, make_url, pool
 
 from app.features.auth import models as auth_models
 from app.features.costs import models as cost_models  # noqa: F401
@@ -43,6 +45,29 @@ target_metadata = Base.metadata
 # ... etc.
 
 
+def block_real_db_in_worktree() -> None:
+    """worktree 裡不准改本機真實資料庫 scholar（ADR-166）：main 還在用舊欄位，先改會讓它壞掉。"""
+    # git worktree 的 .git 是檔案；main checkout 與 CI 的 .git 是資料夾
+    in_worktree = (Path(__file__).resolve().parents[2] / ".git").is_file()
+    url = make_url(settings.database_url)
+    # 沒寫主機時，PostgreSQL 會連本機
+    is_real_db = url.database == "scholar" and url.host in (None, "localhost", "127.0.0.1", "::1")
+    if not (in_worktree and is_real_db):
+        return
+    try:
+        context.get_revision_argument()
+    except KeyError:
+        return  # 只有 upgrade、downgrade、stamp 帶目標版本；沒有的（例如 current）不會改資料表
+    raise CommandError(
+        "worktree 不能對本機真實資料庫 scholar 套用遷移（ADR-166）。\n"
+        "請改用另開的測試資料庫（<編號> 換成 issue 編號），在 backend/ 執行：\n"
+        "  docker compose -p scholarship-agent exec postgres createdb -U scholar scholar_t<編號>\n"
+        "  DATABASE_URL=postgresql+psycopg://scholar:scholar@localhost:5432/scholar_t<編號>"
+        " uv run alembic upgrade head\n"
+        "真實資料庫等 PR 合併後，在 main checkout 套用。"
+    )
+
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode.
 
@@ -74,6 +99,7 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    block_real_db_in_worktree()
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

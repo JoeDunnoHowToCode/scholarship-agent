@@ -810,6 +810,11 @@
 - 理由：同一個領域有 773 種寫法，搜「AI」用子字串比對會配到 sustainable、waiver（53 筆只有約 10 筆相關）；用程式算不花 AI 費用，改錯只要改規則、不用重抽或還原資料
 - 後果：分類要新增、改名、拆併時先問使用者；`fields` 是空的獎學金（多半不限科系）用分類搜不到，以前靠學校名稱碰巧配到的（例如搜「經濟」配到倫敦政經學院）也不再出現；搜「設計」會列出整個人文與藝術類；「還沒分類的寫法」API 照 ADR-154 回 401／403
 
+### ADR-166 遷移等 PR 合併後才能套用到真實資料庫，worktree 裡由程式擋下（issue #143，使用者 2026-12-22 同意，原話「補防線然後之前的交接可以先做B試試看」）
+- 決定：worktree 裡只能把遷移套用到另開的測試資料庫（例如 `scholar_t<issue 編號>`，用 `DATABASE_URL` 指定）；本機真實資料庫 `scholar` 等 PR 合併後，在 main checkout 套用。`backend/migrations/env.py` 在 worktree（repo 根目錄的 `.git` 是檔案）裡連到本機 `scholar` 時，擋下 upgrade、downgrade、stamp 並說明怎麼改用測試資料庫；`current`、`heads` 等唯讀指令照常
+- 理由：每個 worktree 預設都連同一個 `scholar`。2026-12-22 #142 還沒合併，worktree 就先刪了欄位，`main` 上的 API 還在讀那個欄位，因此回 500。只寫規則靠人記得，所以同時由程式擋
+- 後果：(1) worktree 要測遷移得先開測試資料庫，做完自己刪掉；(2) 合併後要記得在 main checkout 跑 `alembic upgrade head`；(3) 只擋 alembic 指令、只認本機的 `scholar`，直接用 SQL 改資料庫或連雲端資料庫不在保護範圍；main checkout 切到未合併的分支時也不會擋
+
 ### ADR-167 PR 審查只用 Gemini，並搬入 Claude 的擋合併標準（issue #156，使用者 2026-12-22 選 B，修改 ADR-160）
 - 決定：`ci.yml` 移除 `claude-review`，`main` 的必過檢查改成 `gemini-review`（名稱不可改）。`scope`、`missed-update`、`new-convention`、`correctness`、`weakened-test` 這五類對應 Claude 原本的五類，影響分數 ≥ 3 就擋合併；其他類照舊 ≥ 6 才擋。`weakened-test`（弱化既有測試）從 `verification-gap` 拆成獨立一類。純 `.md` PR 除了 `security` 都不擋，這點不變。準則與提示詞寫明 finding 只能是需要修改的問題，稱讚不算
 - 理由：Claude 審查從 2026-12-22 起一呼叫就失敗，必過檢查會擋住所有 PR。Gemini 的準則本來就看同樣的問題，差別在 Claude 有任何問題就 FAIL，Gemini 要 6 分；#147、#154 就是 Gemini 有看到但只給 4 分而放行

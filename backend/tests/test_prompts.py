@@ -1,6 +1,9 @@
 """提示詞放在檔案裡（ADR-088）：搬過去之後，送給 AI 的文字必須一字不差。"""
 
+import difflib
 import hashlib
+import re
+from itertools import pairwise
 
 import pytest
 
@@ -62,6 +65,57 @@ def test_modules_use_the_file_matching_their_version() -> None:
     ]
     for version, text in pairs:
         assert text == prompts.load(version), version
+
+
+def prompt_versions() -> dict[str, list[int]]:
+    """每種提示詞有哪些版號，由小到大，例如 {"extract": [12, 13, 14]}。"""
+    versions: dict[str, list[int]] = {}
+    for path in prompts.PROMPTS_DIR.glob("*/*.md"):
+        versions.setdefault(path.parent.name, []).append(int(path.stem))
+    return {name: sorted(numbers) for name, numbers in versions.items()}
+
+
+def test_prompt_versions_have_no_gaps() -> None:
+    # 舊版要留著（ADR-088）：中間缺號代表有一版被刪掉了（#142 刪過 extract/14.md）
+    for name, numbers in prompt_versions().items():
+        missing = set(range(numbers[0], numbers[-1] + 1)) - set(numbers)
+        assert not missing, f"{name} 缺少版號 {sorted(missing)}"
+
+
+def shared_ratio(old: tuple[str, int], new: tuple[str, int]) -> float:
+    """兩份提示詞相同的行數，除以比較短那一份的行數（1.0 代表短的那份整份都在長的裡面）。
+
+    用短的那份當分母，檔案大幅加長或縮短時分數才不會跟著掉；
+    空行和只有變數的行（例如 {text}）每種提示詞都有，不能算相同。
+    """
+    # 直接讀檔，不用 prompts.load：它會記住載入過的版本，影響 identify 的測試
+    before, after = (
+        [
+            line
+            for line in (prompts.PROMPTS_DIR / name / f"{number}.md").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not re.fullmatch(r"\{\w+\}", line.strip())
+        ]
+        for name, number in (old, new)
+    )
+    blocks = difflib.SequenceMatcher(None, before, after).get_matching_blocks()
+    return sum(block.size for block in blocks) / min(len(before), len(after))
+
+
+# 2026-12-23 實測：正常改版最低 0.50（verify 5→6、agent-university 1→2），#142 放錯的那次是 0。
+# extract 和 section 共用很多規則，這兩種互相放錯時分數也很高，這個檢查抓不到
+MIN_SHARED = 0.4
+
+
+def test_each_prompt_version_resembles_the_previous_one() -> None:
+    for name, numbers in prompt_versions().items():
+        for old, new in pairwise(numbers):
+            ratio = shared_ratio((name, old), (name, new))
+            assert ratio >= MIN_SHARED, f"{name}-{new} 和 {name}-{old} 只有 {ratio:.2f} 相同，內容可能放錯檔"
+
+
+def test_misplaced_prompt_is_caught() -> None:
+    # #142 真的發生過：把 extract/13.md 的內容放進 outline/14.md，等於拿它和 outline/13.md 比
+    assert shared_ratio(("outline", 13), ("extract", 13)) < MIN_SHARED
 
 
 def test_verify_uses_version_6_and_version_5_stays_for_comparison() -> None:

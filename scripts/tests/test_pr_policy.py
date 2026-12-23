@@ -228,3 +228,84 @@ def test_r6_passes_for_english_prefix_with_chinese_description() -> None:
     ):
         pr = PullRequest(body="Closes #7", title=title)
         assert not any(f.startswith("R6") for f in check(pr, AUTHORIZED))
+
+
+# R7：計畫外的改動要有使用者同意的原句，而且那句真的在 issue 裡（#158）
+OWNER = "repo-owner"
+
+
+def _extra(section_text: str, before: str = "") -> PullRequest:
+    return PullRequest(body=f"Closes #7\n\n{before}\n\n## 計畫外的改動\n{section_text}\n\n## 驗證\n通過\n")
+
+
+def _r7(pr: PullRequest, issue: Issue) -> list[str]:
+    return [f for f in check(pr, issue) if f.startswith("R7")]
+
+
+def test_r7_fails_when_an_extra_change_has_no_approval() -> None:
+    pr = _extra("- 截止日多送國家群組\n")
+    assert _r7(pr, AUTHORIZED)
+
+
+def test_r7_passes_when_there_is_no_extra_change() -> None:
+    assert _r7(_extra("<!-- 沒有就寫「無」 -->\n無"), AUTHORIZED) == []
+
+
+def _issue(body: str = "", comments: list[tuple[str, str]] | None = None, author: str = OWNER) -> Issue:
+    from pr_policy import Comment
+
+    return Issue(
+        number=7,
+        body=body,
+        labels=["from-plan"],
+        author=author,
+        owner=OWNER,
+        comments=[Comment(author=who, body=text) for who, text in comments or []],
+    )
+
+
+APPROVED_EXTRA = "- 截止日多送國家群組\n  使用者同意：「做，154 同意」"
+
+
+def test_r7_passes_when_the_approval_is_in_the_issue_or_an_owner_comment() -> None:
+    assert _r7(_extra(APPROVED_EXTRA), _issue(body="使用者原話：「做，154\n同意」")) == []
+    assert _r7(_extra(APPROVED_EXTRA), _issue(comments=[(OWNER, "做，154 同意")])) == []
+
+
+def test_r7_fails_when_the_quoted_approval_does_not_exist() -> None:
+    assert _r7(_extra(APPROVED_EXTRA), _issue(body="## 目標\n修正核對規則"))
+
+
+def test_r7_ignores_text_written_by_strangers() -> None:
+    # repo 是公開的，任何人都能留言或開 issue
+    assert _r7(_extra(APPROVED_EXTRA), _issue(comments=[("stranger", "做，154 同意")]))
+    assert _r7(_extra(APPROVED_EXTRA), _issue(body="做，154 同意", author="stranger"))
+
+
+def test_r7_rejects_a_quote_too_short_to_prove_anything() -> None:
+    # 「做」在「## 做法」裡就找得到，不能算同意
+    assert _r7(_extra("- 多改一項；使用者同意：「做」"), _issue(body="## 做法\n改規則"))
+
+
+def test_r7_fails_when_an_extra_change_is_only_mentioned_elsewhere() -> None:
+    mention = "- **計畫外補的一項**：截止日送去核對的值帶上國家群組"
+    assert _r7(_extra("無", before=mention), AUTHORIZED)
+    # 舊 PR 沒有這個欄位也一樣（#154 就是這種寫法）
+    assert _r7(PullRequest(body=f"Closes #7\n\n{mention}"), AUTHORIZED)
+
+
+def test_r7_fails_when_the_section_appears_more_than_once() -> None:
+    # 只看第一段的話，第一段寫「無」、第二段才列出來就會通過
+    pr = _extra("無\n\n## 計畫外的改動\n- 截止日多送國家群組\n")
+    assert any("2 次" in f for f in _r7(pr, AUTHORIZED))
+
+
+def test_r7_allows_open_prs_without_the_section_and_mentions_in_code() -> None:
+    assert _r7(PullRequest(body="Closes #7\n\n修好排序"), AUTHORIZED) == []
+    # 討論這條規則本身時，用 `…` 或程式碼區塊包起來就不算
+    assert _r7(_extra("無", before="新增 `計畫外的改動` 欄位\n```\n計畫外\n```"), AUTHORIZED) == []
+
+
+def test_r7_allows_details_elsewhere_once_the_change_is_declared_and_approved() -> None:
+    pr = _extra(APPROVED_EXTRA, before="計畫外補的一項：截止日")
+    assert _r7(pr, _issue(body="做，154 同意")) == []

@@ -328,22 +328,25 @@ def outcome_of(source_id: int, is_failed: bool, exc_string: str | None, value: o
     return source_id, False, ""
 
 
-def result_key(is_failed: bool, value: object) -> str:
-    """每日報告要數的結果代碼；今天算失敗的一律是 failed。"""
+def result_key(is_failed: bool, value: object, exc_string: str | None = None) -> str:
+    """每日報告要數的結果代碼；AI 失敗是 ai_failed，其他今天算失敗的一律是 failed。"""
+    if is_failed and is_ai_failure(exc_string):
+        return "ai_failed"
     if is_failed or (isinstance(value, dict) and value.get("result") == "unreachable"):
         return "failed"
     return str(value["result"]) if isinstance(value, dict) else "unknown"
 
 
 def summarize_dependencies() -> dict[str, int]:
-    """收尾時數一數：今天每個來源的工作各是什麼結果；重試後仍失敗的算 failed。"""
+    """收尾時數一數：今天每個來源的工作各是什麼結果；重試後仍失敗的算 failed（AI 失敗算 ai_failed）。"""
     job = get_current_job()
     counts: Counter[str] = Counter()
     if job is None:
         return {}
     for dependency in job.fetch_dependencies():
+        result = dependency.latest_result() if dependency.is_failed else None
         value = None if dependency.is_failed else dependency.return_value()
-        counts[result_key(dependency.is_failed, value)] += 1
+        counts[result_key(dependency.is_failed, value, result.exc_string if result is not None else None)] += 1
     return dict(counts)
 
 

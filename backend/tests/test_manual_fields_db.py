@@ -26,6 +26,7 @@ from app.features.scholarships.models import (
 )
 from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
 from app.features.scholarships.summary import needs_summary
+from app.features.scholarships.verify import Verdicts
 from app.features.sources.models import Snapshot, Source, SourceKind
 from app.shared.db import SessionLocal
 from tests.test_extract_build import DRAFT, FakeLLM
@@ -318,3 +319,26 @@ def test_restore_puts_everything_back(session: Session, tmp_path: Path) -> None:
 
     assert apply_manual.run(session, ["--restore", backup]) == 0
     assert everything() == before
+
+
+def test_corrected_amounts_clear_the_ai_verdict_about_another_award(session: Session, tmp_path: Path) -> None:
+    class Doubtful(FakeLLM):
+        """抽取照舊；核對時說金額都不是這一筆的。"""
+
+        def extract(self, prompt: str, schema: type[Any]) -> Any:
+            answer = super().extract(prompt, schema)
+            if schema is Verdicts:
+                for verdict in answer.verdicts:
+                    verdict.supported = not verdict.claim.startswith("award_amount")
+            return answer
+
+    source, row = corrected(session, tmp_path, {})
+    extract_source(session, Doubtful(WRONG), source, force=True)  # type: ignore[arg-type]
+    assert row.extracted["verification"]["other_award"] == ["amount:0"]
+
+    row.extracted = {**row.extracted, "manual": MANUAL}
+    extract_source(session, Doubtful(WRONG), source, force=True)  # type: ignore[arg-type]
+
+    verification = row.extracted["verification"]
+    assert verification["amounts"] == ["supported"]
+    assert "other_award" not in verification and "reasons" not in verification

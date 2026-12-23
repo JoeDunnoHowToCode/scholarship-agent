@@ -133,6 +133,10 @@ def _check_extra_changes(pr: PullRequest, issue: Issue | None) -> list[str]:
         approvals = owner_comments([Comment(issue.author, issue.body), *issue.comments], issue.owner)
     failures: list[str] = []
     items = _extra_changes(pr.body)
+    # section() 只讀第一段，重複的標題會讓後面列的改動沒人檢查
+    headings = re.findall(rf"^##\s*{EXTRA_SECTION}\s*$", _HTML_COMMENT.sub("", pr.body), re.MULTILINE)
+    if len(headings) > 1:
+        failures.append(f"R7：「## {EXTRA_SECTION}」出現 {len(headings)} 次，請合併成一段")
     # 這一欄沒列，內文卻提到計畫外。先拿掉註解、程式碼與欄位標題，才不會抓到範本或規則說明
     prose = _CODE.sub("", _HTML_COMMENT.sub("", pr.body))
     prose = re.sub(rf"^##\s*{EXTRA_SECTION}\s*$", "", prose, flags=re.MULTILINE)

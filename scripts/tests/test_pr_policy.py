@@ -115,14 +115,66 @@ def test_r5_fails_when_screenshot_section_does_not_say_where() -> None:
     assert any(f.startswith("R5") for f in check(pr, AUTHORIZED))
 
 
-def test_r5_passes_when_pr_says_where_the_screenshots_are() -> None:
+def test_r5_passes_with_orca_gallery_and_all_three_fields() -> None:
+    body = (
+        "Closes #7\n\n## 截圖\n"
+        "- 在哪裡看：回覆內 Orca 內嵌對照頁（`::orca-visual`，標題「PR #12 截圖」）\n"
+        "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+        "- 內容：列表頁改版前後、桌機與手機淺色深色\n"
+    )
+    pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
+    assert not any(f.startswith("R5") for f in check(pr, AUTHORIZED))
+
+
+def test_r5_passes_with_chat_images_and_all_three_fields() -> None:
+    body = (
+        "Closes #7\n\n## 截圖\n"
+        "- 在哪裡看：對話貼圖（2 張重點截圖）\n"
+        "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+        "- 內容：列表頁改版前後\n"
+    )
+    pr = PullRequest(body=body, changed_files=["frontend/src/index.css"])
+    assert not any(f.startswith("R5") for f in check(pr, AUTHORIZED))
+
+
+def test_r5_fails_for_old_open_path_only_format() -> None:
     body = (
         "Closes #7\n\n## 截圖\n"
         "- 在哪裡看：Claude Code 桌面 App，session「list-sort」，已傳送 2 張\n"
         "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+        "- 怎麼打開：open /Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
     )
     pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
-    assert not any(f.startswith("R5") for f in check(pr, AUTHORIZED))
+    assert any(f.startswith("R5") for f in check(pr, AUTHORIZED))
+
+
+def test_r5_fails_when_any_fixed_field_is_missing_or_empty() -> None:
+    fields = {
+        "在哪裡看": "Orca 內嵌對照頁",
+        "檔案位置": "/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/",
+        "內容": "列表頁改版前後",
+    }
+    for missing in fields:
+        lines = [f"- {name}：{value}" for name, value in fields.items() if name != missing]
+        body = "Closes #7\n\n## 截圖\n" + "\n".join(lines) + "\n"
+        pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
+        assert any(f.startswith("R5") for f in check(pr, AUTHORIZED)), f"缺 {missing} 應失敗"
+    for empty in fields:
+        lines = [f"- {name}：{' ' if name == empty else value}" for name, value in fields.items()]
+        body = "Closes #7\n\n## 截圖\n" + "\n".join(lines) + "\n"
+        pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
+        assert any(f.startswith("R5") for f in check(pr, AUTHORIZED)), f"{empty} 空白應失敗"
+
+
+def test_r5_fails_when_where_does_not_mention_gallery_or_chat_images() -> None:
+    body = (
+        "Closes #7\n\n## 截圖\n"
+        "- 在哪裡看：open /Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+        "- 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-12/\n"
+        "- 內容：列表頁改版前後\n"
+    )
+    pr = PullRequest(body=body, changed_files=["frontend/src/components/Card.tsx"])
+    assert any(f.startswith("R5") for f in check(pr, AUTHORIZED))
 
 
 def test_r5_ignores_backend_only_changes() -> None:

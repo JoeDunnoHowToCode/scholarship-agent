@@ -17,7 +17,13 @@ from app.features.scholarships.extract import (
     needs_amounts,
     recheck_rules,
 )
-from app.features.scholarships.models import Change, Cycle, Scholarship
+from app.features.scholarships.models import (
+    Change,
+    Cycle,
+    Requirement,
+    Scholarship,
+    ScholarshipCategory,
+)
 from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
 from app.features.scholarships.summary import needs_summary
 from app.features.sources.models import Snapshot, Source, SourceKind
@@ -267,3 +273,48 @@ def test_apply_manual_reports_first_then_writes_and_is_repeatable(
     apply_manual.run(session, [fixes_file(tmp_path, (row, later)), "--apply", "--backup", str(tmp_path / "2.json")])
     assert row.provider == "Corrected University"
     assert sorted(row.extracted["manual"]) == ["amounts", "award_type", "nationality", "provider", "windows"]
+
+
+def test_one_wrong_quote_stops_the_whole_batch(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import apply_manual
+
+    _, good = corrected(session, tmp_path, {})
+    other = Scholarship(name="Test other", source_id=good.source_id, key="other", extracted=good.extracted)
+    session.add(other)
+    session.flush()
+    # 第二筆的引用在原文裡，但其中一個截止日自己附的句子是編的
+    invented = {"windows": {"value": [window(1, 15, "Apply by 15 January, no exceptions.")],
+                            "evidence": [DEADLINE], "at": "2026-12-23"}}
+    unknown = {"deadline": {"value": "2099-01-15", "evidence": [], "at": "2026-12-23"}}
+    backup = tmp_path / "backup.json"
+    for wrong, message in ((invented, "no exceptions"), (unknown, "不能人工指定的欄位")):
+        file = fixes_file(tmp_path, (good, MANUAL), (other, wrong))
+        assert apply_manual.run(session, [file, "--apply", "--backup", str(backup)]) == 1
+        assert message in capsys.readouterr().out
+        assert closing_dates(session, good) == ["2099-06-15"]
+        assert not backup.exists()
+
+
+def test_restore_puts_everything_back(session: Session, tmp_path: Path) -> None:
+    from scripts import apply_manual
+
+    _, row = corrected(session, tmp_path, {})
+    models = (Cycle, Requirement, ScholarshipCategory)
+
+    def everything() -> list[Any]:
+        session.expire_all()  # 重新從資料庫讀，不看記憶體裡的
+        children = [session.scalars(select(m).where(m.scholarship_id == row.id)).all() for m in models]
+        return [apply_manual.dump(row), *[[apply_manual.dump(c) for c in rows] for rows in children]]
+
+    before, backup = everything(), str(tmp_path / "backup.json")
+    paper = {"requirements": {"value": [{"doc_type": "cv", "details": None, "required": True, "count": None,
+                                         "category": "Test Global Scholarship", "evidence": None}],
+                              "evidence": [], "at": "2026-12-23"},
+             "duplicate_of": {"value": None, "evidence": [], "at": "2026-12-23"}}
+    apply_manual.run(session, [fixes_file(tmp_path, (row, {**MANUAL, **paper})), "--apply", "--backup", backup])
+    assert everything() != before
+
+    assert apply_manual.run(session, ["--restore", backup]) == 0
+    assert everything() == before

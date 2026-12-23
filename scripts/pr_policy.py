@@ -63,6 +63,8 @@ UI_PATHS = ("frontend/src/pages/", "frontend/src/components/")
 SCREENSHOT_FIELDS = ("在哪裡看", "檔案位置", "內容")
 # 「在哪裡看」要說明是 Orca 內嵌對照頁或對話貼圖，不能只寫 open /path/
 _SCREENSHOT_CHANNEL = re.compile(r"orca.*對照頁|對話貼圖", re.IGNORECASE)
+# PR 範本的註解裡有欄位範例，讀欄位前要先拿掉，才不會把範例當成已填（issue #160）
+_HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 # PR 標題必須符合「<英文type>: <繁體中文說明>」（例如 feat: 新增... 或 fix(ui): 修正...）
 _CONVENTIONAL_TITLE = re.compile(
@@ -89,7 +91,7 @@ def screenshot_field(text: str, name: str) -> str:
 
 def _screenshot_failures(body: str) -> list[str]:
     """檢查 R5 的固定三欄位：都要有非空值，且「在哪裡看」要寫明 Orca 對照頁或對話貼圖。"""
-    shots = section(body, "截圖")
+    shots = section(_HTML_COMMENT.sub("", body), "截圖")
     problems: list[str] = []
     for name in SCREENSHOT_FIELDS:
         value = screenshot_field(shots, name)

@@ -209,11 +209,13 @@ def _find_unquoted_changes(payload: dict[str, Any], issue_texts: list[str]) -> l
     changes = payload.get("changes")
     if not isinstance(changes, list) or not all(isinstance(c, dict) for c in changes):
         raise TypeError("changes 必須是物件的陣列")
+    # AI 抄寫時常漏掉反引號，兩邊都拿掉再比；R7 會擋人，仍然要逐字
+    plain_texts = [text.replace("`", "") for text in issue_texts]
     findings: list[Finding] = []
     for change in changes:
         quote = str(change.get("issue_quote") or "").strip()
         # 測試、文件與必要的實作細節，issue 不會逐字寫
-        if change.get("kind") == "supporting" or contains_quote(quote, issue_texts):
+        if change.get("kind") == "supporting" or contains_quote(quote.replace("`", ""), plain_texts):
             continue
         reason = f"AI 引用的「{quote}」不在 issue 裡" if quote else "AI 找不到對應的 issue 原句"
         findings.append(

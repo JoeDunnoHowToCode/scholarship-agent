@@ -11,7 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.features.pipeline.report import report_message
 from app.features.scholarships import manual
-from app.features.scholarships.extract import extract_source
+from app.features.scholarships.extract import (
+    extract_source,
+    recheck_rules,
+)
 from app.features.scholarships.models import Cycle, Scholarship
 from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
 from app.features.sources.models import Snapshot, Source, SourceKind
@@ -149,3 +152,20 @@ def test_a_vanished_quote_triggers_a_new_extraction_even_when_nothing_else_chang
 
     assert row.provider == "Test University"
     assert "manual" not in row.extracted
+
+
+
+def test_reapplying_the_program_rules_keeps_corrected_fields(session: Session, tmp_path: Path) -> None:
+    # 原文只寫月日，人查過屆別後補上年份：程式規則會說「年份不在引用裡」，但不能蓋掉人工值
+    quote = "Applications close on 15 January."
+    entries = {**MANUAL, "windows": {"value": [window(1, 15, quote)], "evidence": [quote], "at": "2026-12-23"}}
+    source, row = corrected(session, tmp_path, entries)
+    add_page(session, tmp_path, source, PAGE.replace("</body>", f"<p>{quote}</p></body>"), "e")
+    extract_source(session, FakeLLM(WRONG), source, force=True)  # type: ignore[arg-type]
+    before = row.extracted
+
+    recheck_rules(session, [source.id])
+
+    assert row.extracted == before
+    assert before["verification"]["deadlines"] == ["supported"]
+    assert closing_dates(session, row) == ["2099-01-15"]

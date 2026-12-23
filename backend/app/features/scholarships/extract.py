@@ -726,7 +726,10 @@ def rebuild_cycles() -> None:
 
 
 def needs_amounts(row: Scholarship) -> bool:
-    """要不要只補金額（ADR-074）：提示詞版本不是最新、但模型一樣的才補；模型換了要整份重抽。"""
+    """要不要只補金額（ADR-074）：提示詞版本不是最新、但模型一樣的才補；模型換了要整份重抽。
+    金額是人工修正的不補（issue #162）。"""
+    if "amounts" in (row.extracted.get("manual") or {}):
+        return False
     meta = row.extracted.get("meta", {})
     return bool(meta.get("prompts") != current_prompts() and meta.get("model") == settings.llm_model)
 

@@ -48,6 +48,7 @@ from app.features.pipeline.errors import (
     CostLimitError,
     classify,
     hopeless_cause,
+    is_ai_failure,
     root_cause,
 )
 from app.features.pipeline.models import Run
@@ -315,7 +316,10 @@ def outcome_of(source_id: int, is_failed: bool, exc_string: str | None, value: o
     """一件來源工作的結果：（來源 id, 今天算不算失敗, 錯誤說明）。
 
     重試完還失敗的取錯誤訊息最後一行；回報 unreachable 的（重試沒用、沒重試）也算失敗。
+    AI 失敗（LLMError）不算：抓取在抽取之前，走到 AI 就代表網站抓得到（issue #163）。
     """
+    if is_failed and is_ai_failure(exc_string):
+        return source_id, False, ""
     if is_failed:
         lines = [line for line in (exc_string or "").splitlines() if line.strip()]
         return source_id, True, lines[-1].strip()[:150] if lines else ""

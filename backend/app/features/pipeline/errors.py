@@ -8,13 +8,16 @@ import httpx
 from google.genai.errors import APIError
 
 from app.core.fetch.base import BlockedError, PageGone, TemporaryFetchError
-from app.core.llm.gemini import ExtractionError, MissingApiKeyError
+from app.core.llm.gemini import ExtractionError, LLMError, MissingApiKeyError
 
 # fail：當天直接算失敗、不重試（重試也不會好）；跨天仍照 ADR-080 數「連續幾天失敗」
 Kind = Literal["retry", "skip", "pause_ai", "fail"]
 
 # 最多往裡面看幾個例外（含最外層）；例外互相指向（循環）時，也會在這裡停下來
 MAX_LINKS = 10
+
+# RQ 只留下錯誤的文字，所以用 Python 印例外時的開頭（模組.類別: 訊息）認出是 AI 失敗
+AI_FAILURE_PREFIX = f"{LLMError.__module__}.{LLMError.__qualname__}: "
 
 
 class CostLimitError(RuntimeError):
@@ -67,6 +70,11 @@ def _kind_of(error: BaseException) -> Kind | None:
         # ExtractionError：AI 重試後抽出的資料仍然驗證不過
         return "skip"
     return None
+
+
+def is_ai_failure(error_text: str | None) -> bool:
+    """這段錯誤文字是不是 AI 失敗（LLMError）；訊息可能有好幾行，所以每一行都看。"""
+    return any(line.startswith(AI_FAILURE_PREFIX) for line in (error_text or "").splitlines())
 
 
 def hopeless_cause(error: BaseException) -> BaseException | None:

@@ -71,13 +71,13 @@ agent 開分支（worktree）→ TDD → 開 draft PR（內文 Closes #N）
 | R4 降低檢查有宣告 | diff 新增 `# type: ignore`、`# noqa`、`pytest.mark.skip`、`@ts-ignore`、`eslint-disable`，或改到 `.github/workflows/`、`pyproject.toml` 的 `[tool.ruff]` / `[tool.mypy]`、`.importlinter`、`.dependency-cruiser*` 時，issue 的「檢查變更」段落要寫理由 | 失敗 |
 | R5 UI 有截圖提示 | 改到 `frontend/src/pages/`、`frontend/src/components/`、`*.css` 時，PR 內文的「## 截圖」要有固定三欄位（`在哪裡看`、`檔案位置`、`內容`）且皆有非空值，「在哪裡看」要說明 Orca 對照頁或對話貼圖（只寫 `open /path/` 不算） | 失敗 |
 | R6 PR 標題格式 | PR 標題須符合「`<英文type>: <繁體中文說明>`」（可選 `(<scope>)`） | 失敗 |
-| R7 計畫外的改動有同意（ADR-168） | PR 內文的「## 計畫外的改動」每項都附「使用者同意：「原句」」，且原句（至少 4 個字，空白與換行不算差異）真的在 issue 內文或 issue 留言裡，兩者都要是 repo 擁有者寫的；這一欄寫「無」或沒有這一欄時，內文其他地方不能寫「計畫外」（程式碼與註解除外） | 失敗 |
+| R7 計畫外的改動有同意（ADR-168） | PR 內文的「## 計畫外的改動」每項都附「使用者同意：「原句」」，且原句（至少 4 個字，空白與換行不算差異）真的在 issue 內文或 issue 留言裡，兩者都要是 repo 擁有者寫的；這一欄寫「無」或沒有這一欄時，內文其他地方不能寫「計畫外」（程式碼與註解除外）；同一個標題不能出現兩次以上 | 失敗 |
 
 ### 審查看什麼（必修五類，任何一類有真問題就擋）
 
 1. 有沒有 bug。
 2. 改了某處，呼叫它或依賴它的地方有沒有跟著改（漏改）。
-3. PR 是否照 issue 做：沒有少做，也沒有多做 issue 外的事。PR 自己寫明的由 R7 擋；沒寫明的由 Gemini 列出主要改動與 issue 原句，程式核對原句是否存在，找不到就記為 `scope` 觀察（只記錄、不擋，ADR-168）。
+3. PR 是否照 issue 做：沒有少做，也沒有多做 issue 外的事。PR 自己寫明的由 R7 擋；沒寫明的由 Gemini 列出主要改動與 issue 原句，程式核對原句是否存在（空白、換行、反引號的差異不算），找不到就記為 `scope` 觀察（只記錄、不擋，ADR-168）。
 4. 測試有沒有被削弱（刪 assert、改預期值）且 issue 沒寫理由。
 5. 有沒有引入新的全專案規矩（門檻 8）而 issue 沒宣告。
 

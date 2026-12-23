@@ -323,3 +323,33 @@ def test_money_of_another_award_or_paid_by_the_student_does_not_pass() -> None:
     # 主要金額只剩這一筆發給學生的
     stored = [{**a.model_dump(), "status": s} for a, s in zip(items, status["amounts"], strict=True)]
     assert amounts.headline(stored) == "每月 1,400 EUR"
+
+
+def test_a_deadline_of_another_award_does_not_pass() -> None:
+    def closes(year: int | None, month: int, day: int, evidence: str, kind: str = "scholarship") -> WindowDraft:
+        return WindowDraft.model_validate({
+            "label": None, "intake": None, "opens_year": None, "opens_month": None, "opens_day": None,
+            "closes_year": year, "closes_month": month, "closes_day": day, "closes_time": None, "timezone": None,
+            "nationality_scope": "all", "nationalities": [], "funding": "any", "evidence": evidence, "kind": kind,
+        })
+
+    windows = [
+        closes(2027, 1, 12, "Apply by 12 January 2027."),
+        closes(2027, 3, 11, "Apply by 11 March 2027."),
+        # 沒寫年份的程式會推算後顯示（ADR-110），所以也要問；是這一筆的照舊標 incomplete
+        closes(None, 11, 11, "The reserve round ends on 11 November."),
+        closes(None, 2, 7, "Our open day is on 7 February."),
+        closes(2027, 1, 12, "Apply by 12 January 2027.", kind="document"),  # 不會變成申請期，不用問歸屬
+    ]
+    judge = OwnerJudge("award_deadline:1", "award_deadline:2")
+    shared = draft([], None).model_copy(update={
+        "name": "Main Award", "degrees": [], "windows": windows,
+        "how_to_apply": "with_admission", "how_to_apply_evidence": "Apply by 12 January 2027.",
+    })
+
+    status = verify.verify(judge, shared, SHARED_PAGE, [])
+
+    assert status["deadlines"] == ["supported", "not_supported", "not_supported", "incomplete", "supported"]
+    assert [c for c in judge.asked if c.startswith("award_")] == [f"award_deadline:{i}" for i in range(4)]
+    assert "Solidarity Grant" in judge.asked["award_deadline:1"]
+    assert "和入學申請一起申請" in judge.asked["award_deadline:0"]  # 入學截止日算不算，要看申請方式

@@ -10,21 +10,41 @@ from sqlalchemy.orm import Session
 
 from app.core import prompts
 from app.core.llm.base import StructuredLLM
-from app.features.documents.checks import quote_in_source, quote_in_table_text
-from app.features.scholarships.amounts import numbers_in
+from app.features.documents.checks import (
+    quote_in_source,
+    quote_in_table_text,
+    surrounding,
+)
+from app.features.scholarships.amounts import describe, numbers_in
 from app.features.scholarships.models import Scholarship, ScholarshipStatus
 from app.features.scholarships.schemas import SummaryDraft, SummarySentence
 from app.features.scholarships.verify import Verdicts
 
-SUMMARY_VERSION = "summary-1"  # 改提示詞就要改版本號
-CHECK_VERSION = "summary-check-1"
+SUMMARY_VERSION = "summary-2"  # 改提示詞就要改版本號；12-23：只寫這一筆獎學金（issue #162）
+CHECK_VERSION = "summary-check-2"
 PROMPT = prompts.load(SUMMARY_VERSION)  # 文字在 backend/prompts/（ADR-088）
 CHECK_PROMPT = prompts.load(CHECK_VERSION)
 MAX_SENTENCES = 3
 
 
-def check_sentences(llm: StructuredLLM, sentences: list[SummarySentence], source: str) -> list[str]:
-    """每句的核對結果：no_evidence、number_not_in_quote、quote_not_found、not_supported、supported。"""
+DEGREE_NAMES = {"bachelor": "學士", "master": "碩士", "phd": "博士", "other": "其他"}
+
+
+def about(row: Scholarship) -> str:
+    """寫介紹時告訴 AI 是哪一筆：名稱、學位、核對通過的金額（沒通過的可能是別筆的，不給）。"""
+    statuses = row.extracted.get("verification", {}).get("amounts", [])
+    items = [{**a, "status": s} for a, s in zip(row.extracted.get("amounts", []), statuses, strict=False) if s == "supported"]
+    lines = [f"- 名稱：{row.name}"]
+    if row.degrees:
+        lines.append("- 學位：" + "、".join(DEGREE_NAMES.get(d, d) for d in row.degrees))
+    if amount := describe(items):
+        lines.append(f"- 金額：{amount}")
+    return "\n".join(lines)
+
+
+def check_sentences(llm: StructuredLLM, sentences: list[SummarySentence], source: str, name: str = "") -> list[str]:
+    """每句的核對結果：no_evidence、number_not_in_quote、quote_not_found、not_supported、supported。
+    name 是獎學金名稱：講別筆獎學金的句子也算 not_supported（issue #162）。"""
     statuses: list[str] = []
     for sentence in sentences:
         if not sentence.evidence:
@@ -38,18 +58,21 @@ def check_sentences(llm: StructuredLLM, sentences: list[SummarySentence], source
     # 第三關：剩下的一次問完；AI 沒回答到的算不支持（和 verify.py 一樣）
     to_ask = {f"s{i}": sentences[i] for i, status in enumerate(statuses) if status == "ask"}
     if to_ask:
-        lines = [f"- {key}：句子 = {s.text}；引用 = 「{s.evidence}」" for key, s in to_ask.items()]
-        verdicts = llm.extract(CHECK_PROMPT.format(claims="\n".join(lines)), Verdicts)
+        lines = [
+            f"- {key}：句子 = {s.text}；引用 = 「{s.evidence}」；前後文 = 「{surrounding(s.evidence or '', source)}」"
+            for key, s in to_ask.items()
+        ]
+        verdicts = llm.extract(CHECK_PROMPT.format(claims="\n".join(lines), name=name), Verdicts)
         answers = {v.claim: v.supported for v in verdicts.verdicts}
         for key in to_ask:
             statuses[int(key[1:])] = "supported" if answers.get(key) else "not_supported"
     return statuses
 
 
-def make_summary(llm: StructuredLLM, source: str) -> list[dict[str, Any]]:
-    """寫說明並核對，回傳最多 3 筆 {text, evidence, status}。"""
-    sentences = llm.extract(PROMPT.format(text=source), SummaryDraft).sentences[:MAX_SENTENCES]
-    statuses = check_sentences(llm, sentences, source)
+def make_summary(llm: StructuredLLM, source: str, award: str = "", name: str = "") -> list[dict[str, Any]]:
+    """寫說明並核對，回傳最多 3 筆 {text, evidence, status}。award、name 說明是哪一筆（about、獎學金名稱）。"""
+    sentences = llm.extract(PROMPT.format(text=source, award=award), SummaryDraft).sentences[:MAX_SENTENCES]
+    statuses = check_sentences(llm, sentences, source, name)
     return [{"text": s.text, "evidence": s.evidence, "status": st} for s, st in zip(sentences, statuses, strict=True)]
 
 
@@ -72,7 +95,7 @@ def ensure_summary(session: Session, llm: StructuredLLM, row: Scholarship) -> bo
     from app.features.scholarships.extract import snapshot_text
 
     source = snapshot_text(session, row.source_id, row.extracted.get("meta", {}).get("snapshots", []))
-    made = make_summary(llm, source)
+    made = make_summary(llm, source, about(row), row.name)
     row.extracted = {**row.extracted, "summary": made, "summary_from": SUMMARY_VERSION}  # JSONB 整個重新指定
     return True
 

@@ -19,7 +19,7 @@ from sqlalchemy import text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # 讓 python scripts/… 找得到 app
 
-from app.core.llm.gemini import GeminiLLM
+from app.core.llm.gemini import GeminiLLM, LLMError
 from app.features.scholarships import verify
 from app.features.scholarships.extract import snapshot_text
 from app.features.scholarships.schemas import (
@@ -46,12 +46,14 @@ def ask(case: dict[str, Any], page: str, llm: PaidLLM) -> tuple[bool, str]:
         status = check_sentences(llm, [SummarySentence(**case["item"])], page, case["name"])[0]
         return status == "supported", status
     # model_construct：題目只放判斷歸屬用得到的欄位，不檢查其他必填欄位
-    draft = ScholarshipDraft.model_construct(name=case["name"], how_to_apply=case.get("how_to_apply", "unclear"),
-                                             amounts=[], windows=[])
+    values: dict[str, Any] = {"name": case["name"], "how_to_apply": case.get("how_to_apply", "unclear"),
+                              "amounts": [], "windows": []}
+    draft = ScholarshipDraft.model_construct(**values)
     if case["field"] == "amount":
         draft.amounts = [AmountDraft(**case["item"])]
     else:
-        draft.windows = [WindowDraft.model_construct(**case["item"])]
+        window: dict[str, Any] = case["item"]
+        draft.windows = [WindowDraft.model_construct(**window)]
     to_ask = verify.award_claims(draft, ["supported"] * len(draft.amounts), range(len(draft.windows)))
     answers = list(verify.judge(llm, to_ask, name=case["name"], source=page).values())
     return (answers[0].supported, answers[0].reason) if answers else (False, "沒有回答")
@@ -98,7 +100,10 @@ def main() -> int:
         session.execute(text("set transaction read only"))
         pages = [snapshot_text(session, c["source"], c["snapshots"]) for c in cases]
     llms = [GeminiLLM(settings.llm_model, settings.google_api_key) for _ in range(WORKERS)]
-    return run(cases, pages, llms, NEED_CAUGHT, args.max_ntd)
+    try:
+        return run(cases, pages, llms, NEED_CAUGHT, args.max_ntd)
+    except LLMError as error:
+        sys.exit(f"AI 呼叫失敗，停下、不重試：{str(error)[:300]}")  # 例如 429 已達花費上限
 
 
 if __name__ == "__main__":

@@ -6,12 +6,16 @@
 evidence 是空清單代表原文沒有可引用的句子（例如合併重複），一律沿用。
 """
 
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.features.documents.checks import quote_in_source, quote_in_table_text
 from app.features.scholarships import amounts, verify
+from app.features.scholarships.models import Scholarship
 from app.features.scholarships.schemas import (
     NationalityScope,
     ScholarshipDraft,
@@ -150,5 +154,38 @@ def field_of(claim: str) -> str:
 def carry_over(
     old: dict[str, Any], draft: ScholarshipDraft, extracted: dict[str, Any], text: str
 ) -> tuple[ScholarshipDraft, dict[str, Any]]:
-    """重抽後把上一版的人工欄位帶過來。text 是新版原文。"""
-    return overlay(draft, extracted, old.get("manual") or {})
+    """重抽後把上一版的人工欄位帶過來。text 是新版原文；有一句引用不見了，那個欄位就改用新抽的，並記下來給每日報告。"""
+    entries: dict[str, Any] = old.get("manual") or {}
+    kept = {field: e for field, e in entries.items() if not e["evidence"] or not missing_quotes(e, text)}
+    draft, extracted = overlay(draft, extracted, kept)
+    if dropped := [field for field in entries if field not in kept]:
+        extracted = {**extracted, "manual_dropped": {"fields": dropped, "at": datetime.now(UTC).isoformat()}}
+    return draft, extracted
+
+
+def quotes(extracted: dict[str, Any]) -> list[str]:
+    """人工欄位要在官網找得到的引用；有一句不見了就要重抽（relevance.decide）。"""
+    entries = [e for e in (extracted.get("manual") or {}).values() if e["evidence"]]
+    return [q for e in entries for q in [*e["evidence"], *nested_quotes(e["value"])]]
+
+
+# 每日報告用的欄位名稱
+LABELS = {
+    "windows": "截止日", "amounts": "金額", "coverage": "補助內容", "degrees": "學位", "countries": "國家",
+    "how_to_apply": "申請方式", "other_eligibility": "其他條件", "requirements": "申請文件", "categories": "名額類別",
+    "name": "名稱", "provider": "提供單位", "offered": "這一屆有沒有開", "nationality": "國籍", "summary": "介紹",
+    "award_type": "獎學金類型", "official_url": "官網連結", "duplicate_of": "重複標記", "fields": "領域",
+    "language_requirements": "語言要求", "missing_date": "沒有截止日的原因", "next_cycle_note": "下一屆的說明",
+}
+
+
+def dropped_since(session: Session, since: datetime) -> list[tuple[str, list[str]]]:
+    """since 以後因為官網改了而移除人工值的獎學金：（名稱, 欄位）。每日報告用。"""
+    rows = session.scalars(
+        select(Scholarship).where(Scholarship.extracted.has_key("manual_dropped")).order_by(Scholarship.id)
+    )
+    return [
+        (row.name, [LABELS.get(field, field) for field in dropped["fields"]])
+        for row in rows
+        if datetime.fromisoformat((dropped := row.extracted["manual_dropped"])["at"]) >= since
+    ]

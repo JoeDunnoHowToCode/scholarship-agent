@@ -205,6 +205,32 @@ def test_headline_shows_the_tuition_reduction_when_only_a_percent_is_known() -> 
     assert amounts.headline([saved(percent=50, kind="travel")]) is None
 
 
+def test_headline_prefers_money_that_people_outside_the_eu_can_get() -> None:
+    # issue #170 第 2 條（#6225）：每月 13,000 只給歐盟學生，非歐盟學生拿到的是免學費
+    eu_cash = saved(13000, kind="living_allowance", period="month",
+                    applies_to="只給歐盟、歐洲經濟區、瑞士的學生，瑞典籍除外")
+    waiver = saved(percent=100, applies_to="歐盟、歐洲經濟區、瑞士以外的學生（含台灣）")
+    assert amounts.headline([waiver, eu_cash]) == "學費減免 100%"
+    # 同一種用途：範圍裡不混進只給歐盟的錢
+    assert amounts.headline([saved(9000, applies_to="EU/EEA citizens"), saved(4000, applies_to="non-EU students")]) == "總額 4,000 SEK"
+    # 只有給歐盟的錢：照樣顯示
+    assert amounts.headline([eu_cash]) == "每月 13,000 SEK"
+
+
+@pytest.mark.parametrize("applies_to", [
+    None,
+    "Gold：持台灣、日本、南韓、歐盟、美國等國護照",
+    "EU scholarship holders",  # 可能是「拿歐盟獎學金的人」
+    "Students who follow a first Master year in an EU university",
+    "European and Non-European nationals",
+    "EU 以外的學生",
+])
+def test_headline_order_stays_when_it_is_unclear_who_the_money_is_for(applies_to: str | None) -> None:
+    # 看不出來是不是只給歐盟的，維持原本的順序：生活津貼排在學費前面
+    living = saved(1400, kind="living_allowance", period="month", applies_to=applies_to)
+    assert amounts.headline([living, saved(percent=100)]) == "每月 1,400 SEK"
+
+
 def full_waiver_status(quote: str, percent: float = 100, value: float | None = None) -> str:
     """學費補助的一筆金額，引用就在原文裡；回傳核對結果。"""
     item = schemas.AmountDraft(value=value, percent=percent, currency="EUR", period="total",

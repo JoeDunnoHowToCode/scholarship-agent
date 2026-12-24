@@ -188,6 +188,23 @@ def test_a_percent_is_checked_against_the_quote_and_described_as_a_reduction() -
     assert amounts.headline([item, money_item]) == "每月 1,400 EUR"
 
 
+def saved(value: float | None = None, percent: float | None = None, kind: str = "tuition_coverage",
+          period: str = "total", applies_to: str | None = None) -> dict[str, object]:
+    """一筆存好、核對通過的金額。"""
+    return {"value": value, "percent": percent, "currency": "SEK", "period": period, "kind": kind,
+            "applies_to": applies_to, "evidence": "（引用）", "status": "supported"}
+
+
+def test_headline_shows_the_tuition_reduction_when_only_a_percent_is_known() -> None:
+    # issue #170 第 1 條：官網只寫百分比時，主要金額不能顯示成「原文沒寫」
+    assert amounts.headline([saved(percent=50)]) == "學費減免 50%"
+    # 不同對象的百分比不同：寫範圍；只有第一年才有的要寫出來
+    assert amounts.headline([saved(percent=100), saved(percent=25)]) == "學費減免 25–100%"
+    assert amounts.headline([saved(percent=15, period="first_year")]) == "第一年學費減免 15%"
+    # 不是學費的百分比（例如旅費）不能寫成學費減免
+    assert amounts.headline([saved(percent=50, kind="travel")]) is None
+
+
 def full_waiver_status(quote: str, percent: float = 100, value: float | None = None) -> str:
     """學費補助的一筆金額，引用就在原文裡；回傳核對結果。"""
     item = schemas.AmountDraft(value=value, percent=percent, currency="EUR", period="total",

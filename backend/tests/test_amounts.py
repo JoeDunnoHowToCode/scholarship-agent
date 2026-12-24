@@ -181,8 +181,8 @@ def test_a_percent_is_checked_against_the_quote_and_described_as_a_reduction() -
     assert amounts.amount_status(amount(40), f"x {quote} y") == "number_not_in_quote"
     item = {**amount(50).model_dump(), "status": "supported"}
     assert amounts.describe([item]) == "每年 減免 50%（學費補助）"
-    # 列表的大概金額只看有數值的；只有百分比時沒有大概金額
-    assert amounts.headline([item]) is None
+    # 只有百分比時寫減免多少（issue #170）；有數字金額時照舊先寫數字
+    assert amounts.headline([item]) == "學費減免 50%"
     money_item = {"value": 1400, "percent": None, "currency": "EUR", "period": "month", "kind": "living_allowance",
                   "applies_to": None, "status": "supported"}
     assert amounts.headline([item, money_item]) == "每月 1,400 EUR"

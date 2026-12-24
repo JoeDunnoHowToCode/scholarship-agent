@@ -3,6 +3,7 @@
 import httpx
 import pytest
 from google.genai.errors import ClientError, ServerError
+from langchain_google_genai.chat_models import GoogleRateLimitError
 
 from app.core.fetch import base
 from app.core.fetch.base import BlockedError
@@ -189,3 +190,39 @@ def test_temporary_network_errors_still_retry() -> None:
     assert errors.classify(connect_error(socket.gaierror(socket.EAI_AGAIN, "temporary failure"))) == "retry"
     assert errors.classify(connect_error(ssl.SSLEOFError(8, "EOF occurred in violation of protocol"))) == "retry"
     assert errors.classify(connect_error(ConnectionRefusedError(61, "refused"))) == "retry"
+
+
+def gemini_429(message: str) -> BaseException:
+    """429 的真實包法：LLMError ← LangChain 的 GoogleRateLimitError ← google-genai 的 ClientError。"""
+    inner = ClientError(429, {"error": {"code": 429, "message": message, "status": "RESOURCE_EXHAUSTED"}})
+    return caused_by(LLMError(f"GoogleRateLimitError: {inner}"), caused_by(GoogleRateLimitError(str(inner)), inner))
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        # 專案的花費上限：2026-12 worker.log 裡 Gemini 真的回的內容（12-12 起每件 AI 工作都是這個）
+        (
+            "Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to "
+            "manage your project spend cap. Learn more at "
+            "https://ai.google.dev/gemini-api/docs/billing#project-spend-caps. "
+        ),
+        # 帳單帳戶的花費上限：Google 論壇 discuss.ai.google.dev/t/146350 貼出的內容
+        (
+            "Your billing account has exceeded its monthly spending cap. Please go to AI Studio at "
+            "https://ai.studio/billing to manage your billing. Learn more at "
+            "https://ai.google.dev/gemini-api/docs/billing#tier-spend-caps. "
+        ),
+    ],
+    ids=["project", "billing_account"],
+)
+def test_pause_ai_when_the_monthly_spending_cap_is_used_up(message: str) -> None:
+    # 官方文件 ai.google.dev/gemini-api/docs/billing#spend-caps：到了每月上限就停用，等調高上限或下個月，重試沒用
+    assert errors.classify(gemini_429(message)) == "pause_ai"
+
+
+def test_retry_when_gemini_only_limits_the_rate() -> None:
+    # 官方文件 ai.google.dev/gemini-api/docs/rate-limits#spend-rate-limits：每 10 分鐘的花費限速也是 429，
+    # 但要「等一下再試」；提到 spend 不代表每月上限用完。文件沒寫限速的完整訊息，這兩句是自擬的
+    assert errors.classify(gemini_429("You exceeded your current quota, please check your plan.")) == "retry"
+    assert errors.classify(gemini_429("Spend-based rate limit exceeded. Please retry in 30s.")) == "retry"

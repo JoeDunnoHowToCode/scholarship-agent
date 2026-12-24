@@ -53,6 +53,7 @@ def report_message(
     backlog: int | None = None,
     breaker_open: tuple[datetime, str] | None = None,
     listing: list[str] | None = None,
+    manual_dropped: list[tuple[str, list[str]]] | None = None,
 ) -> Message:
     """每日檢查報告：哪一天、何時開始與收尾（台灣時間）、來源結果、這輪產生幾則通知。
 
@@ -113,6 +114,10 @@ def report_message(
         lines.append(
             f"判斷是很多種獎學金的總表而停用 {len(listing)} 個（判斷錯請到設定頁重新打開）：" + "、".join(listing)
         )
+    if manual_dropped:
+        # issue #162：人工改過的內容，官網上的原文不見了，已經換成 AI 新抽的
+        lines.append(f"官網改了、人工改過的內容換成新抽的 {len(manual_dropped)} 筆，請重看：")
+        lines += [f"・{name}：{'、'.join(fields)}" for name, fields in manual_dropped]
     for skipped_day, waited in skipped:
         reason = "沒有單獨檢查：在等前一輪收尾" if waited else "沒有檢查：那天電腦沒開或沒有網路"
         lines.append(f"{day(skipped_day)} {reason}")

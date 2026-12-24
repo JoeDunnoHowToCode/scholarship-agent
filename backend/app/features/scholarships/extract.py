@@ -31,6 +31,7 @@ from app.features.scholarships import (
     countries,
     cycles,
     groups,
+    manual,
     merge,
     relevance,
     retry,
@@ -149,9 +150,10 @@ def relevance_fingerprint(session: Session, source_id: int, hashes: list[str]) -
 
 
 def stored_quotes(extracted: dict[str, Any]) -> list[str]:
-    """已存的原文引用：截止日、國籍、學位（核對變更用的同一批），加上金額。"""
+    """已存的原文引用：截止日、國籍、學位（核對變更用的同一批），加上金額與人工欄位附的。"""
     quotes = [q for field in ("nationality_scope", "degrees", "windows") for q in changes._quotes(field, extracted)]
-    return quotes + [a["evidence"] for a in extracted.get("amounts") or [] if a.get("evidence")]
+    quotes += [a["evidence"] for a in extracted.get("amounts") or [] if a.get("evidence")]
+    return quotes + manual.quotes(extracted)
 
 
 def extract_web(
@@ -295,20 +297,8 @@ def save_cycles(
         row.status = ScholarshipStatus.ACTIVE
 
 
-def save(
-    session: Session,
-    source: Source,
-    draft: ScholarshipDraft,
-    extracted: dict[str, Any],
-    snapshot_id: int | None,
-    key: str = MAIN_KEY,
-) -> Scholarship:
-    """獎學金以 source_id 找同一筆更新；類別、文件清單、申請期整批重寫，變更紀錄一起寫（同一個交易）。"""
-    row = session.scalars(main_of(source.id)).first() if key == MAIN_KEY else find_other(session, source.id, key)
-    old = dict(row.extracted) if row is not None else None
-    if row is None:
-        row = Scholarship(source_id=source.id, key=key)
-        session.add(row)
+def write_columns(row: Scholarship, draft: ScholarshipDraft, extracted: dict[str, Any]) -> None:
+    """抽取結果寫進 scholarships 的欄位；重抽和人工修正（scripts/apply_manual.py）共用。"""
     row.name = draft.name
     row.provider = draft.provider
     row.countries = draft.countries
@@ -325,32 +315,13 @@ def save(
     row.other_eligibility = draft.other_eligibility
     row.requires_admission = draft.requires_admission
     row.how_to_apply = draft.how_to_apply  # ADR-119：取代 requires_admission
-    # 目錄來的學程網址是首頁：連到 AI 挑的第一個子頁（ADR-113）；agent 找到的網址本身就是獎學金頁
-    row.official_url = source.picked_urls[0] if source.discovery == Discovery.CATALOGUE and source.picked_urls else source.url
-    row.last_verified_at = datetime.now(UTC)
+    if url := (extracted.get("manual") or {}).get("official_url"):
+        row.official_url = url["value"]  # 人工指定的優先（issue #162）
     row.extracted = extracted  # JSONB 整個重新指定
-    session.flush()  # 先拿到 id，類別與文件才能指向它
 
-    # 變更紀錄（ADR-020）：原文真的變了才寫；只因提示詞或模型改版而重抽的不寫（「Claude 自行決定」第 12 點）
-    if old is not None and old.get("meta", {}).get("snapshots") != extracted["meta"]["snapshots"]:
-        # ADR-064：會推播的欄位（截止日、國籍、學位）要核對新舊兩版原文，官網真的改了才寫
-        old_text = snapshot_text(session, source.id, old.get("meta", {}).get("snapshots") or [])
-        new_text = snapshot_text(session, source.id, extracted["meta"]["snapshots"])
-        for change in changes.diff_important(old, extracted):
-            if change.field in changes.QUOTE_KEYS and not changes.website_changed(
-                change.field, old, extracted, old_text, new_text
-            ):
-                continue  # 只是 AI 這次挑了不同的句子，官網這部分沒改
-            session.add(
-                Change(
-                    scholarship_id=row.id,
-                    field=change.field,
-                    old_value=change.old,
-                    new_value=change.new,
-                    changed_at=datetime.now(UTC),
-                    snapshot_id=snapshot_id,
-                )
-            )
+
+def write_children(session: Session, row: Scholarship, draft: ScholarshipDraft, extracted: dict[str, Any]) -> None:
+    """申請期、類別、文件清單整批重寫；重抽和人工修正共用。"""
     save_cycles(
         session, row, draft.windows, extracted["verification"]["deadlines"], draft.offered, draft.how_to_apply
     )
@@ -385,6 +356,49 @@ def save(
                 evidence=r.evidence,
             )
         )
+
+
+def save(
+    session: Session,
+    source: Source,
+    draft: ScholarshipDraft,
+    extracted: dict[str, Any],
+    snapshot_id: int | None,
+    key: str = MAIN_KEY,
+) -> Scholarship:
+    """獎學金以 source_id 找同一筆更新；類別、文件清單、申請期整批重寫，變更紀錄一起寫（同一個交易）。"""
+    row = session.scalars(main_of(source.id)).first() if key == MAIN_KEY else find_other(session, source.id, key)
+    old = dict(row.extracted) if row is not None else None
+    if row is None:
+        row = Scholarship(source_id=source.id, key=key)
+        session.add(row)
+    # 目錄來的學程網址是首頁：連到 AI 挑的第一個子頁（ADR-113）；agent 找到的網址本身就是獎學金頁
+    row.official_url = source.picked_urls[0] if source.discovery == Discovery.CATALOGUE and source.picked_urls else source.url
+    row.last_verified_at = datetime.now(UTC)
+    write_columns(row, draft, extracted)
+    session.flush()  # 先拿到 id，類別與文件才能指向它
+
+    # 變更紀錄（ADR-020）：原文真的變了才寫；只因提示詞或模型改版而重抽的不寫（「Claude 自行決定」第 12 點）
+    if old is not None and old.get("meta", {}).get("snapshots") != extracted["meta"]["snapshots"]:
+        # ADR-064：會推播的欄位（截止日、國籍、學位）要核對新舊兩版原文，官網真的改了才寫
+        old_text = snapshot_text(session, source.id, old.get("meta", {}).get("snapshots") or [])
+        new_text = snapshot_text(session, source.id, extracted["meta"]["snapshots"])
+        for change in changes.diff_important(old, extracted):
+            if change.field in changes.QUOTE_KEYS and not changes.website_changed(
+                change.field, old, extracted, old_text, new_text
+            ):
+                continue  # 只是 AI 這次挑了不同的句子，官網這部分沒改
+            session.add(
+                Change(
+                    scholarship_id=row.id,
+                    field=change.field,
+                    old_value=change.old,
+                    new_value=change.new,
+                    changed_at=datetime.now(UTC),
+                    snapshot_id=snapshot_id,
+                )
+            )
+    write_children(session, row, draft, extracted)
     scope.fill_one(session, row, source)  # 新卡判斷「綁在哪」（issue #108）；已判過的不動
     return row
 
@@ -588,9 +602,12 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
     verified, extracted = build_extraction(session, llm, source, snapshots, meta, allow_retry=existing is None)
     if existing is not None:
         # 舊說明版本最新且每句引用仍在新版原文找得到時沿用，覆寫時不再多花錢重寫（docs/slim-down-plan.md）
-        kept_summary = reusable_summary(existing.extracted, new_text if new_text is not None else snapshot_text(session, source.id, hashes))
+        page_text = new_text if new_text is not None else snapshot_text(session, source.id, hashes)
+        kept_summary = reusable_summary(existing.extracted, page_text)
         if kept_summary:
             extracted = {**extracted, **kept_summary}
+        # 人工修正的欄位不被這次抽的蓋掉（issue #162）
+        verified, extracted = manual.carry_over(existing.extracted, verified, extracted, page_text)
     status = extracted["verification"]
     deadline = extracted["deadline"]
     latest = max(snapshots, key=lambda snap: snap.fetched_at)
@@ -721,7 +738,10 @@ def rebuild_cycles() -> None:
 
 
 def needs_amounts(row: Scholarship) -> bool:
-    """要不要只補金額（ADR-074）：提示詞版本不是最新、但模型一樣的才補；模型換了要整份重抽。"""
+    """要不要只補金額（ADR-074）：提示詞版本不是最新、但模型一樣的才補；模型換了要整份重抽。
+    金額是人工修正的不補（issue #162）。"""
+    if "amounts" in (row.extracted.get("manual") or {}):
+        return False
     meta = row.extracted.get("meta", {})
     return bool(meta.get("prompts") != current_prompts() and meta.get("model") == settings.llm_model)
 
@@ -787,8 +807,8 @@ def recheck_amounts() -> None:
         checked = changed = 0
         for row in rows:
             items = row.extracted.get("amounts")
-            if not items or row.source_id is None:
-                continue  # 第 9 天改版前抽的，還沒有金額清單
+            if not items or row.source_id is None or "amounts" in (row.extracted.get("manual") or {}):
+                continue  # 第 9 天改版前抽的，還沒有金額清單；人工修正的金額不重新核對（issue #162）
             raw = snapshot_text(session, row.source_id, row.extracted["meta"]["snapshots"])
             statuses = [amounts.amount_status(AmountDraft.model_validate(item), raw) for item in items]
             checked += 1
@@ -836,6 +856,11 @@ def recheck_rules(session: Session, source_ids: list[int] | None = None) -> tupl
             "amount": amounts.describe(items),
             "verification": {**old["verification"], "amounts": statuses, "deadlines": deadlines},
         }
+        # 人工修正的欄位不套程式規則（issue #162）：例如人查過屆別才補上的年份
+        if entries := old.get("manual"):
+            _, new = manual.overlay(ScholarshipDraft.model_validate(new), new, entries)
+            windows = [WindowDraft.model_validate(w) for w in new["windows"]]
+            deadlines = new["verification"]["deadlines"]
         if new != old:
             changed += 1
             row.extracted = new  # JSONB 整個重新指定

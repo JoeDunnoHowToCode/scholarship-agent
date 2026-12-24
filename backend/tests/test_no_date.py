@@ -7,7 +7,6 @@ import pytest
 
 from app.features.scholarships import cycles
 
-
 TODAY = date(2026, 10, 1)
 
 

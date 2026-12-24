@@ -58,7 +58,7 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(log["result"]["verdict"], "PASS")
 
     def test_total_limit_persists_across_clients(self):
-        self.counter.write_text('{"total": 47}')
+        self.counter.write_text(json.dumps({"2000-01-01": 48, r.today(): 47}))
         self.client(ok(DONE)).call(FREE, [], "auto")
         with self.assertRaises(r.Stop):
             self.client(ok(DONE)).call(FREE, [], "auto")
@@ -83,7 +83,7 @@ class ReviewTest(unittest.TestCase):
         self.assertIn(120, self.waits)
         self.assertIn(r.RETRY_WAIT, self.waits)
         self.assertNotIn("SECRET", json.dumps(log))
-        self.assertEqual(json.loads(self.counter.read_text())["total"], 4)
+        self.assertEqual(json.loads(self.counter.read_text())[r.today()], 4)
 
     def test_auth_error_stops_at_once(self):
         log = self.review((401, {}, '{"error": {"code": 401, "message": "bad key"}}'))
@@ -97,6 +97,7 @@ class ReviewTest(unittest.TestCase):
                 self.assertTrue(t.run(name, json.dumps(args)).startswith("錯誤"), (name, bad))
         # 參數長得像選項或 shell 指令時，只當成要搜尋的文字
         self.assertEqual(t.run("search_text", '{"pattern": "--no-index; ls"}'), "（沒有找到）")
+        self.assertIn("regex=true", t.run("search_text", '{"pattern": "zzzq|zzzw"}'))
         self.assertTrue(t.run("rm", "{}").startswith("錯誤"))
 
     def test_reads_commit_not_working_tree(self):

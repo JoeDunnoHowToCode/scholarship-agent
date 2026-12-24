@@ -1,10 +1,11 @@
 """Spike：讓 OpenRouter 免費模型自己查檔案來審查 PR（只用標準函式庫，永遠不合併）。
 
-用法：python3 review.py --env-file <backend/.env 的路徑> --case 114 [--model <ID>]
+用法：python3 review.py --env-file <放金鑰的檔案，不可用 backend/.env> --case 114 [--model <ID>]
       python3 review.py --env-file <...> --probe     # 只打一次，確認工具呼叫可用
 """
 
 import argparse
+import datetime
 import json
 import re
 import subprocess
@@ -18,8 +19,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 RUNS = HERE / "runs"
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
-MODELS = ("z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free")
-TOTAL_LIMIT = 48  # 全部加起來最多送幾次（失敗也算）
+MODELS = ("z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free")  # 沒指定 --model 時依序使用
+OTHERS = ("prime-intellect/intellect-4:free", "particle-ai/particle-1:free", "recursive/flint-v1.1:free")
+TOTAL_LIMIT = 48  # 每個 UTC 日最多送幾次（失敗也算；OpenRouter 免費額度是每個 UTC 日 50 次）
 CASE_LIMIT = 9  # 每題最多送幾次（失敗也算），最後一次強制給結論
 MIN_GAP = 4  # 兩次呼叫至少隔幾秒（每分鐘上限 20 次）
 RETRY_WAIT = 90
@@ -81,7 +83,10 @@ class Tools:
         args = ["grep", "-n", "-I", "--no-textconv", "-E" if regex is True else "-F", "-e", str(pattern), self.commit]
         out = git("--literal-pathspecs", *args, *(["--", path] if path else []), ok=(0, 1))
         lines = [x.removeprefix(self.commit + ":") for x in out.splitlines()]
-        return cap([x for x in lines if not x.split(":")[0].endswith(SKIP_FILES)], 120) or "（沒有找到）"
+        found = cap([x for x in lines if not x.split(":")[0].endswith(SKIP_FILES)], 120)
+        if not found and regex is not True and re.search(r"[|\\*]", str(pattern)):
+            return "（沒有找到。注意：目前是逐字比對，要用 | 或 \\ 這類正規表示式請設 regex=true）"
+        return found or "（沒有找到）"
 
     def read_file(self, path, start_line=1, end_line=None) -> str:
         path = clean_path(path)
@@ -156,6 +161,10 @@ def read_key(env_file: str) -> str:
     raise Stop("找不到 OPENROUTER_API_KEY")
 
 
+def today() -> str:
+    return datetime.datetime.now(datetime.UTC).date().isoformat()
+
+
 def redact(x):
     """送出前拿掉使用者的帳號名稱、家目錄與 email（逐個字串處理，不動 JSON 的跳脫字元）。"""
     if isinstance(x, dict):
@@ -174,8 +183,11 @@ class Client:
         self.key, self.send, self.sleep, self.counter = key, send, sleep, counter
         self.last = 0.0
 
+    def counts(self) -> dict:
+        return json.loads(self.counter.read_text()) if self.counter.exists() else {}
+
     def used(self) -> int:
-        return json.loads(self.counter.read_text())["total"] if self.counter.exists() else 0
+        return self.counts().get(today(), 0)
 
     def call(self, model: str, messages: list, tool_choice: str) -> tuple[dict | None, str, float]:
         """送一次。成功回傳（回應, "", 0）；可重試的失敗回傳（None, 原因, 建議等幾秒）。"""
@@ -183,11 +195,11 @@ class Client:
             raise Stop(f"拒絕送出：{model} 不是 :free 模型")
         used = self.used()
         if used >= TOTAL_LIMIT:
-            raise Stop(f"總呼叫次數已到 {used} 次，停止")
+            raise Stop(f"今天的呼叫次數已到 {used} 次，停止")
         self.sleep(max(0.0, MIN_GAP - (time.monotonic() - self.last)))
         # 先記帳再送，中途當掉也算一次
         self.counter.parent.mkdir(exist_ok=True)
-        self.counter.write_text(json.dumps({"total": used + 1}))
+        self.counter.write_text(json.dumps(self.counts() | {today(): used + 1}))
         payload = {
             "model": model,
             "messages": messages,
@@ -373,7 +385,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--env-file", required=True)
     ap.add_argument("--case", choices=CASES)
-    ap.add_argument("--model", choices=MODELS)
+    ap.add_argument("--model", choices=MODELS + OTHERS)
     ap.add_argument("--probe", action="store_true")
     a = ap.parse_args()
     client = Client(read_key(a.env_file))
@@ -397,9 +409,10 @@ def main() -> int:
     print(f"#{a.case} base={base[:7]} 提示詞 {len(prompt)} 字，內文版本 {versions}", flush=True)
     log = review(client, Tools(case["commit"]), prompt, models)
     # 完整對話留在本機（不進 git）；摘要進 git
-    (RUNS / f"{a.case}.messages.json").write_text(json.dumps(redact(log.pop("messages")), ensure_ascii=False, indent=1))
+    name = a.case + (f".{a.model.split('/')[1].split(':')[0]}" if a.model else "")
+    (RUNS / f"{name}.messages.json").write_text(json.dumps(redact(log.pop("messages")), ensure_ascii=False, indent=1))
     log = {"pr": a.case, "commit": case["commit"], "base": base, "versions": versions} | log
-    (RUNS / f"{a.case}.json").write_text(json.dumps(log, ensure_ascii=False, indent=1) + "\n")
+    (RUNS / f"{name}.json").write_text(json.dumps(log, ensure_ascii=False, indent=1) + "\n")
     print(json.dumps(log["result"], ensure_ascii=False, indent=1), log["stopped"] or "", "累計", client.used())
     return 0
 

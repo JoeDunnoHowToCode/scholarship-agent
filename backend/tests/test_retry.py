@@ -33,3 +33,11 @@ def test_a_missed_deadline_is_sent_back_with_the_sentence_from_the_page() -> Non
     lines = retry.problems(DRAFT, status)
     assert len(lines) == 1 and lines[0].startswith("- 截止日") and sentence in lines[0]
     assert retry.failures(status) == 1 and retry.fields(status) == ["missed_date"]
+
+
+def test_money_and_dates_of_another_award_do_not_cost_another_extraction() -> None:
+    # issue #162：歸屬沒過的只標出來，不為它多花一次重抽的錢；引用真的撐不起的照舊重抽
+    status = {"nationality": "supported", "degrees": "supported", "deadlines": ["not_supported"],
+              "amounts": ["supported", "not_supported"], "categories": {}, "issues": [],
+              "other_award": ["amount:1"]}
+    assert retry.fields(status) == ["deadline:0"]

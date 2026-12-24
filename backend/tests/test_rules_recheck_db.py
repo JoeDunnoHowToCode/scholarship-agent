@@ -198,3 +198,42 @@ def test_recheck_leaves_a_gone_scholarship_without_cycles_even_when_its_dates_ar
     finally:
         session.rollback()
         session.close()
+
+
+def test_money_of_another_award_stays_flagged_after_the_rules_run_again(tmp_path: Path) -> None:
+    # issue #162：AI 判斷過「不是這一筆的錢」，程式只看引用和數字，不能把它改回通過；去重後順序變了也要對得上
+    grant = "The Solidarity Grant pays 310 EUR per month."
+    page = tmp_path / "page.html"
+    page.write_text(f"<html><body><p>{QUOTE}</p><p>{grant}</p></body></html>", encoding="utf-8")
+    items = [{k: v for k, v in a.items() if k != "status"}
+             for a in (amount(1400, "month"), amount(1400, "month"), {**amount(310, "month"), "evidence": grant})]
+    session = SessionLocal()
+    try:
+        source = Source(name="Test other award", url="https://test-other-award.example/", kind=SourceKind.UNIVERSITY)
+        session.add(source)
+        session.flush()
+        now = datetime.now(UTC)
+        session.add(Snapshot(source_id=source.id, url=source.url, fetched_at=now, seen_at=now,
+                             content_hash="d" * 64, file_path=str(page), http_status=200, etag=None, last_modified=None))
+        row = Scholarship(
+            name="Test other award", source_id=source.id, countries=["SE"], degrees=["master"],
+            nationality_scope="all", nationalities=[],
+            extracted={
+                "amounts": items, "windows": [],
+                "verification": {"nationality": "supported", "degrees": "supported", "deadlines": [],
+                                 "amounts": ["supported", "supported", "not_supported"], "categories": {}, "issues": [],
+                                 "other_award": ["amount:2"]},
+                "meta": {"snapshots": ["d" * 64], "prompts": [], "model": "fake"},
+            },
+        )
+        session.add(row)
+        session.flush()
+
+        for _ in range(2):  # 每天都可能再跑，結果要一樣
+            recheck_rules(session, [source.id])
+            verification = row.extracted["verification"]
+            assert verification["amounts"] == ["supported", "not_supported"]
+            assert verification["other_award"] == ["amount:1"]
+    finally:
+        session.rollback()
+        session.close()

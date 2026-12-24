@@ -268,3 +268,88 @@ def test_passed_checks_store_no_reasons_or_original_answers() -> None:
     # 全部通過或沒有值時不多存欄位
     status = verify.verify(NoCallLLM(), draft([], None).model_copy(update={"degrees": []}), "text", [])
     assert "reasons" not in status and "original" not in status
+
+
+# 一頁有好幾筆獎學金（issue #162）：引用本身看不出是哪一筆，標題在引用上面
+SHARED_PAGE = """Main Award
+Scholars receive 1,400 EUR per month.
+Apply by 12 January 2027. Our open day is on 7 February.
+Solidarity Grant
+Students without the Main Award receive 310 EUR per month.
+Apply by 11 March 2027. The reserve round ends on 11 November.
+Fees
+Self-funded students pay 9,000 EUR per year."""
+
+
+class OwnerJudge:
+    """只把 others 列出的項目判成不是這一筆的；記下問了哪些項目與整段提示詞。"""
+
+    def __init__(self, *others: str) -> None:
+        self.others, self.asked, self.prompt = others, {}, ""
+
+    def extract(self, prompt: str, schema: type[Any]) -> Any:
+        from app.features.scholarships.verify import ClaimVerdict, Verdicts
+
+        self.prompt = prompt
+        self.asked = dict(line[2:].split("：值 = ", 1) for line in prompt.splitlines() if line.startswith("- ") and "：值 = " in line)
+        return Verdicts(verdicts=[ClaimVerdict(claim=c, supported=c not in self.others, reason="別筆的") for c in self.asked])
+
+
+def test_money_of_another_award_or_paid_by_the_student_does_not_pass() -> None:
+    from app.features.scholarships import amounts
+    from app.features.scholarships.schemas import AmountDraft
+
+    def money(value: float, evidence: str, for_this: bool = True) -> AmountDraft:
+        return AmountDraft(value=value, currency="EUR", period="month", kind="living_allowance", applies_to=None,
+                           evidence=evidence, for_this=for_this)
+
+    items = [
+        money(1400, "Scholars receive 1,400 EUR per month."),
+        money(310, "Students without the Main Award receive 310 EUR per month."),
+        money(9000, "Self-funded students pay 9,000 EUR per year."),
+        money(5000, "Scholars receive 1,400 EUR per month."),  # 數字不在引用裡：程式就擋下，不用問
+        money(310, "Students without the Main Award receive 310 EUR per month.", for_this=False),  # 本來就不顯示
+    ]
+    judge = OwnerJudge("award_amount:1", "award_amount:2")
+    shared = draft([], None).model_copy(update={"name": "Main Award", "degrees": [], "amounts": items})
+
+    status = verify.verify(judge, shared, SHARED_PAGE, [])
+
+    assert status["amounts"] == ["supported", "not_supported", "not_supported", "number_not_in_quote", "supported"]
+    assert status["reasons"] == {"amount:1": "別筆的", "amount:2": "別筆的"}
+    assert list(judge.asked) == ["award_amount:0", "award_amount:1", "award_amount:2"]
+    # AI 看得到是哪一筆獎學金，以及引用上面的標題
+    assert "「Main Award」" in judge.prompt and "Solidarity Grant" in judge.asked["award_amount:1"]
+    # 主要金額只剩這一筆發給學生的
+    stored = [{**a.model_dump(), "status": s} for a, s in zip(items, status["amounts"], strict=True)]
+    assert amounts.headline(stored) == "每月 1,400 EUR"
+
+
+def test_a_deadline_of_another_award_does_not_pass() -> None:
+    def closes(year: int | None, month: int, day: int, evidence: str, kind: str = "scholarship") -> WindowDraft:
+        return WindowDraft.model_validate({
+            "label": None, "intake": None, "opens_year": None, "opens_month": None, "opens_day": None,
+            "closes_year": year, "closes_month": month, "closes_day": day, "closes_time": None, "timezone": None,
+            "nationality_scope": "all", "nationalities": [], "funding": "any", "evidence": evidence, "kind": kind,
+        })
+
+    windows = [
+        closes(2027, 1, 12, "Apply by 12 January 2027."),
+        closes(2027, 3, 11, "Apply by 11 March 2027."),
+        # 沒寫年份的程式會推算後顯示（ADR-110），所以也要問；是這一筆的照舊標 incomplete
+        closes(None, 11, 11, "The reserve round ends on 11 November."),
+        closes(None, 2, 7, "Our open day is on 7 February."),
+        closes(2027, 1, 12, "Apply by 12 January 2027.", kind="document"),  # 不會變成申請期，不用問歸屬
+    ]
+    judge = OwnerJudge("award_deadline:1", "award_deadline:2")
+    shared = draft([], None).model_copy(update={
+        "name": "Main Award", "degrees": [], "windows": windows,
+        "how_to_apply": "with_admission", "how_to_apply_evidence": "Apply by 12 January 2027.",
+    })
+
+    status = verify.verify(judge, shared, SHARED_PAGE, [])
+
+    assert status["deadlines"] == ["supported", "not_supported", "not_supported", "incomplete", "supported"]
+    assert [c for c in judge.asked if c.startswith("award_")] == [f"award_deadline:{i}" for i in range(4)]
+    assert "Solidarity Grant" in judge.asked["award_deadline:1"]
+    assert "和入學申請一起申請" in judge.asked["award_deadline:0"]  # 入學截止日算不算，要看申請方式

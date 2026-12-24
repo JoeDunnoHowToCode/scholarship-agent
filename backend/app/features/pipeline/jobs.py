@@ -57,7 +57,7 @@ from app.features.pipeline.report import (
     waiting_message,
 )
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
-from app.features.scholarships import dedup
+from app.features.scholarships import dedup, manual
 from app.features.scholarships.cycles import is_stale, refresh
 from app.features.scholarships.extract import (
     disabled_as_listing,
@@ -435,6 +435,7 @@ def finish_daily_run(run_id: int) -> str:
                 discovery_paused(session),  # ADR-117：候選積壓就暫停找新來源
                 breaker_state(session),  # ADR-141：斷路器開著就每天寫出來
                 disabled_as_listing(session, run.started_at),  # ADR-140：判斷是總表而停用的
+                manual.dropped_since(session, run.started_at),  # issue #162：官網改了、人工值失效的
             )
             add_system_event(session, CURRENT_USER_ID, f"run:{run.id}", title, lines, finished)
     notify_soon()

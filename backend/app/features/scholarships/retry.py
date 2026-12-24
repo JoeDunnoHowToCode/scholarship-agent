@@ -37,7 +37,10 @@ def _failed(status: dict[str, Any]) -> list[tuple[str, int | None, str]]:
         if status.get(field) in REASONS:
             found.append((field, None, status[field]))
     for name, key in (("deadline", "deadlines"), ("amount", "amounts")):
-        found += [(name, index, s) for index, s in enumerate(status.get(key, [])) if s in REASONS]
+        # 不是這一筆獎學金的（issue #162）只標出來，不重抽：AI 呼叫次數不變
+        others = status.get("other_award", [])
+        found += [(name, index, s) for index, s in enumerate(status.get(key, []))
+                  if s in REASONS and f"{name}:{index}" not in others]
     if status.get("missed_date"):
         found.append(("missed_date", None, "missed_date"))  # ADR-119：原文有日期，抽取一個都沒有
     return found

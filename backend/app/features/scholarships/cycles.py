@@ -148,6 +148,8 @@ def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bo
         return "not_offered"  # 原文寫明這一屆不提供
     if not reachable:
         return "unreachable"  # 網站最近抓不到，資料停在以前
+    if extracted.get("missing_date") == "rolling":
+        return "rolling"  # 官網明寫隨時可以申請，比申請方式更直接（issue #170）
     how = extracted.get("how_to_apply")
     if how in ("automatic", "after_enrolment"):
         return "no_application"  # 不用另外申請：自動給，或入學後才申請
@@ -158,8 +160,8 @@ def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bo
         return "admission_date_elsewhere"  # 跟著入學申請一起審，這幾頁沒寫入學截止日
     if any(w.get("closes_month") and not w.get("closes_day") for w in windows):
         return "month_only"  # 原文只寫到月份
-    if extracted.get("missing_date") in ("rolling", "elsewhere"):
-        return str(extracted["missing_date"])  # 隨時可申請；日期在別的網頁
+    if extracted.get("missing_date") == "elsewhere":
+        return "elsewhere"  # 日期在別的網頁
     return "not_found"  # 抓到的網頁都沒寫截止日
 
 

@@ -142,4 +142,6 @@
 
 - 人工修正在重抽後保留（2026-12-24，issue #168，從 #162 拆出，計畫 `docs/fix-303-plan.md` 段 1 第 4 項）：人工修正存在 `extracted["manual"]`，重抽、重新套用規則、補金額、去重、官網連結、介紹都照用人工值；引用從官網消失就改用新抽的值，並寫進每日報告請人重看。新增 `backend/scripts/apply_manual.py`（預設試跑、`--apply` 先備份再寫入、`--restore` 還原；引用或格式有錯整批不寫）。不改提示詞與 AI 呼叫；核對新規則與考題留在 #167。
 
+- 5 條畫面規則（2026-12-24，issue #170，計畫 `docs/display-rules-plan.md`）：只有百分比時主要金額寫「學費減免 50%」；只給歐盟的錢排最後；開放日沒寫年份時用截止日推算（核對狀態 `opens_year_inferred` 或 `year_inferred`）；官網明寫隨時可申請的優先；新增「已開放，官網沒寫截止日」「這一屆已截止」，自費生的申請期不算開放中。**合併後要在 main checkout 跑 `scripts/fill_opening_years.py --apply` 再跑 `cycles` 指令**；不要用 `extract --cycles-only`，它會把已下架的獎學金重新放上列表（既有問題，還沒修）。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

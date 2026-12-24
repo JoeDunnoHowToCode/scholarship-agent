@@ -1,0 +1,228 @@
+{
+ "pr": "114",
+ "commit": "85c50b4270689639a36dfcfcabbde5d4a41e5646",
+ "base": "cb72634123d66c16947362f41da0b204ac0b3091",
+ "versions": {
+  "pr_body": "2026-12-20T08:32:11Z",
+  "issue_body": "沒有編輯過"
+ },
+ "result": {
+  "verdict": "PASS",
+  "findings": [
+   {
+    "category": "scope",
+    "file": "frontend/src/pages/ScholarshipList.tsx",
+    "line": 156,
+    "impact": 2,
+    "likelihood": 2,
+    "reason": "管理員選「依截止日」且未搜尋時，showGroups 為 false 使 byDays 為 true，套用新的截止日分組（h2 分組標題）；但依截止日原本的行為是「不分組、next_deadline 排序」且依 docs/ui-review-2.md「改成依截止日排时没有分组」的既定決策，且第 367 行的 groupLabel 仍會對卡片打原有分組 badge，兩套分組同時出現，相關測試（frontend/scripts/a11y.test.mjs 109 行的註解預設「依截止日排時沒有分組」）未同步更新。"
+   },
+   {
+    "category": "correctness",
+    "file": "frontend/src/pages/ScholarshipList.tsx",
+    "line": 358,
+    "impact": 2,
+    "likelihood": 2,
+    "reason": "分組標題的判斷只在 visible（先 20 張）範圍的列上進行；當某個非空分組的所有列都超出已顯示範圍時，該分組的 h2 標題與筆數不會出現，違反「沒有搜尋字時有分組標題與筆數，空組不顯示」的驗收項目。"
+   }
+  ]
+ },
+ "calls": [
+  {
+   "n": 1,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 149.6,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 11175,
+   "completion_tokens": 3450,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 2,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 11.7,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 18614,
+   "completion_tokens": 160,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 3,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 180.9,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 25181,
+   "completion_tokens": 4434,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 4,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 38.3,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 32299,
+   "completion_tokens": 689,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 5,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 48.9,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 36412,
+   "completion_tokens": 1001,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 6,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 160.7,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 38498,
+   "completion_tokens": 3606,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 7,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 10.1,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 42181,
+   "completion_tokens": 57,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 8,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 18.0,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 43445,
+   "completion_tokens": 146,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 9,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 431.2,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 45671,
+   "completion_tokens": 10679,
+   "cost": 0,
+   "finish": "stop"
+  }
+ ],
+ "tool_calls": [
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{}",
+   "chars": 14594
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"parseDeadline\"}",
+   "chars": 1055
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"daysLeft\"}",
+   "chars": 216
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/lib/trip.ts\"}",
+   "chars": 1771
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/pages/ScholarshipList.tsx\"}",
+   "chars": 17779
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/components/boarding-pass.tsx\"}",
+   "chars": 4917
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/components/ui/button.tsx\"}",
+   "chars": 3529
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"groupLabel\"}",
+   "chars": 708
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"open_only\"}",
+   "chars": 2525
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"open=1\"}",
+   "chars": 2292
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"只看開放中\"}",
+   "chars": 2660
+  },
+  {
+   "n": 5,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/pages/ScholarshipList.test.tsx\"}",
+   "chars": 3259
+  },
+  {
+   "n": 6,
+   "tool": "search_text",
+   "args": "{\"path\": \"frontend/scripts\", \"pattern\": \"依截止日|sort=deadline|時間待確認|獎學金列表\"}",
+   "chars": 47
+  },
+  {
+   "n": 6,
+   "tool": "search_text",
+   "args": "{\"path\": \"frontend/scripts\", \"pattern\": \"h2|grouping|分組\"}",
+   "chars": 47
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"依截止日\"}",
+   "chars": 2131
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"時間待確認：有申請日期\"}",
+   "chars": 164
+  },
+  {
+   "n": 8,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/scripts/a11y.test.mjs\"}",
+   "chars": 6779
+  }
+ ],
+ "stopped": null,
+ "seconds": 1050.1
+}

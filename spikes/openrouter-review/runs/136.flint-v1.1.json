@@ -1,0 +1,244 @@
+{
+ "pr": "136",
+ "commit": "6e64328e3e648ff47f19cfe39abe06cf76f0d0a1",
+ "base": "b2378f8cdd7d49b4a69982c52fa1c3c82393bce1",
+ "versions": {
+  "pr_body": "2026-12-22T02:51:02Z",
+  "issue_body": "沒有編輯過"
+ },
+ "result": {
+  "verdict": "PASS",
+  "findings": [
+   {
+    "category": "correctness",
+    "file": "frontend/src/pages/ScholarshipList.tsx",
+    "line": 104,
+    "impact": 3,
+    "likelihood": 1,
+    "reason": "URL 的 `?tie=unclear`（或任意不在 portable/school/programme 的值）被 `filtersFrom` 原樣接受並於 query 送出，但 API 的 `tie` 僅接受 `portable|school|programme`（backend/app/features/scholarships/api.py:492、frontend/src/api/schema.d.ts:1458），FastAPI 會回 422，列表頁因此顯示「讀不到獎學金」而非清單；且 UI 無任何鈕被選中，與網址矛盾。"
+   }
+  ]
+ },
+ "calls": [
+  {
+   "n": 1,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 238.1,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 6556,
+   "completion_tokens": 3255,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 2,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 200.1,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 27192,
+   "completion_tokens": 3183,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 3,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 423.7,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 34300,
+   "completion_tokens": 8133,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 4,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 300.7,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 45964,
+   "completion_tokens": 6656,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 5,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 148.5,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 54327,
+   "completion_tokens": 2124,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 6,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 445.2,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 56475,
+   "completion_tokens": 6813,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 7,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 302.6,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 63651,
+   "completion_tokens": 5033,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 8,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 229.6,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 70293,
+   "completion_tokens": 3188,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 9,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 33.2,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 73187,
+   "completion_tokens": 349,
+   "cost": 0,
+   "finish": "stop"
+  }
+ ],
+ "tool_calls": [
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{}",
+   "chars": 14927
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"tie\"}",
+   "chars": 21206
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"tie_owner\"}",
+   "chars": 3371
+  },
+  {
+   "n": 1,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/pages/ScholarshipList.tsx\"}",
+   "chars": 18401
+  },
+  {
+   "n": 1,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/components/boarding-pass.tsx\"}",
+   "chars": 5233
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/scholarships/api.py\", \"start_line\": 480, \"end_line\": 545}",
+   "chars": 3478
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"BoardingPass\"}",
+   "chars": 835
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"更多篩選\"}",
+   "chars": 900
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"只限學校\"}",
+   "chars": 529
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/pages/ScholarshipList.test.tsx\"}",
+   "chars": 5588
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/components/boarding-pass.test.tsx\"}",
+   "chars": 3175
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"tie=\"}",
+   "chars": 5666
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"網址參數\"}",
+   "chars": 1474
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"path\": \"frontend/src/api/schema.d.ts\", \"pattern\": \"tie\"}",
+   "chars": 793
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/test/app.tsx\"}",
+   "chars": 4788
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"path\": \"backend/tests/test_list_filter.py\", \"pattern\": \"tie\"}",
+   "chars": 6
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"bogus\"}",
+   "chars": 6
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/api/schema.d.ts\", \"start_line\": 1435, \"end_line\": 1475}",
+   "chars": 1605
+  },
+  {
+   "n": 6,
+   "tool": "search_text",
+   "args": "{\"path\": \"frontend/src/pages/Home.tsx\", \"pattern\": \"tie\"}",
+   "chars": 6
+  },
+  {
+   "n": 7,
+   "tool": "read_file",
+   "args": "{\"path\": \"docs/scholarship-scope-plan.md\", \"start_line\": 470, \"end_line\": 535}",
+   "chars": 3229
+  },
+  {
+   "n": 8,
+   "tool": "search_text",
+   "args": "{\"path\": \"frontend/src/api/client.ts\", \"pattern\": \"params\"}",
+   "chars": 6
+  }
+ ],
+ "stopped": null,
+ "seconds": 2322.5
+}

@@ -1,0 +1,33 @@
+{
+ "pr": "114",
+ "commit": "85c50b4270689639a36dfcfcabbde5d4a41e5646",
+ "base": "cb72634123d66c16947362f41da0b204ac0b3091",
+ "versions": {
+  "pr_body": "2026-12-20T08:32:11Z",
+  "issue_body": "沒有編輯過"
+ },
+ "result": null,
+ "calls": [
+  {
+   "n": 1,
+   "model": "prime-intellect/intellect-4:free",
+   "seconds": 0.7,
+   "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"prime-intellect/intellect-4:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\", \"provider_name\": \"PrimeIntellect\", \"is_byok\": false, \"provider_error_code\": \"rate_limited\", \"limit_source\": \"upstream_provider_shared_pool\", \"remedy_hint\": \"Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: h"
+  },
+  {
+   "n": 2,
+   "model": "prime-intellect/intellect-4:free",
+   "seconds": 0.8,
+   "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"prime-intellect/intellect-4:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\", \"provider_name\": \"PrimeIntellect\", \"is_byok\": false, \"provider_error_code\": \"rate_limited\", \"limit_source\": \"upstream_provider_shared_pool\", \"remedy_hint\": \"Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: h"
+  },
+  {
+   "n": 3,
+   "model": "prime-intellect/intellect-4:free",
+   "seconds": 1.1,
+   "error": "HTTP 429: {\"message\": \"Provider returned error\", \"code\": 429, \"metadata\": {\"raw\": \"prime-intellect/intellect-4:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\", \"provider_name\": \"PrimeIntellect\", \"is_byok\": false, \"provider_error_code\": \"rate_limited\", \"limit_source\": \"upstream_provider_shared_pool\", \"remedy_hint\": \"Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: h"
+  }
+ ],
+ "tool_calls": [],
+ "stopped": "連續失敗 3 次",
+ "seconds": 182.5
+}

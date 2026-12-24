@@ -173,6 +173,16 @@ NO_DATE_SENTENCES = {
 }
 
 
+def opening_note(windows: list[dict[str, Any]]) -> str:
+    """句子後面補充開放日：「（2026-11-01 開放）」；官網沒寫年份、也沒有截止日可推時只寫月日（issue #170）。"""
+    opens = next((w for w in windows if w.get("opens_month") and w.get("opens_day")), None)
+    if opens is None:
+        return ""
+    if opens.get("opens_year"):
+        return f"（{opens['opens_year']:04d}-{opens['opens_month']:02d}-{opens['opens_day']:02d} 開放）"
+    return f"（{opens['opens_month']} 月 {opens['opens_day']} 日開放，官網沒寫年份）"
+
+
 def no_date_sentence(reason: str | None, extracted: dict[str, Any], *, last_seen: datetime | None) -> str | None:
     """沒有申請期的原因換成給人看的一句話；last_seen 是最後一次抓到官網的時間。沒有原因回傳 None。"""
     windows = [w for w in extracted.get("windows") or [] if w.get("kind", "scholarship") == "scholarship"]
@@ -185,14 +195,11 @@ def no_date_sentence(reason: str | None, extracted: dict[str, Any], *, last_seen
             return "入學後才申請，入學前沒有截止日"
         return "不用另外申請：符合條件就自動給"
     if reason == "not_announced":
-        opens = next((w for w in windows if w.get("opens_year") and w.get("opens_month") and w.get("opens_day")), None)
-        if opens:
-            return f"下一屆的截止日還沒公布（{opens['opens_year']:04d}-{opens['opens_month']:02d}-{opens['opens_day']:02d} 開放）"
-        return "下一屆的截止日還沒公布"
+        return f"下一屆的截止日還沒公布{opening_note(windows)}"
     if reason == "month_only":
         window: dict[str, Any] = next((w for w in windows if w.get("closes_month") and not w.get("closes_day")), {})
         year = f"{window['closes_year']} 年 " if window.get("closes_year") else ""
-        return f"官網只寫 {year}{window.get('closes_month')} 月截止，沒寫哪一天"
+        return f"官網只寫 {year}{window.get('closes_month')} 月截止，沒寫哪一天{opening_note([window])}"
     return NO_DATE_SENTENCES.get(reason) if reason else None
 
 

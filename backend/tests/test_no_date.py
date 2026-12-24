@@ -1,10 +1,14 @@
 """沒有申請期的原因由程式決定（ADR-119，總檢查 C1）：依抽取結果找出第一個符合的原因，網頁照實寫出來。"""
 
+from datetime import date
 from typing import Any
 
 import pytest
 
 from app.features.scholarships import cycles
+
+
+TODAY = date(2026, 10, 1)
 
 
 def window(kind: str = "scholarship", **dates: int | None) -> dict[str, Any]:
@@ -43,11 +47,11 @@ def window(kind: str = "scholarship", **dates: int | None) -> dict[str, Any]:
 def test_the_first_matching_reason_explains_a_missing_application_period(
     extracted: dict[str, Any], reachable: bool, expected: str
 ) -> None:
-    assert cycles.no_date_reason(extracted, has_cycles=False, reachable=reachable) == expected
+    assert cycles.no_date_reason(extracted, has_cycles=False, reachable=reachable, today=TODAY) == expected
 
 
 def test_a_scholarship_with_an_application_period_needs_no_reason() -> None:
-    assert cycles.no_date_reason({"how_to_apply": "automatic"}, has_cycles=True, reachable=True) is None
+    assert cycles.no_date_reason({"how_to_apply": "automatic"}, has_cycles=True, reachable=True, today=TODAY) is None
 
 
 @pytest.mark.parametrize(

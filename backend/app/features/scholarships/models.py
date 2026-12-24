@@ -144,6 +144,10 @@ class Requirement(Base):
     evidence: Mapped[str | None] = mapped_column(Text)  # 原文出處（逐字引用）
 
 
+# 截止日核對通過，只有開放日的年份是程式推算的（issue #170）
+OPENS_YEAR_INFERRED = "opens_year_inferred"
+
+
 class Cycle(Base):
     """申請期（ADR-047）：某一屆、某一群申請人的開放日與截止日。"""
 

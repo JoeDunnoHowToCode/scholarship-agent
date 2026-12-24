@@ -12,7 +12,7 @@ import re
 import sys
 import unicodedata
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -42,6 +42,7 @@ from app.features.scholarships import (
 )
 from app.features.scholarships.models import (
     MAIN_KEY,
+    OPENS_YEAR_INFERRED,
     Change,
     Cycle,
     Requirement,
@@ -258,14 +259,25 @@ def save_cycles(
         closes_year = (None if ai_year else window.closes_year) or cycles.next_year(
             window.closes_month, window.closes_day, now.date()
         )
+        opens_inferred = False
         try:
             closes_at, assumed = cycles.to_utc(
                 closes_year, window.closes_month, window.closes_day,
                 window.closes_time, window.timezone,
             )
+            opens_on: date | None = None
+            if window.opens_month and window.opens_day:
+                if window.opens_year and not ai_year:
+                    opens_on = date(window.opens_year, window.opens_month, window.opens_day)
+                else:
+                    # 只有月日（或年份也是 AI 自己填的）：用截止日推算年份（issue #170）
+                    opens_on = cycles.opens_before(
+                        window.opens_month, window.opens_day, date(closes_year, window.closes_month, window.closes_day)
+                    )
+                    opens_inferred = opens_on is not None
             opens_at = (
-                cycles.to_utc(window.opens_year, window.opens_month, window.opens_day, "00:00", window.timezone)[0]
-                if window.opens_year and window.opens_month and window.opens_day
+                cycles.to_utc(opens_on.year, opens_on.month, opens_on.day, "00:00", window.timezone)[0]
+                if opens_on
                 else None
             )
         except ValueError:
@@ -274,6 +286,9 @@ def save_cycles(
         # 國家群組展開成國碼（ADR-109）；Erasmus+ 的固定分群仍由說明文字判斷
         scope, countries = groups.expand(window.nationality_scope, window.nationalities, window.nationality_groups)
         scope, countries = rules.window_nationality(scope, countries, window.label or window.evidence or "")
+        verification = "year_inferred" if inferred else status
+        if verification == "supported" and opens_inferred:
+            verification = OPENS_YEAR_INFERRED  # 截止日有核對過，只有開放日的年份是推算的
         cycle = Cycle(
             scholarship_id=row.id,
             intake=window.intake,
@@ -288,7 +303,7 @@ def save_cycles(
             status=cycles.cycle_status(opens_at, closes_at, now, estimated=False),
             estimated=False,
             evidence=window.evidence,
-            verification="year_inferred" if inferred else status,  # 沒通過驗證的照樣保留，但標出來（ADR-008）
+            verification=verification,  # 沒通過驗證的照樣保留，但標出來（ADR-008）
         )
         session.add(cycle)
         built.append(cycle)

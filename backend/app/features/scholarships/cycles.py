@@ -46,6 +46,15 @@ def next_year(month: int, day: int, today: date) -> int:
     return today.year if (month, day) >= (today.month, today.day) else today.year + 1
 
 
+def opens_before(month: int, day: int, closes: date) -> date | None:
+    """開放日只寫月日時（issue #170），取不晚於截止日的最近一次；日期不存在（例如 2 月 30 日）回傳 None。"""
+    year = closes.year if (month, day) <= (closes.month, closes.day) else closes.year - 1
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
 def cycle_status(opens_at: datetime | None, closes_at: datetime, now: datetime, *, estimated: bool) -> Status:
     """依日期算出申請期現在的狀態；系統推估的申請期一律是 estimated。"""
     if estimated:

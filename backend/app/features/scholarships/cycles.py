@@ -137,7 +137,7 @@ def should_archive(statuses: list[Status]) -> bool:
     return bool(statuses) and not any(status in ("upcoming", "open") for status in statuses)
 
 
-def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bool) -> str | None:
+def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bool, today: date) -> str | None:
     """沒有申請期時，原因是什麼（ADR-119）：依序檢查，第一個符合的就是原因；有申請期回傳 None。
 
     reachable：來源最近還抓得到。網頁上照原因寫一句話，不用假的日期繞過（總檢查 C1）。
@@ -175,9 +175,10 @@ NO_DATE_SENTENCES = {
 
 def opening_note(windows: list[dict[str, Any]]) -> str:
     """句子後面補充開放日：「（2026-11-01 開放）」；官網沒寫年份、也沒有截止日可推時只寫月日（issue #170）。"""
-    opens = next((w for w in windows if w.get("opens_month") and w.get("opens_day")), None)
-    if opens is None:
+    dated = [w for w in windows if w.get("opens_month") and w.get("opens_day")]
+    if not dated:
         return ""
+    opens = max(dated, key=lambda w: bool(w.get("opens_year")))  # 有寫年份的優先
     if opens.get("opens_year"):
         return f"（{opens['opens_year']:04d}-{opens['opens_month']:02d}-{opens['opens_day']:02d} 開放）"
     return f"（{opens['opens_month']} 月 {opens['opens_day']} 日開放，官網沒寫年份）"
@@ -223,6 +224,7 @@ def refresh(session: Session, now: datetime) -> Counter[str]:
             row.extracted,
             has_cycles=any(not c.estimated for c in row.cycles),
             reachable=row.source_id not in unreachable,
+            today=now.date(),
         )
         if row.id in outside:
             # 不看申請期：一律封存、不喚回、不預估下一屆；來源重新加入後，下一次 refresh 照申請期喚回

@@ -61,6 +61,11 @@ def test_a_scholarship_with_an_application_period_needs_no_reason() -> None:
         ("admission_date_elsewhere", {}, "跟著入學申請一起審，截止日就是入學申請的截止日；官網這幾頁沒寫，請看學校的入學申請頁"),
         ("not_announced", {"windows": [window(opens_year=2026, opens_month=11, opens_day=1)]},
          "下一屆的截止日還沒公布（2026-11-01 開放）"),
+        # issue #170 第 3 條：沒有截止日可以推算年份時，照官網寫月日
+        ("not_announced", {"windows": [window(opens_month=11, opens_day=1)]},
+         "下一屆的截止日還沒公布（11 月 1 日開放，官網沒寫年份）"),
+        ("month_only", {"windows": [window(opens_month=11, opens_day=1, closes_month=3)]},
+         "官網只寫 3 月截止，沒寫哪一天（11 月 1 日開放，官網沒寫年份）"),
         ("not_announced", {}, "下一屆的截止日還沒公布"),
         ("month_only", {"windows": [window(closes_year=2026, closes_month=10)]}, "官網只寫 2026 年 10 月截止，沒寫哪一天"),
         ("month_only", {"windows": [window(closes_month=3)]}, "官網只寫 3 月截止，沒寫哪一天"),

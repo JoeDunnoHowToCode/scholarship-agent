@@ -318,3 +318,26 @@ def test_restore_puts_everything_back(session: Session, tmp_path: Path) -> None:
 
     assert apply_manual.run(session, ["--restore", backup]) == 0
     assert everything() == before
+
+
+def test_documents_point_to_the_rewritten_category(session: Session, tmp_path: Path) -> None:
+    # 類別和文件每次都整批重寫：文件要連到這次新增的類別，不能連到剛刪掉的舊類別
+    from scripts import apply_manual
+
+    source, row = corrected(session, tmp_path, {})
+    paper = {"doc_type": "cv", "details": None, "required": True, "count": None,
+             "category": "Test Global Scholarship", "evidence": None}
+    file = fixes_file(tmp_path, (row, {"requirements": {"value": [paper], "evidence": [], "at": "2026-12-24"}}))
+
+    def linked() -> int:
+        """類別與文件各只有一筆，而且互相連著；回傳那個類別的 id。"""
+        session.expire_all()  # 重新從資料庫讀，不看記憶體裡的
+        category = session.scalars(select(ScholarshipCategory).where(ScholarshipCategory.scholarship_id == row.id)).one()
+        document = session.scalars(select(Requirement).where(Requirement.scholarship_id == row.id)).one()
+        assert (category.name, document.category_id) == ("Test Global Scholarship", category.id)
+        return category.id
+
+    assert apply_manual.run(session, [file, "--apply", "--backup", str(tmp_path / "backup.json")]) == 0
+    first = linked()
+    extract_source(session, FakeLLM(WRONG), source, force=True)
+    assert linked() != first

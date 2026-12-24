@@ -137,6 +137,20 @@ def should_archive(statuses: list[Status]) -> bool:
     return bool(statuses) and not any(status in ("upcoming", "open") for status in statuses)
 
 
+def opened_without_deadline(windows: list[dict[str, Any]], today: date) -> bool:
+    """有沒有哪一個申請期已經開放、但官網沒寫截止日；開放超過一年的不算，那一屆早就過了。"""
+    for w in windows:
+        if w.get("closes_month") or not (w.get("opens_year") and w.get("opens_month") and w.get("opens_day")):
+            continue
+        try:
+            opens = date(w["opens_year"], w["opens_month"], w["opens_day"])
+        except ValueError:
+            continue  # 不存在的日期（例如 2 月 30 日）
+        if opens <= today <= opens + timedelta(days=365):
+            return True
+    return False
+
+
 def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bool, today: date) -> str | None:
     """沒有申請期時，原因是什麼（ADR-119）：依序檢查，第一個符合的就是原因；有申請期回傳 None。
 
@@ -154,6 +168,8 @@ def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bo
     if how in ("automatic", "after_enrolment"):
         return "no_application"  # 不用另外申請：自動給，或入學後才申請
     windows = [w for w in extracted.get("windows") or [] if w.get("kind", "scholarship") == "scholarship"]
+    if opened_without_deadline(windows, today):
+        return "open_no_deadline"  # 開放日到了，官網沒寫截止日（issue #170）
     if extracted.get("missing_date") == "not_announced" or any(not w.get("closes_month") for w in windows):
         return "not_announced"  # 只有開放日或「即將開放」，截止日還沒公布（隨入學一起審的也先看這條）
     if how == "with_admission":
@@ -170,6 +186,7 @@ NO_DATE_SENTENCES = {
     "not_offered": "官網寫明這一屆不提供這個獎學金",
     "admission_date_elsewhere": "跟著入學申請一起審，截止日就是入學申請的截止日；官網這幾頁沒寫，請看學校的入學申請頁",
     "rolling": "隨時可以申請",
+    "open_no_deadline": "已開放，官網沒寫截止日",
     "elsewhere": "官網說日期寫在別的網頁，請看官網",
     "not_found": "官網這幾頁都沒寫截止日，請看官網",
 }

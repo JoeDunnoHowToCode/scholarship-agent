@@ -151,11 +151,18 @@ def opened_without_deadline(windows: list[dict[str, Any]], today: date) -> bool:
     return False
 
 
-def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bool, today: date) -> str | None:
+def no_date_reason(
+    extracted: dict[str, Any], *, has_cycles: bool, reachable: bool, today: date, all_closed: bool = False
+) -> str | None:
     """沒有申請期時，原因是什麼（ADR-119）：依序檢查，第一個符合的就是原因；有申請期回傳 None。
+    has_cycles、all_closed 只看給申請獎學金的人的申請期：有沒有、是不是全部都截止了（自費生的不算，issue #170）。
 
     reachable：來源最近還抓得到。網頁上照原因寫一句話，不用假的日期繞過（總檢查 C1）。
     """
+    windows = [w for w in extracted.get("windows") or [] if w.get("kind", "scholarship") == "scholarship"]
+    if all_closed:
+        # 舊的截止了、新的一屆已開放但沒寫截止日時，寫新的那一屆
+        return "open_no_deadline" if opened_without_deadline(windows, today) else "closed"
     if has_cycles:
         return None
     if extracted.get("offered") == "no":
@@ -167,7 +174,6 @@ def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bo
     how = extracted.get("how_to_apply")
     if how in ("automatic", "after_enrolment"):
         return "no_application"  # 不用另外申請：自動給，或入學後才申請
-    windows = [w for w in extracted.get("windows") or [] if w.get("kind", "scholarship") == "scholarship"]
     if opened_without_deadline(windows, today):
         return "open_no_deadline"  # 開放日到了，官網沒寫截止日（issue #170）
     if extracted.get("missing_date") == "not_announced" or any(not w.get("closes_month") for w in windows):
@@ -187,6 +193,7 @@ NO_DATE_SENTENCES = {
     "admission_date_elsewhere": "跟著入學申請一起審，截止日就是入學申請的截止日；官網這幾頁沒寫，請看學校的入學申請頁",
     "rolling": "隨時可以申請",
     "open_no_deadline": "已開放，官網沒寫截止日",
+    "closed": "這一屆已截止",
     "elsewhere": "官網說日期寫在別的網頁，請看官網",
     "not_found": "官網這幾頁都沒寫截止日，請看官網",
 }
@@ -238,10 +245,12 @@ def refresh(session: Session, now: datetime) -> Counter[str]:
         for cycle in row.cycles:
             cycle.status = cycle_status(cycle.opens_at, cycle.closes_at, now, estimated=cycle.estimated)
             counts[cycle.status] += 1
-        # ADR-119：沒有申請期的原因（有真的申請期就是空白），網頁照實寫出來
+        # ADR-119：沒有申請期的原因（有還沒截止的真的申請期就是空白），網頁照實寫出來；自費生的申請期不是獎學金的
+        funded = [c for c in row.cycles if not c.estimated and c.funding != "self_funded"]
         row.no_date_reason = no_date_reason(
             row.extracted,
-            has_cycles=any(not c.estimated for c in row.cycles),
+            has_cycles=bool(funded),
+            all_closed=bool(funded) and all(c.status == "closed" for c in funded),
             reachable=row.source_id not in unreachable,
             today=now.date(),
         )

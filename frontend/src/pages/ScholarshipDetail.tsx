@@ -194,14 +194,14 @@ export default function ScholarshipDetail() {
       <div className="flex flex-wrap items-start gap-6">
         <div className="min-w-0 flex-[999_1_520px] space-y-6">
           <SectionCard id="time" title="申請時間">
+            {/* ADR-119：沒有還能申請的申請期時照實寫原因，不用假的日期繞過；自費生的申請期不算（issue #170） */}
+            {d.cycles.every((c) => c.status === "closed" || c.funding === "self_funded") && (
+              <p className="text-sm text-muted-foreground">
+                {d.no_date_text ??
+                  (d.cycles.length === 0 ? "官網這幾頁都沒寫截止日，請看官網" : "目前沒有開放中或即將開放的申請期")}
+              </p>
+            )}
             <CycleList cycles={d.cycles.filter((c) => c.status !== "closed")} />
-            {/* ADR-119：沒有申請期時照實寫原因（程式依抽取結果判斷），不用假的日期繞過 */}
-            {d.cycles.length === 0 && (
-              <p className="text-sm text-muted-foreground">{d.no_date_text ?? "官網這幾頁都沒寫截止日，請看官網"}</p>
-            )}
-            {d.cycles.length > 0 && d.cycles.every((c) => c.status === "closed") && (
-              <p className="text-sm text-muted-foreground">目前沒有開放中或即將開放的申請期</p>
-            )}
             {/* B1 B（ADR-107）：下一屆還沒公布日期時，原文怎麼說 */}
             {d.next_cycle_note && !d.cycles.some((c) => c.status === "open" || c.status === "upcoming") && (
               <div className="space-y-1 text-sm">

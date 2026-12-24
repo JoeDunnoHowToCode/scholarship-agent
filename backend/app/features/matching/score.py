@@ -97,7 +97,8 @@ def describe_cycle(cycle: Cycle, now: datetime | None = None, label: bool = True
     zone = ZoneInfo(cycle.timezone) if cycle.timezone and not cycle.timezone_assumed else EARLIEST_ZONE
     opens = f"{cycle.opens_at.astimezone(zone):%Y-%m-%d}" if cycle.opens_at else "開放日原文沒寫"
     status = cycle_status(cycle.opens_at, cycle.closes_at, now or datetime.now(UTC), estimated=cycle.estimated)
-    notes = [STATUS_NAMES[status]]
+    # 自費生的申請期開著，不代表獎學金還能申請（issue #170）
+    notes = [f"自費入學{STATUS_NAMES[status]}" if cycle.funding == "self_funded" else STATUS_NAMES[status]]
     if cycle.estimated and cycle.evidence:
         notes.append(cycle.evidence)  # 例如「依 2022 年的日期推估」（ADR-058）
     if cycle.verification == "year_inferred":

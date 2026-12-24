@@ -50,6 +50,23 @@ def test_the_first_matching_reason_explains_a_missing_application_period(
     assert cycles.no_date_reason(extracted, has_cycles=False, reachable=reachable, today=TODAY) == expected
 
 
+@pytest.mark.parametrize(
+    ("extra", "reachable", "expected"),
+    [
+        # issue #170 第 4 條（#3829）：官網明寫「open throughout the year」，不能被「和入學一起申請」蓋掉
+        ({"how_to_apply": "with_admission"}, True, "rolling"),
+        # 這一屆不提供、網站抓不到，仍然比「隨時可以申請」重要
+        ({"how_to_apply": "with_admission", "offered": "no"}, True, "not_offered"),
+        ({"how_to_apply": "with_admission"}, False, "unreachable"),
+    ],
+)
+def test_a_site_that_says_apply_any_time_wins_over_how_to_apply(
+    extra: dict[str, Any], reachable: bool, expected: str
+) -> None:
+    extracted = {"missing_date": "rolling", "windows": [], **extra}
+    assert cycles.no_date_reason(extracted, has_cycles=False, reachable=reachable, today=TODAY) == expected
+
+
 def test_a_scholarship_with_an_application_period_needs_no_reason() -> None:
     assert cycles.no_date_reason({"how_to_apply": "automatic"}, has_cycles=True, reachable=True, today=TODAY) is None
 

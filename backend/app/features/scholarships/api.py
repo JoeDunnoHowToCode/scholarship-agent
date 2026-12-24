@@ -8,7 +8,7 @@
 import logging
 import re
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -76,6 +76,10 @@ NOTIFIED_FIELDS = ("windows", "nationality_scope", "nationalities", "degrees")
 SEMANTIC_LIMIT = 30  # 語意搜尋取前 30 筆，再和關鍵字的結果合併
 
 
+# 不是申請入學時能爭取的獎學金（issue #164）：after_enrolment 入學後才能申請、discount 學費折扣
+AwardType = Literal["after_enrolment", "discount"]
+
+
 class Country(BaseModel):
     """國碼與中文國名（ADR-054：台灣顯示為「台灣」）。"""
 
@@ -107,6 +111,7 @@ class ScholarshipRow(BaseModel):
     has_unseen_changes: bool = False
     tie: Literal["portable", "school", "programme", "unclear"] | None = None  # 綁在哪（scope.py）；還沒判斷是 None
     tie_owner: str | None = None  # 綁在誰身上：跟人走＝提供者、綁學校＝學校、綁學程＝學程名
+    award_type: AwardType | None = None  # 一般獎學金是 None
 
 
 class Understood(BaseModel):
@@ -279,6 +284,7 @@ class ScholarshipDetail(BaseModel):
     changes: list[ChangeOut]
     tie: Literal["portable", "school", "programme", "unclear"] | None = None
     tie_owner: str | None = None
+    award_type: AwardType | None = None
     siblings: list[SiblingOut] = []  # 綁學程＝同來源、綁學校＝同網域組的其他卡；跟人走、不確定是空的
 
 
@@ -407,6 +413,12 @@ def unseen_scholarship_ids(session: Session, scholarship_ids: list[int], today: 
     return unseen
 
 
+def award_type_of(extracted: dict[str, Any]) -> AwardType | None:
+    """人工標記的類型（extracted["manual"]["award_type"]）；沒有標記或不認得的值，都當成一般獎學金。"""
+    value = extracted.get("manual", {}).get("award_type", {}).get("value")
+    return value if value in get_args(AwardType) else None
+
+
 def tie_owner(row: Scholarship, programme_name: str | None) -> str | None:
     """卡片小字「綁在誰身上」：綁學程用學程名（來源名稱）；跟人走、綁學校用提供者；不確定不寫（計畫「介面」）。"""
     if row.tie == "programme":
@@ -451,6 +463,7 @@ def to_row(
         has_unseen_changes=has_unseen_changes,
         tie=row.tie,
         tie_owner=tie_owner(row, programme_name),
+        award_type=award_type_of(row.extracted),
     )
 
 
@@ -825,6 +838,7 @@ def read_scholarship(
         changes=changes,
         tie=row.tie,
         tie_owner=tie_owner(row, programme_names(session, [row]).get(row.source_id or 0)),
+        award_type=award_type_of(extracted),
         siblings=siblings_of(session, row),
     )
 

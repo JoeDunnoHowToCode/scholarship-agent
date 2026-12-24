@@ -98,3 +98,16 @@ test("管理員的卡片有適合度、待確認的項目與「有變更」", ()
   expect(text()).toContain("時間待確認");
   expect(text()).toContain("有變更");
 });
+
+test("入學後才能申請的補助與學費折扣在卡片上有標籤；一般獎學金沒有", () => {
+  show({ ...eiffel, award_type: "after_enrolment" });
+  expect(screen.getByText("入學後才能申請")).toBeTruthy();
+  cleanup();
+
+  show({ ...eiffel, award_type: "discount" });
+  expect(screen.getByText("學費折扣")).toBeTruthy();
+  cleanup();
+
+  show({ ...eiffel, award_type: null });
+  expect(text()).not.toMatch(/入學後才能申請|學費折扣/);
+});

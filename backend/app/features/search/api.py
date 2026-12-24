@@ -93,7 +93,7 @@ def ask_question(data: AskIn, session: DbSession) -> AskOut:
                 status=cycle.status,
                 label=cycle.label,
                 nationality_unclear=scholarship.nationality_scope == "unclear",
-                deadline_unverified=cycle.verification != "supported",
+                deadline_unverified=not cycle.deadline_checked,
                 official_url=scholarship.official_url,
             )
             for scholarship, cycle in result.listed

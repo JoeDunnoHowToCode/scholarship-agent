@@ -175,6 +175,11 @@ class Cycle(Base):
     # 這個截止日的驗證結果（ADR-008）：supported 以外都算待確認；預估的申請期是空白
     verification: Mapped[str | None] = mapped_column(String(32))
 
+    @property
+    def deadline_checked(self) -> bool:
+        """截止日有沒有核對通過；只有開放日的年份是推算的，截止日仍算通過。"""
+        return self.verification in ("supported", OPENS_YEAR_INFERRED)
+
 
 class Change(Base):
     """變更紀錄（ADR-020）：重要欄位的舊值與新值，和覆寫在同一個交易裡寫入。"""

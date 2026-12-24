@@ -35,7 +35,12 @@ from app.features.scholarships.cycles import (
     is_stale,
     no_date_sentence,
 )
-from app.features.scholarships.models import Cycle, Scholarship, ScholarshipStatus
+from app.features.scholarships.models import (
+    OPENS_YEAR_INFERRED,
+    Cycle,
+    Scholarship,
+    ScholarshipStatus,
+)
 from app.shared.db import SessionLocal
 from app.shared.settings import settings
 
@@ -63,7 +68,7 @@ def cycle_infos(cycles: list[Cycle]) -> list[checks.CycleInfo]:
             nationality_scope=c.nationality_scope,
             nationalities=tuple(c.nationalities),
             funding=c.funding,
-            verified=c.verification == "supported",  # 預估的申請期沒有驗證結果，狀態是 estimated
+            verified=c.deadline_checked,  # 預估的申請期沒有驗證結果，狀態是 estimated
         )
         for c in cycles
     ]
@@ -98,7 +103,10 @@ def describe_cycle(cycle: Cycle, now: datetime | None = None, label: bool = True
     if cycle.verification == "year_inferred":
         if inferred_note:
             notes.append("官網沒寫年份，年份是推算的")  # 原文只寫月日，年份是程式推算的（ADR-110）
-    elif not cycle.estimated and cycle.verification != "supported":
+    elif cycle.verification == OPENS_YEAR_INFERRED:
+        if inferred_note:
+            notes.append("官網沒寫開放日的年份，年份是推算的")  # issue #170
+    elif not cycle.estimated and not cycle.deadline_checked:
         notes.append("截止日要再看官網確認")  # 段 9：不用內部的「未核對」
     return f"{opens} → {cycle.closes_at.astimezone(zone):%Y-%m-%d}（{'，'.join(notes)}）{(cycle.label or '') if label else ''}".strip()
 
@@ -123,7 +131,7 @@ def time_reason(row: Scholarship, user: str, possible: list[Cycle]) -> str:
     # 先列確定適用你、開放中或即將開放、截止日核對過的那一期（time_check 判符合靠的就是它）
     sure = [
         c for c in possible
-        if c.status in ("open", "upcoming") and c.verification == "supported" and nationality_fit(c, user) == "pass"
+        if c.status in ("open", "upcoming") and c.deadline_checked and nationality_fit(c, user) == "pass"
     ]
     shown = (sure or possible)[0]
     note = "；這一期的國家清單不明" if nationality_fit(shown, user) == "unclear" else ""

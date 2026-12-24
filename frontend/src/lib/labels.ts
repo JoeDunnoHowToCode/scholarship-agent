@@ -25,6 +25,13 @@ export const HOW_TO_APPLY_NAMES: Record<string, string> = {
   unclear: "官網沒寫怎麼申請",
 };
 
+// 不是申請入學時能爭取的獎學金（API 的 award_type，issue #164）；一般獎學金沒有這個值，不顯示標籤
+export const AWARD_TYPE_NAMES: Record<string, string> = { after_enrolment: "入學後才能申請", discount: "學費折扣" };
+export const AWARD_TYPE_NOTES: Record<string, string> = {
+  after_enrolment: "這筆要先入學成為在校生才能申請，申請入學時還拿不到",
+  discount: "這是學費折扣（例如提早繳費、校友或推薦），不是另外審核的獎學金",
+};
+
 export const CYCLE_STATUS_NAMES: Record<string, string> = {
   open: "開放中",
   upcoming: "即將開放",

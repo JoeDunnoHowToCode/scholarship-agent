@@ -16,6 +16,8 @@ import {
   AMOUNT_KIND_NAMES,
   AMOUNT_MISMATCH,
   AMOUNT_PERIOD_NAMES,
+  AWARD_TYPE_NAMES,
+  AWARD_TYPE_NOTES,
   CHECK_NAMES,
   DEGREE_LABELS,
   DOC_NAMES,
@@ -136,7 +138,7 @@ export default function ScholarshipDetail() {
         <p className="text-muted-foreground">
           {[d.provider, d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、")].filter(Boolean).join(" · ")}
         </p>
-        {(d.stale || d.status === "archived" || d.offered === "no" || (isAdmin && d.has_unseen_changes)) && (
+        {(d.award_type || d.stale || d.status === "archived" || d.offered === "no" || (isAdmin && d.has_unseen_changes)) && (
           <div className="flex flex-wrap gap-2">
             {isAdmin && d.has_unseen_changes && (
               <span className="flex items-center gap-1 text-sm font-bold text-highlight">
@@ -144,12 +146,14 @@ export default function ScholarshipDetail() {
                 有變更
               </span>
             )}
+            {d.award_type && <Badge variant="secondary">{nameOf(AWARD_TYPE_NAMES, d.award_type)}</Badge>}
             {d.stale && <Badge variant="destructive">{STALE}</Badge>}
             {d.status === "archived" && <Badge variant="secondary">已封存</Badge>}
             {/* ADR-105：原文寫明這次不提供 */}
             {d.offered === "no" && <Badge variant="destructive">這次不提供</Badge>}
           </div>
         )}
+        {d.award_type && <p className="max-w-prose text-sm text-muted-foreground">{nameOf(AWARD_TYPE_NOTES, d.award_type)}</p>}
         {d.offered === "no" && d.offered_evidence && <p className="max-w-prose text-sm text-muted-foreground">「{d.offered_evidence}」</p>}
       </header>
       <Summary detail={d} isAdmin={isAdmin} />

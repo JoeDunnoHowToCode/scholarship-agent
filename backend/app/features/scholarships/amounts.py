@@ -160,11 +160,11 @@ def own(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def headline(items: list[dict[str, Any]]) -> str | None:
     """列表上的大概金額：只看核對通過的；先找生活津貼，再依學費補助、旅費、其他的順序；
     同一種用途裡先挑每月的，再來是每年、總額、一次。同用途、同期間、同幣別、只是適用對象不同的，顯示範圍。
+    一筆數字金額都沒有時，寫學費減免的百分比（issue #170）。
     items 是抽取結果裡的金額加上核對狀態（status）。"""
-    # 只有百分比、沒有金額數字的（ADR-107）不能比較大小，不放進大概金額
-    supported = [item for item in own(items) if item.get("status") == "supported" and item.get("value") is not None]
+    supported = [item for item in own(items) if item.get("status") == "supported"]
     for kind in KIND_ORDER:
-        same_kind = [item for item in supported if item["kind"] == kind]
+        same_kind = [item for item in supported if item["kind"] == kind and item.get("value") is not None]
         if not same_kind:
             continue
         first = min(same_kind, key=lambda item: PERIOD_ORDER.index(item["period"]))
@@ -175,7 +175,21 @@ def headline(items: list[dict[str, Any]]) -> str | None:
         low, high = min(values), max(values)
         number = money(low) if low == high else f"{money(low)}–{money(high)}"
         return f"{PERIOD_NAMES[first['period']]} {number} {first['currency']}".strip()
-    return None
+    return tuition_reduction(supported)
+
+
+def tuition_reduction(items: list[dict[str, Any]]) -> str | None:
+    """只有百分比的學費補助：「學費減免 50%」；不同對象的百分比不同時寫範圍。"""
+    cuts = [item for item in items if item["kind"] == "tuition_coverage" and item.get("percent") is not None]
+    if not cuts:
+        return None
+    # 整個學程都有的先寫；只有第一年才有的，前面加「第一年」，不讓人以為每年都減
+    lasting = [item for item in cuts if item["period"] != "first_year"]
+    percents = [item["percent"] for item in lasting or cuts]
+    low, high = min(percents), max(percents)
+    number = f"{low:g}" if low == high else f"{low:g}–{high:g}"
+    return f"{'' if lasting else '第一年'}學費減免 {number}%"
+
 
 KIND_NAMES = {"living_allowance": "生活津貼", "tuition_coverage": "學費補助", "travel": "旅費", "other": "其他"}
 

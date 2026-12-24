@@ -59,6 +59,24 @@ test("摘要卡：沒有申請日期時寫原因，不寫「剩幾天」", async
   expect(summary.queryByText(/剩 \d+ 天/)).toBeNull();
 });
 
+test("頁首標出入學後才能申請、學費折扣，並各用一句話說明；一般獎學金都沒有", async () => {
+  const afterEnrolment = "這筆要先入學成為在校生才能申請，申請入學時還拿不到";
+  const discount = "這是學費折扣（例如提早繳費、校友或推薦），不是另外審核的獎學金";
+
+  await openDetail({ award_type: "after_enrolment" });
+  expect(screen.getByText("入學後才能申請")).toBeTruthy();
+  expect(screen.getByText(afterEnrolment)).toBeTruthy();
+  cleanup();
+
+  await openDetail({ award_type: "discount" });
+  expect(screen.getByText("學費折扣")).toBeTruthy();
+  expect(screen.getByText(discount)).toBeTruthy();
+  cleanup();
+
+  await openDetail({ award_type: null });
+  expect(document.body.textContent).not.toMatch(/入學後才能申請|學費折扣|成為在校生/);
+});
+
 const cycle = (change: Partial<Schemas["CycleOut"]>): Schemas["CycleOut"] => ({
   description: "2026-10-01 → 2027-01-08（開放中）",
   intake: null,

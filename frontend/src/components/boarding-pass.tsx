@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 
 import type { Schemas } from "@/api/client";
 import { Badge } from "@/components/ui/badge";
-import { CHECK_NAMES, DEGREE_LABELS, nameOf } from "@/lib/labels";
+import { AWARD_TYPE_NAMES, CHECK_NAMES, DEGREE_LABELS, nameOf } from "@/lib/labels";
 import { destination, parseDeadline } from "@/lib/trip";
 
 type Row = Schemas["ScholarshipRow"];
@@ -60,9 +60,10 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
         <p className="text-sm text-muted-foreground">{[degrees, row.provider].filter(Boolean).join(" · ")}</p>
         {tieLabel && <p className="text-xs text-muted-foreground">{[tieLabel, row.tie_owner].filter(Boolean).join("・")}</p>}
         {row.amount_headline && <p className="pt-1 text-[22px] leading-tight font-bold text-brand-text">{row.amount_headline}</p>}
-        {(row.stale || row.status === "archived" || groupLabel || (isAdmin && flags.length > 0)) && (
+        {(row.award_type || row.stale || row.status === "archived" || groupLabel || (isAdmin && flags.length > 0)) && (
           <div className="flex flex-wrap gap-2 pt-1">
             {groupLabel && <Badge variant="secondary">{groupLabel}</Badge>}
+            {row.award_type && <Badge variant="secondary">{nameOf(AWARD_TYPE_NAMES, row.award_type)}</Badge>}
             {row.stale && <Badge variant="destructive">最近一次截止日在兩年前，官網可能沒更新</Badge>}
             {row.status === "archived" && <Badge variant="secondary">已封存</Badge>}
             {isAdmin &&

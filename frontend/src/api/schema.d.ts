@@ -1067,6 +1067,8 @@ export interface components {
             tie?: ("portable" | "school" | "programme" | "unclear") | null;
             /** Tie Owner */
             tie_owner?: string | null;
+            /** Award Type */
+            award_type?: ("after_enrolment" | "discount") | null;
             /**
              * Siblings
              * @default []
@@ -1138,6 +1140,8 @@ export interface components {
             tie?: ("portable" | "school" | "programme" | "unclear") | null;
             /** Tie Owner */
             tie_owner?: string | null;
+            /** Award Type */
+            award_type?: ("after_enrolment" | "discount") | null;
         };
         /**
          * ScoreOut

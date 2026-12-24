@@ -67,6 +67,24 @@ def test_a_site_that_says_apply_any_time_wins_over_how_to_apply(
     assert cycles.no_date_reason(extracted, has_cycles=False, reachable=reachable, today=TODAY) == expected
 
 
+@pytest.mark.parametrize(
+    ("today", "expected"),
+    [
+        (date(2026, 11, 22), "not_announced"),  # 前一天：還沒開放
+        (date(2026, 11, 23), "open_no_deadline"),  # 開放當天起
+        (date(2027, 11, 24), "not_announced"),  # 開放超過一年：那一屆早就過了，不能說「已開放」
+    ],
+)
+def test_an_opened_round_without_a_deadline_is_open_not_unannounced(today: date, expected: str) -> None:
+    # issue #170 第 5 條（#37）：官網寫 11 月 23 日開放、沒寫截止日
+    extracted = {"how_to_apply": "with_admission", "missing_date": "not_announced",
+                 "windows": [window(opens_year=2026, opens_month=11, opens_day=23)]}
+    reason = cycles.no_date_reason(extracted, has_cycles=False, reachable=True, today=today)
+    assert reason == expected
+    if expected == "open_no_deadline":
+        assert cycles.no_date_sentence(reason, extracted, last_seen=None) == "已開放，官網沒寫截止日"
+
+
 def test_a_scholarship_with_an_application_period_needs_no_reason() -> None:
     assert cycles.no_date_reason({"how_to_apply": "automatic"}, has_cycles=True, reachable=True, today=TODAY) is None
 

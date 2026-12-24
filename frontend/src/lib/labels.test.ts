@@ -13,3 +13,7 @@ test("核對沒過依原因寫不同的話，讓訪客知道是哪一種（issue
   expect(verificationNote("year_not_in_quote")).toBe("原文沒寫年份，請到官網確認");
   expect(verificationNote("supported")).toBeNull();
 });
+
+test("截止日核對過、只有開放日年份是推算的，不顯示警告（issue #170）", () => {
+  expect(verificationNote("opens_year_inferred")).toBeNull();
+});

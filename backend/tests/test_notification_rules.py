@@ -225,3 +225,22 @@ def test_a_cycle_with_an_inferred_year_is_reminded_and_says_so() -> None:
         timezone_assumed=False, status="open", estimated=False, verification="year_inferred", label=None, evidence=None,
     )
     assert describe_cycle(inferred, datetime(2027, 2, 20, tzinfo=UTC)) == "開放日原文沒寫 → 2027-03-01（開放中，官網沒寫年份，年份是推算的）"
+
+
+def test_a_cycle_with_only_the_opening_year_inferred_keeps_its_checked_deadline() -> None:
+    # issue #170 第 3 條：截止日有核對過，只說開放日的年份是推算的，不叫你再去確認截止日
+    from datetime import UTC, datetime
+
+    from app.features.matching.score import cycle_infos, describe_cycle
+    from app.features.scholarships.models import Cycle
+
+    cycle = Cycle(
+        opens_at=datetime(2026, 11, 14, 23, 0, tzinfo=UTC), closes_at=datetime(2027, 1, 15, 22, 59, tzinfo=UTC),
+        timezone="Europe/Paris", timezone_assumed=False, status="open", estimated=False,
+        verification="opens_year_inferred", label=None, evidence=None, nationality_scope="all", nationalities=[],
+        funding="scholarship",
+    )
+    now = datetime(2026, 12, 24, tzinfo=UTC)
+    assert describe_cycle(cycle, now) == "2026-11-15 → 2027-01-15（開放中，官網沒寫開放日的年份，年份是推算的）"
+    assert describe_cycle(cycle, now, inferred_note=False) == "2026-11-15 → 2027-01-15（開放中）"  # 訪客（issue #120）
+    assert cycle_infos([cycle])[0].verified  # 時間條件照樣算核對過

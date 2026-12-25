@@ -3,6 +3,7 @@
 用法：uv run python -m app.features.scholarships.cycles（更新狀態、封存、預估下一屆，不呼叫 AI）
 """
 
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -39,6 +40,40 @@ def to_utc(year: int, month: int, day: int, time: str | None, timezone: str | No
         zone, assumed = EARLIEST_ZONE, True
     local = datetime(year, month, day, hour, minute, tzinfo=zone)
     return local.astimezone(UTC), assumed
+
+
+# 原文寫的偏移量：GMT+1、UTC −05:00、UTC+0530。負號有好幾種寫法（連字號、減號、短破折號、全形）；
+# 負號後面有空格時，數字後面要是結尾或括號、逗號、分號才算：「23:59 GMT – 5 January」是在分隔日期
+QUOTED_OFFSET = re.compile(
+    r"(?<![a-z])(?:GMT|UTC)\s*\(?\s*"
+    r"(?:(?P<plus>[+＋])\s*|[-−–‐‑－](?:(?=\d)|\s+(?=\d{1,2}\s*(?:$|[(),;]))))"
+    r"(?P<hour>\d{1,2})(?::?(?P<minute>\d{2}))?(?!\d|st|nd|rd|th)",
+    re.IGNORECASE,
+)
+
+
+def quoted_zone(evidence: str | None, timezone: str | None, year: int, month: int, day: int) -> str | None:
+    """截止日要用的時區（issue #171）：原文寫了 GMT／UTC＋數字就照原文算，不用 AI 填的；沒寫就維持 AI 填的。
+
+    例：原文 GMT+1、AI 填 Etc/GMT+1 → Etc/GMT-1（Etc/ 的正負號是反的）。
+    AI 填的時區那天的偏移和原文相符時不變（例如冬天的 Europe/Paris）。
+    """
+    offsets = []
+    for found in QUOTED_OFFSET.finditer(evidence or ""):
+        minutes = int(found["hour"]) * 60 + int(found["minute"] or 0)
+        offsets.append(timedelta(minutes=minutes if found["plus"] else -minutes))
+    # 世界上的時區只到 UTC-12～UTC+14，超出的不是偏移量
+    offsets = [offset for offset in offsets if timedelta(hours=-12) <= offset <= timedelta(hours=14)]
+    if not offsets:
+        return timezone
+    try:
+        if datetime(year, month, day, 12, tzinfo=ZoneInfo(timezone or "")).utcoffset() in offsets:
+            return timezone
+    except (ZoneInfoNotFoundError, ValueError):
+        pass  # AI 沒填或填了不存在的時區：照原文算（日期不存在時，之後 to_utc 會再丟一次 ValueError）
+    # 寫了好幾個就用最早截止的（偏移最大）；不是整點的（+5:30）沒有 Etc 時區，進位到整點：寧可算早，不要算晚
+    hours = math.ceil(max(offsets) / timedelta(hours=1))
+    return f"Etc/GMT{-hours:+d}"
 
 
 def next_year(month: int, day: int, today: date) -> int:

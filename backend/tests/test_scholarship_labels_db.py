@@ -5,9 +5,12 @@ from datetime import UTC, date, datetime
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.api import list_scholarships, read_scholarship, to_row
+from app.features.scholarships.extract import write_children, write_columns
 from app.features.scholarships.models import Scholarship
+from app.features.scholarships.schemas import ScholarshipDraft
 from app.features.sources.models import Source, SourceKind
 from app.shared.db import SessionLocal
+from tests.test_extract_build import DRAFT
 
 
 def test_detail_and_card_say_how_to_apply_and_why_there_is_no_date() -> None:
@@ -28,6 +31,40 @@ def test_detail_and_card_say_how_to_apply_and_why_there_is_no_date() -> None:
         assert detail.nationality_groups == ["歐盟", "歐洲經濟區"]  # 「除了歐盟、歐洲經濟區」，不用自己數 30 國
         card = to_row(row, None, date(2026, 11, 21), None, datetime(2026, 11, 21, tzinfo=UTC))
         assert card.no_date_text == sentence
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_partner_countries_only_is_shown_as_everyone_except_programme_countries() -> None:
+    # issue #171 第 2 條（#4803）：官網寫「只給夥伴國」，存成「排除計畫國」；群組名稱沒跟著換，
+    # 頁面就變成「除了 Erasmus+ 夥伴國，其他國籍都可以」，意思相反。申請窗口的國籍走同樣的換算
+    window = {
+        "label": None, "intake": None, "opens_year": None, "opens_month": None, "opens_day": None,
+        "closes_year": 2099, "closes_month": 1, "closes_day": 15, "closes_time": None, "timezone": None,
+        "nationality_scope": "listed", "nationalities": [], "nationality_groups": ["ERASMUS_PARTNER"],
+        "funding": "scholarship", "evidence": "15 January 2099",
+    }
+    draft = ScholarshipDraft.model_validate({
+        **DRAFT.model_dump(), "windows": [window], "nationality_scope": "listed", "nationalities": [],
+        "nationality_groups": ["ERASMUS_PARTNER"],
+    })
+    extracted = {**draft.model_dump(mode="json"), "amount": None, "verification": {"deadlines": ["supported"]}}
+    session = SessionLocal()
+    try:
+        row = Scholarship()
+        write_columns(row, draft, extracted)
+        session.add(row)
+        session.flush()
+        write_children(session, row, draft, extracted)
+        session.flush()
+        detail = read_scholarship(row.id, session)
+        assert (detail.nationality_scope, detail.nationality_groups) == ("excluded", ["Erasmus+ 計畫國"])
+        [cycle] = detail.cycles
+        for scope, countries in [(detail.nationality_scope, detail.nationalities),
+                                 (cycle.nationality_scope, cycle.nationalities)]:
+            codes = {country.code for country in countries}
+            assert scope == "excluded" and len(codes) == 33 and "FR" in codes and "TW" not in codes
     finally:
         session.rollback()
         session.close()

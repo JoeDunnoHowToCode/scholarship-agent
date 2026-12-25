@@ -19,7 +19,7 @@ export const SCOPE_NAMES: Record<string, string> = {
 export const HOW_TO_APPLY_NAMES: Record<string, string> = {
   separate: "另外申請獎學金，不用先錄取",
   after_offer: "先拿到入學許可，再另外申請獎學金",
-  with_admission: "和入學申請一起送，不用另外申請獎學金",
+  with_admission: "和入學申請一起申請；申請表裡可能要勾選獎學金或多附文件，送出前先看官網",
   automatic: "不用申請，符合條件就自動給",
   after_enrolment: "入學後才申請（例如依第一年成績）",
   unclear: "官網沒寫怎麼申請",

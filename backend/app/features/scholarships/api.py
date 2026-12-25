@@ -812,7 +812,7 @@ def read_scholarship(
             row.no_date_reason, extracted,
             last_seen=last_seen_by_source(session, [row.source_id]).get(row.source_id) if row.source_id else None,
         ),
-        nationality_groups=[groups.NAMES.get(code, code) for code in extracted.get("nationality_groups", [])],
+        nationality_groups=groups.shown_names(row.nationality_scope, extracted.get("nationality_groups", [])),
         nationality_scope=row.nationality_scope,
         nationalities=country_list(row.nationalities),
         nationality_conditions=row.nationality_conditions,

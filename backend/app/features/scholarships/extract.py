@@ -239,6 +239,7 @@ def save_cycles(
     now = datetime.now(UTC)
     session.execute(delete(Cycle).where(Cycle.scholarship_id == row.id))
     built: list[Cycle] = []
+    by_hand = "windows" in (row.extracted.get("manual") or {})
     for window, status in zip(windows, statuses, strict=True):
         # 原文沒寫年份、AI 卻自己填了（核對發現年份不在引用裡）：丟掉 AI 的年份，一樣由程式推算（總檢查 C1 第 4 種）；
         # 引用裡寫了別的年份就是真的不一致，照舊不建
@@ -260,10 +261,14 @@ def save_cycles(
             window.closes_month, window.closes_day, now.date()
         )
         opens_inferred = False
+        # 原文寫了 GMT／UTC＋數字就照原文算時區（issue #171）；人工修正的截止日不動（issue #162）
+        timezone = window.timezone if by_hand else cycles.quoted_zone(
+            window.evidence, window.timezone, closes_year, window.closes_month, window.closes_day
+        )
         try:
             closes_at, assumed = cycles.to_utc(
                 closes_year, window.closes_month, window.closes_day,
-                window.closes_time, window.timezone,
+                window.closes_time, timezone,
             )
             opens_on: date | None = None
             if window.opens_month and window.opens_day:
@@ -276,7 +281,7 @@ def save_cycles(
                     )
                     opens_inferred = opens_on is not None
             opens_at = (
-                cycles.to_utc(opens_on.year, opens_on.month, opens_on.day, "00:00", window.timezone)[0]
+                cycles.to_utc(opens_on.year, opens_on.month, opens_on.day, "00:00", timezone)[0]
                 if opens_on
                 else None
             )
@@ -295,7 +300,7 @@ def save_cycles(
             label=window.label,
             opens_at=opens_at,
             closes_at=closes_at,
-            timezone=window.timezone,
+            timezone=timezone,
             timezone_assumed=assumed,
             nationality_scope=scope,
             nationalities=countries,

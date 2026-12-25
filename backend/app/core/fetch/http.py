@@ -12,6 +12,8 @@ from app.core.fetch.etiquette import detect_block, is_challenge, robots_allows
 
 # 官網擋通用工具名稱時改報的名字（ADR-169）：寫明是我們自己，不冒充瀏覽器或其他服務
 OWN_NAME = "Mozilla/5.0 (compatible; scholarship-agent/1.0)"
+# 只收別種寫法的網站（不含 www.）：cambridgetrust.org 會切斷上面那種寫法的連線（issue #176 實測）
+OWN_NAME_BY_SITE = {"cambridgetrust.org": "scholarship-agent/1.0"}
 # 比對 robots.txt 只用這一段：整串裡的 Mozilla 會誤配到寫給別人的規則
 OWN_TOKEN = "scholarship-agent"
 
@@ -25,6 +27,11 @@ def tls_context() -> ssl.SSLContext:
     context = httpx.create_ssl_context()
     context.verify_flags &= ~ssl.VERIFY_X509_STRICT
     return context
+
+
+def own_name(site: str) -> str:
+    """對這個網站要報的自己的名字。"""
+    return OWN_NAME_BY_SITE.get(site.removeprefix("www."), OWN_NAME)
 
 
 def robots_name(name: str) -> str:
@@ -66,12 +73,12 @@ class HttpFetcher:
             headers["If-Modified-Since"] = last_modified
         site = urlsplit(url).netloc
         use_own = site in self._own_name_sites or self._robots_prefers_own_name(url)
-        name = OWN_NAME if use_own else self.user_agent
+        name = own_name(site) if use_own else self.user_agent
         response = self._page(url, name, headers)
         # 只有單純的 403 才換名字；真人驗證頁也可能回 403，那是要擋所有程式，不繞過
-        if name != OWN_NAME and response.status_code == 403 and not is_challenge(response.text):
+        if not use_own and response.status_code == 403 and not is_challenge(response.text):
             try:
-                response = self._page(url, OWN_NAME, headers)
+                response = self._page(url, own_name(site), headers)
                 if response.status_code < 400:
                     self._own_name_sites.add(site)
             except (httpx.RequestError, TemporaryFetchError):
@@ -103,11 +110,12 @@ class HttpFetcher:
         """robots.txt 擋掉預設名稱、但讓我們自己的名字讀，就回傳 True。"""
         if not robots_refused(*self._robots_for(url, self.user_agent)):
             return False
+        site = urlsplit(url).netloc
         try:
-            return not robots_refused(*self._robots_for(url, OWN_NAME))
+            return not robots_refused(*self._robots_for(url, own_name(site)))
         except httpx.RequestError:
             # 連不上視同 5xx（RFC 9309）；記下來，同一次執行不再每頁都試
-            self._robots[(urlsplit(url).netloc, OWN_NAME)] = (503, "")
+            self._robots[(site, own_name(site))] = (503, "")
             return False
 
     def _page(self, url: str, name: str, headers: dict[str, str]) -> httpx.Response:

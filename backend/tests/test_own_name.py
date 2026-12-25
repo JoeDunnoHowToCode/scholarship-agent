@@ -63,3 +63,20 @@ def test_a_robots_txt_that_forbids_our_own_name_is_obeyed() -> None:
     with pytest.raises(BlockedError, match="robots.txt 禁止"):
         fetcher.get(URL)
     assert ("/page", OWN) not in log
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "reason"),
+    [
+        (429, "Too Many Requests", "429"),  # 太頻繁：要等，不是換名字
+        (403, "<title>Just a moment...</title>", "403"),  # 真人驗證頁（Cloudflare 用 403 回）：不繞過
+    ],
+)
+def test_too_many_requests_and_human_checks_never_switch_names(status: int, body: str, reason: str) -> None:
+    def site(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404) if request.url.path == "/robots.txt" else httpx.Response(status, html=body)
+
+    fetcher, log = fetcher_for(site)
+    with pytest.raises(BlockedError, match=reason):
+        fetcher.get(URL)
+    assert {name for _, name in log} == {"default"}

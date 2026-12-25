@@ -80,3 +80,15 @@ def test_too_many_requests_and_human_checks_never_switch_names(status: int, body
     with pytest.raises(BlockedError, match=reason):
         fetcher.get(URL)
     assert {name for _, name in log} == {"default"}
+
+
+def test_a_connection_cut_under_our_own_name_still_counts_as_the_original_403() -> None:
+    # 有的網站直接切斷自訂名稱的連線；當成網路錯誤的話，背景工作會一直重試
+    def site(request: httpx.Request) -> httpx.Response:
+        if is_own(request):
+            raise httpx.RemoteProtocolError("Server disconnected")
+        return httpx.Response(404 if request.url.path == "/robots.txt" else 403)
+
+    fetcher, _ = fetcher_for(site)
+    with pytest.raises(BlockedError, match="403"):
+        fetcher.get(URL)

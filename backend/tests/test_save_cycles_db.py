@@ -1,5 +1,9 @@
 """申請期只從「申請這個獎學金」的日期產生（ADR-105）。真的資料庫，交易裡跑完就復原。"""
 
+from datetime import UTC
+from typing import Any
+
+import pytest
 from sqlalchemy import select
 
 from app.features.scholarships.extract import save_cycles
@@ -134,3 +138,54 @@ def test_an_opening_day_without_a_year_is_the_last_one_before_the_deadline() -> 
     finally:
         session.rollback()
         session.close()
+
+
+def closing_hour(evidence: str, timezone: str | None, month: int = 1, **extracted: Any) -> tuple[str, bool]:
+    """建一個當地 12:00 截止的申請期，回傳（UTC 截止時刻, 時區是不是假設的）。"""
+    session = SessionLocal()
+    try:
+        row = Scholarship(name="Test offset", countries=["FR"], degrees=["master"], nationality_scope="all",
+                          nationalities=[], extracted=extracted)
+        session.add(row)
+        session.flush()
+        noon = window(15, "scholarship").model_copy(update={
+            "closes_year": 2099, "closes_month": month, "closes_time": "12:00", "timezone": timezone, "evidence": evidence,
+        })
+        save_cycles(session, row, [noon], ["supported"])
+        [cycle] = session.scalars(select(Cycle).where(Cycle.scholarship_id == row.id))
+        return f"{cycle.closes_at.astimezone(UTC):%d %H:%M}", cycle.timezone_assumed
+    finally:
+        session.rollback()
+        session.close()
+
+
+@pytest.mark.parametrize(("evidence", "timezone", "expected"), [
+    # issue #171 第 3 條（#10）：Etc/GMT 的正負號和一般寫法相反，AI 填 Etc/GMT+1 會晚 2 小時
+    ("15 January 2099, 12:00 (GMT+1)", "Etc/GMT+1", "15 11:00"),
+    ("15 January 2099, 12:00 UTC + 02:00", None, "15 10:00"),
+    # 各種負號：減號、短破折號、一般連字號
+    ("15 January 2099, 12:00 GMT−5", "Etc/GMT-5", "15 17:00"),
+    ("15 January 2099, 12:00 (UTC – 5)", "Etc/GMT-5", "15 17:00"),
+    ("15 January 2099, 12:00 UTC -05:00", "Etc/GMT-5", "15 17:00"),
+    # 不是整點的偏移沒有對應的 Etc 時區：進位到整點，寧可早半小時也不要晚
+    ("15 January 2099, 12:00 GMT+5:30", "Etc/GMT+5", "15 06:00"),
+])
+def test_an_offset_written_on_the_website_decides_the_deadline(evidence: str, timezone: str | None, expected: str) -> None:
+    assert closing_hour(evidence, timezone) == (expected, False)
+
+
+@pytest.mark.parametrize(("evidence", "timezone", "month", "expected"), [
+    # 地區時區那天的偏移和原文相符：不變；夏天的巴黎是 UTC+2，和原文的 GMT+1 不符：照原文
+    ("15 January 2099, 12:00 (GMT+1)", "Europe/Paris", 1, ("15 11:00", False)),
+    ("15 July 2099, 12:00 (GMT+1)", "Europe/Paris", 7, ("15 11:00", False)),
+    ("15 January 2099, 12:00 GMT+5:30", "Asia/Kolkata", 1, ("15 06:30", False)),
+    # 沒寫數字偏移：維持現狀；GMT 後面的破折號是在分隔日期或時段，不是負的偏移
+    ("15 January 2099, 12:00 Paris time", "Europe/Paris", 1, ("15 11:00", False)),
+    ("15 January 2099", None, 1, ("14 22:00", True)),
+    ("12:00 GMT – 5 January to 15 January 2099", "Etc/GMT", 1, ("15 12:00", False)),
+    ("15 January 2099, 10:00 GMT - 12:00 GMT", "Etc/GMT", 1, ("15 12:00", False)),
+])
+def test_a_zone_that_agrees_with_the_website_is_kept(
+    evidence: str, timezone: str | None, month: int, expected: tuple[str, bool]
+) -> None:
+    assert closing_hour(evidence, timezone, month) == expected

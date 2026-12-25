@@ -91,7 +91,7 @@ class HttpFetcher:
         body = response.text if "html" in content_type else ""
         reason = detect_block(response.status_code, body)
         if reason:
-            # 界線三：被擋就停，不換手法；伺服器說了多久後再來，就一起帶出去（ADR-116）
+            # 界線三：被擋就停（唯一的例外是上面換自己的名字，ADR-169）；伺服器說了多久後再來，就一起帶出去（ADR-116）
             raise BlockedError(reason, response.headers.get("retry-after"))
         response.raise_for_status()  # 其他 4xx、5xx 交給呼叫端當成錯誤處理
         return FetchResult(
@@ -112,11 +112,12 @@ class HttpFetcher:
             return False
         site = urlsplit(url).netloc
         try:
-            return not robots_refused(*self._robots_for(url, own_name(site)))
+            status, _ = self._robots_for(url, own_name(site))
         except httpx.RequestError:
             # 連不上視同 5xx（RFC 9309）；記下來，同一次執行不再每頁都試
             self._robots[(site, own_name(site))] = (503, "")
             return False
+        return status != 403 and status < 500  # 真人驗證頁也是 403／503，一樣不算讀得到
 
     def _page(self, url: str, name: str, headers: dict[str, str]) -> httpx.Response:
         """用這個名字抓一頁：先讀並遵守這個名字的 robots.txt。"""

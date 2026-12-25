@@ -141,3 +141,14 @@ def test_cambridge_trust_gets_the_short_form_of_our_name(host: str) -> None:
     fetcher, log = fetcher_for(site)
     assert fetcher.get(f"https://{host}/page").status == 200
     assert log[-1] == ("/page", "scholarship-agent/1.0")
+
+
+def test_a_human_check_on_robots_under_our_own_name_does_not_count_as_readable() -> None:
+    def site(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(403, html="<title>Just a moment...</title>" if is_own(request) else "Forbidden")
+        return httpx.Response(200)
+
+    fetcher, log = fetcher_for(site)
+    fetcher.get(URL)
+    assert ("/page", OWN) not in log

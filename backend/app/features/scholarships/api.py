@@ -655,9 +655,9 @@ def list_scholarships(
 SIBLING_LIMIT = 20
 
 
-def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
+def siblings_of(session: Session, row: Scholarship, hidden: list[int]) -> list[SiblingOut]:
     """同學程（同一個來源）或同校（同網域組，scope.school_domain）列表看得到的其他卡，依 id 排、最多 20 張。
-    跟人走不屬於哪所學校或學程，不列（決定 3：不寫「哪些學校也提到它」）。"""
+    跟人走不屬於哪所學校或學程，不列（決定 3：不寫「哪些學校也提到它」）。hidden：訪客看不到的，不列。"""
     if row.tie not in ("programme", "school") or row.source_id is None:
         return []
     query = (
@@ -665,7 +665,7 @@ def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
         .join(Source, Scholarship.source_id == Source.id)
         .where(
             Scholarship.id != row.id, Scholarship.duplicate_of.is_(None), Scholarship.off_site.is_(False),
-            Scholarship.status != ScholarshipStatus.ARCHIVED,
+            Scholarship.status != ScholarshipStatus.ARCHIVED, Scholarship.id.not_in(hidden),
         )
         .order_by(Scholarship.id)
     )
@@ -696,7 +696,8 @@ def read_scholarship(
             select(Scholarship).where(Scholarship.id == representative, Scholarship.off_site.is_(False))
             .options(selectinload(Scholarship.cycles))
         ).first()
-    if row is None:
+    hidden = [] if is_admin else hidden_from_visitors(session)
+    if row is None or row.id in hidden:
         raise HTTPException(status_code=404, detail="找不到這筆獎學金")
     extracted = row.extracted
     verification: dict[str, Any] = extracted.get("verification", {})
@@ -854,7 +855,7 @@ def read_scholarship(
         tie=row.tie,
         tie_owner=tie_owner(row, programme_names(session, [row]).get(row.source_id or 0)),
         award_type=award_type_of(extracted),
-        siblings=siblings_of(session, row),
+        siblings=siblings_of(session, row, hidden),
     )
 
 

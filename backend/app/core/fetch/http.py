@@ -46,6 +46,8 @@ class HttpFetcher:
         # 同一次執行內快取每個網站的 robots.txt（RFC 9309 允許快取最多 24 小時）；
         # 有的網站依名字給不同內容，所以「網站＋名字」各存一份
         self._robots: dict[tuple[str, str], tuple[int, str]] = {}
+        # 確定要用自己的名字的網站（ADR-169）：只記在這次執行，後面的頁面不用每頁先被擋一次
+        self._own_name_sites: set[str] = set()
         # 每個網站上次請求的時間，用來限速
         self._last_request: dict[str, float] = {}
 
@@ -62,12 +64,16 @@ class HttpFetcher:
             headers["If-None-Match"] = etag
         if last_modified:
             headers["If-Modified-Since"] = last_modified
-        name = OWN_NAME if self._robots_prefers_own_name(url) else self.user_agent
+        site = urlsplit(url).netloc
+        use_own = site in self._own_name_sites or self._robots_prefers_own_name(url)
+        name = OWN_NAME if use_own else self.user_agent
         response = self._page(url, name, headers)
         # 只有單純的 403 才換名字；真人驗證頁也可能回 403，那是要擋所有程式，不繞過
         if name != OWN_NAME and response.status_code == 403 and not is_challenge(response.text):
             try:
                 response = self._page(url, OWN_NAME, headers)
+                if response.status_code < 400:
+                    self._own_name_sites.add(site)
             except (httpx.RequestError, TemporaryFetchError):
                 pass  # 連線被切斷或 robots.txt 讀不到：換名字沒用，照原本的 403 處理
 

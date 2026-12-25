@@ -5,10 +5,11 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.features.auth.deps import AuthUser
-from app.features.scholarships.api import list_scholarships
+from app.features.scholarships.api import list_scholarships, read_scholarship
 from app.features.scholarships.models import Scholarship
 from app.features.sources.models import Source, SourceKind
 from app.shared.db import SessionLocal
@@ -56,3 +57,18 @@ def test_visitor_list_does_not_count_hidden_ones_in_the_way_out(session: Session
     add(session, "listed", ["KZ"], countries=["ZZ"], degrees=["master"])
     found = list_scholarships(session, country="ZZ", degree="phd")
     assert "country" not in [way.kind for way in found.alternatives]
+
+
+def test_visitor_detail_page_of_a_hidden_one_is_not_found(session: Session) -> None:
+    hidden = add(session, "listed", ["KZ"])
+    with pytest.raises(HTTPException) as error:
+        read_scholarship(hidden.id, session)
+    assert error.value.status_code == 404
+    assert read_scholarship(hidden.id, session, OWNER).id == hidden.id  # 工作台照舊打得開
+
+
+def test_visitor_detail_page_does_not_link_to_hidden_ones(session: Session) -> None:
+    shown = add(session, "all", [], tie="programme")
+    hidden = add(session, "listed", ["KZ"], tie="programme", source_id=shown.source_id, key="other")
+    assert read_scholarship(shown.id, session).siblings == []
+    assert [s.id for s in read_scholarship(shown.id, session, OWNER).siblings] == [hidden.id]

@@ -8,7 +8,7 @@ import httpx
 from protego import Protego
 
 from app.core.fetch.base import BlockedError, FetchResult, TemporaryFetchError
-from app.core.fetch.etiquette import detect_block, robots_allows
+from app.core.fetch.etiquette import detect_block, is_challenge, robots_allows
 
 # 官網擋通用工具名稱時改報的名字（ADR-169）：寫明是我們自己，不冒充瀏覽器或其他服務
 OWN_NAME = "Mozilla/5.0 (compatible; scholarship-agent/1.0)"
@@ -58,7 +58,8 @@ class HttpFetcher:
         if last_modified:
             headers["If-Modified-Since"] = last_modified
         response = self._page(url, self.user_agent, headers)
-        if response.status_code == 403:
+        # 只有單純的 403 才換名字；真人驗證頁也可能回 403，那是要擋所有程式，不繞過
+        if response.status_code == 403 and not is_challenge(response.text):
             response = self._page(url, OWN_NAME, headers)
 
         # httpx 會把 304 當成錯誤，所以先處理：沒更新就不用下載內容

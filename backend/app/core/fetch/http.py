@@ -32,6 +32,11 @@ def robots_name(name: str) -> str:
     return OWN_TOKEN if OWN_TOKEN in name else name
 
 
+def robots_refused(status: int, body: str) -> bool:
+    """robots.txt 回 403 或 5xx：可能是不認得來訪的名字（uu.se 對預設名稱回 502）。真人驗證不算，不繞過。"""
+    return (status == 403 or status >= 500) and not is_challenge(body)
+
+
 class HttpFetcher:
     """符合 Fetcher 插座；先用 httpx 的預設 User-Agent，被 403 擋掉才改報自己的名字再試一次（ADR-028、169）。"""
 
@@ -57,9 +62,10 @@ class HttpFetcher:
             headers["If-None-Match"] = etag
         if last_modified:
             headers["If-Modified-Since"] = last_modified
-        response = self._page(url, self.user_agent, headers)
+        name = OWN_NAME if self._robots_prefers_own_name(url) else self.user_agent
+        response = self._page(url, name, headers)
         # 只有單純的 403 才換名字；真人驗證頁也可能回 403，那是要擋所有程式，不繞過
-        if response.status_code == 403 and not is_challenge(response.text):
+        if name != OWN_NAME and response.status_code == 403 and not is_challenge(response.text):
             try:
                 response = self._page(url, OWN_NAME, headers)
             except (httpx.RequestError, TemporaryFetchError):
@@ -86,6 +92,17 @@ class HttpFetcher:
 
     def close(self) -> None:
         self._client.close()
+
+    def _robots_prefers_own_name(self, url: str) -> bool:
+        """robots.txt 擋掉預設名稱、但讓我們自己的名字讀，就回傳 True。"""
+        if not robots_refused(*self._robots_for(url, self.user_agent)):
+            return False
+        try:
+            return not robots_refused(*self._robots_for(url, OWN_NAME))
+        except httpx.RequestError:
+            # 連不上視同 5xx（RFC 9309）；記下來，同一次執行不再每頁都試
+            self._robots[(urlsplit(url).netloc, OWN_NAME)] = (503, "")
+            return False
 
     def _page(self, url: str, name: str, headers: dict[str, str]) -> httpx.Response:
         """用這個名字抓一頁：先讀並遵守這個名字的 robots.txt。"""

@@ -105,6 +105,17 @@ def expand(scope: str, nationalities: list[str], groups: list[str]) -> tuple[str
     return scope, list(dict.fromkeys([*nationalities, *expanded]))  # 去掉重複、保持順序
 
 
+def shown_names(scope: str, codes: list[str]) -> list[str]:
+    """給人看的群組名稱；scope 是 expand 換算後的國籍範圍。
+
+    「只給夥伴國」會被 expand 換成「排除計畫國」，名稱也要跟著換，不然會變成「除了夥伴國，其他都可以」，
+    意思相反（issue #171）。只有這種換算會得到 excluded 加夥伴國：原文寫「排除夥伴國」時 expand 回傳 unclear。
+    """
+    if scope == "excluded" and [code.strip().upper() for code in codes] == ["ERASMUS_PARTNER"]:
+        codes = ["ERASMUS_PROGRAMME"]
+    return [NAMES.get(code, code) for code in codes]
+
+
 def category_regions(scope: str, record_groups: list[str], category_groups: list[str]) -> list[str]:
     """類別真正的地區代號（ADR-120）：類別的代號代表「只給這些地區」。
 

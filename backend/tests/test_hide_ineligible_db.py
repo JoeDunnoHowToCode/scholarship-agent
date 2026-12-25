@@ -1,6 +1,7 @@
 """台灣學生不能申請的獎學金不顯示給訪客（issue #174）。真的資料庫，交易裡跑完就復原。"""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -10,10 +11,12 @@ from sqlalchemy.orm import Session
 
 from app.features.auth.deps import AuthUser
 from app.features.scholarships.api import list_scholarships, read_scholarship
-from app.features.scholarships.models import Scholarship
+from app.features.scholarships.cycles import refresh
+from app.features.scholarships.models import Cycle, Scholarship, ScholarshipStatus
 from app.features.sources.models import Source, SourceKind
 from app.shared.db import SessionLocal
 
+NOW = datetime.now(UTC)
 OWNER = AuthUser(id=1, email="owner@example.com", role="admin")
 
 
@@ -72,3 +75,25 @@ def test_visitor_detail_page_does_not_link_to_hidden_ones(session: Session) -> N
     hidden = add(session, "listed", ["KZ"], tie="programme", source_id=shown.source_id, key="other")
     assert read_scholarship(shown.id, session).siblings == []
     assert [s.id for s in read_scholarship(shown.id, session, OWNER).siblings] == [hidden.id]
+
+
+def test_refresh_archives_a_hidden_one_until_taiwan_is_on_the_list(session: Session) -> None:
+    row = add(session, "listed", ["KZ"])
+    session.add(Cycle(scholarship_id=row.id, closes_at=NOW + timedelta(days=60), status="open"))
+    session.flush()
+    session.refresh(row)
+
+    refresh(session, NOW)
+    assert row.status == ScholarshipStatus.ARCHIVED
+    refresh(session, NOW)  # 申請期還開著，隔天也不喚回
+    assert row.status == ScholarshipStatus.ARCHIVED
+
+    row.nationalities = ["KZ", "TW"]  # 官網名單加入台灣
+    refresh(session, NOW)
+    assert row.status == ScholarshipStatus.ACTIVE
+
+
+def test_refresh_keeps_one_with_an_unknown_nationality(session: Session) -> None:
+    row = add(session, "unclear", [])
+    refresh(session, NOW)
+    assert row.status == ScholarshipStatus.ACTIVE

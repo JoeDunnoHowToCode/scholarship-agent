@@ -52,6 +52,15 @@ test("頁首寫去哪裡、名稱、機構與學位；摘要卡寫金額、截�
   expect(summary.getByText("上次核對 2026-12-14")).toBeTruthy();
 });
 
+test("和入學申請一起申請的，提醒可能要勾選或附文件，不說「不用另外申請」（issue #171）", async () => {
+  await openDetail({ how_to_apply: "with_admission" });
+  const summary = within(screen.getByRole("region", { name: "重點" }));
+  expect(
+    summary.getByText("和入學申請一起申請；申請表裡可能要勾選獎學金或多附文件，送出前先看官網"),
+  ).toBeTruthy();
+  expect(screen.queryByText(/不用另外申請/)).toBeNull();
+});
+
 test("摘要卡：沒有申請日期時寫原因，不寫「剩幾天」", async () => {
   await openDetail({ deadline_line: null, no_date_text: "不用另外申請：符合條件就自動給" });
   const summary = within(screen.getByRole("region", { name: "重點" }));

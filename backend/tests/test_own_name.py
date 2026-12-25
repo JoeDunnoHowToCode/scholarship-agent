@@ -112,3 +112,19 @@ def test_when_robots_refuses_both_names_the_default_name_is_kept(own_is_cut: boo
     fetcher, log = fetcher_for(site)
     assert [fetcher.get(URL).status, fetcher.get(URL).status] == [200, 200]
     assert log.count(("/robots.txt", OWN)) == 1  # 知道沒用之後，不再每頁都試
+
+
+def test_a_run_remembers_which_sites_need_our_own_name() -> None:
+    def site(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(200 if is_own(request) else 403)
+
+    fetcher, log = fetcher_for(site)
+    fetcher.get(URL)
+    fetcher.get("https://test-site.example/second")
+    fetcher.get("https://test-other.example/other")
+    # 第二頁直接用自己的名字；別的網站照樣先用預設名稱
+    assert [entry for entry in log if entry[0] in ("/second", "/other")] == [
+        ("/second", OWN), ("/other", "default"), ("/other", OWN),
+    ]

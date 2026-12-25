@@ -1,0 +1,51 @@
+"""官網擋通用工具名稱時，改報自己的名字再試一次（ADR-169）。網路換成假的網站，不連真的官網。"""
+
+from collections.abc import Callable
+
+import httpx
+import pytest
+
+from app.core.fetch.base import BlockedError
+from app.core.fetch.http import HttpFetcher
+
+OWN = "Mozilla/5.0 (compatible; scholarship-agent/1.0)"
+URL = "https://test-site.example/page"
+Site = Callable[[httpx.Request], httpx.Response]
+
+
+def fetcher_for(site: Site) -> tuple[HttpFetcher, list[tuple[str, str]]]:
+    """接到假網站的抓取器，和它送出的每個請求（路徑, 報的名字）；預設名稱記成 default。"""
+    log: list[tuple[str, str]] = []
+    fetcher = HttpFetcher(0)
+    default = fetcher.user_agent
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        name = request.headers["user-agent"]
+        log.append((request.url.path, "default" if name == default else name))
+        return site(request)
+
+    fetcher._client = httpx.Client(transport=httpx.MockTransport(handle))
+    return fetcher, log
+
+
+def is_own(request: httpx.Request) -> bool:
+    return "scholarship-agent" in request.headers["user-agent"]
+
+
+def test_a_403_page_is_retried_once_with_our_own_name_and_the_same_etag() -> None:
+    def site(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        if not is_own(request):
+            return httpx.Response(403)
+        return httpx.Response(304 if request.headers.get("if-none-match") == '"v1"' else 200)
+
+    fetcher, _ = fetcher_for(site)
+    assert fetcher.get(URL, etag='"v1"').status == 304  # 換名字後，沒更新照樣不用重新下載
+
+
+def test_a_403_page_under_both_names_is_blocked_after_two_tries() -> None:
+    fetcher, log = fetcher_for(lambda r: httpx.Response(404 if r.url.path == "/robots.txt" else 403))
+    with pytest.raises(BlockedError, match="403"):
+        fetcher.get(URL)
+    assert [name for path, name in log if path == "/page"] == ["default", OWN]

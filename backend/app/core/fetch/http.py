@@ -11,6 +11,10 @@ from app.core.fetch.base import BlockedError, FetchResult, TemporaryFetchError
 from app.core.fetch.etiquette import detect_block, robots_allows
 
 
+# 官網擋通用工具名稱時改報的名字（ADR-169）：寫明是我們自己，不冒充瀏覽器或其他服務
+OWN_NAME = "Mozilla/5.0 (compatible; scholarship-agent/1.0)"
+
+
 def tls_context() -> ssl.SSLContext:
     """憑證驗證照做（信任鏈、網域名稱、有效期限），只關掉 Python 3.13 預設的嚴格格式檢查。
 
@@ -23,7 +27,7 @@ def tls_context() -> ssl.SSLContext:
 
 
 class HttpFetcher:
-    """符合 Fetcher 插座；用 httpx 的預設 User-Agent，不偽裝成瀏覽器（ADR-028）。"""
+    """符合 Fetcher 插座；先用 httpx 的預設 User-Agent，被 403 擋掉才改報自己的名字再試一次（ADR-028、169）。"""
 
     def __init__(self, min_interval_seconds: float) -> None:
         self._client = httpx.Client(follow_redirects=True, timeout=30, verify=tls_context())
@@ -54,6 +58,8 @@ class HttpFetcher:
         if last_modified:
             headers["If-Modified-Since"] = last_modified
         response = self._request(url, robots_txt, headers)
+        if response.status_code == 403:
+            response = self._request(url, robots_txt, {**headers, "User-Agent": OWN_NAME})
 
         # httpx 會把 304 當成錯誤，所以先處理：沒更新就不用下載內容
         if response.status_code == 304:

@@ -189,3 +189,9 @@ def test_a_zone_that_agrees_with_the_website_is_kept(
     evidence: str, timezone: str | None, month: int, expected: tuple[str, bool]
 ) -> None:
     assert closing_hour(evidence, timezone, month) == expected
+
+
+def test_a_manually_corrected_window_keeps_its_own_zone() -> None:
+    # 人看過官網才改的時區（issue #162），程式不用原文的偏移量覆蓋
+    manual = {"windows": {"value": [], "evidence": [], "at": "2026-12-25"}}
+    assert closing_hour("15 July 2099, 12:00 (GMT+1)", "Europe/Paris", 7, manual=manual) == ("15 10:00", False)

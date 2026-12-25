@@ -67,7 +67,7 @@ export const VERIFICATION_NAMES: Record<string, string> = {
 
 // 要不要顯示核對結果：通過、沒有值、年份是推算的（另外寫成一句）都不顯示
 export function verificationNote(check: string | null | undefined): string | null {
-  if (!check || ["supported", "empty", "year_inferred"].includes(check)) return null;
+  if (!check || ["supported", "empty", "year_inferred", "opens_year_inferred"].includes(check)) return null;
   return VERIFICATION_NAMES[check] ?? MISMATCH;
 }
 

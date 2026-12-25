@@ -482,7 +482,10 @@ def cycle_filter(open_only: bool, deadline_after: date | None, deadline_before: 
     cycle = select(Cycle.id).where(Cycle.scholarship_id == Scholarship.id, Cycle.estimated.is_(false()))
     if open_only:
         # 只看開放中的（11-07，原本含即將開放）：照日期當下判斷，和卡片上的狀態同一套規則；開放日原文沒寫的算開放中
-        cycle = cycle.where(Cycle.closes_at > now, or_(Cycle.opens_at.is_(None), Cycle.opens_at <= now))
+        # 只給自費生的不算：獎學金截止了，就不是開放中（issue #170）
+        cycle = cycle.where(
+            Cycle.closes_at > now, or_(Cycle.opens_at.is_(None), Cycle.opens_at <= now), Cycle.funding != "self_funded"
+        )
     if deadline_after:
         cycle = cycle.where(Cycle.closes_at >= start_of(deadline_after))
     if deadline_before:

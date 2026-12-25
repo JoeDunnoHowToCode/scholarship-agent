@@ -5,7 +5,7 @@ from pathlib import Path
 
 from app.features.scholarships.cycles import refresh
 from app.features.scholarships.models import Scholarship
-from app.features.sources.models import Source, SourceKind
+from app.features.sources.models import Source, SourceKind, SourceStatus
 from app.shared.db import SessionLocal
 
 NOW = datetime.now(UTC)
@@ -48,6 +48,41 @@ def test_the_extraction_stores_how_to_apply(tmp_path: Path) -> None:
         draft = DRAFT.model_copy(update={"how_to_apply": "automatic", "how_to_apply_evidence": quote})
         extract_source(session, FakeLLM(draft), source)  # type: ignore[arg-type]
         assert session.scalars(main_of(source.id)).one().how_to_apply == "automatic"
+    finally:
+        session.rollback()
+        session.close()
+
+
+def test_a_closed_scholarship_round_is_not_open_because_self_funded_admission_is() -> None:
+    # issue #170 第 5 條（#158）：獎學金 12/1 截止了，自費生的入學申請還開著
+    from datetime import timedelta
+
+    from app.features.scholarships import api
+    from app.features.scholarships.models import Cycle
+
+    session = SessionLocal()
+    try:
+        source = Source(name="Test closed round", url="https://test-closed-round.example/", kind=SourceKind.UNIVERSITY,
+                        status=SourceStatus.APPROVED)
+        session.add(source)
+        session.flush()
+        row = Scholarship(name="Test closed round", source_id=source.id, extracted={"windows": [], "verification": {}})
+        session.add(row)
+        session.flush()
+        for days, funding in ((-20, "scholarship"), (90, "self_funded")):
+            session.add(Cycle(scholarship_id=row.id, closes_at=NOW + timedelta(days=days), status="open", funding=funding,
+                              verification="supported"))
+        session.flush()
+        session.expire_all()
+        refresh(session, NOW)
+        session.flush()
+
+        detail = api.read_scholarship(row.id, session)
+        assert (detail.deadline_line, detail.no_date_text) == (None, "這一屆已截止")
+        assert "自費入學開放中" in detail.cycles[1].description  # 自費的照樣列出，但寫清楚
+        listed = next(r for r in api.list_scholarships(session).rows if r.id == row.id)
+        assert (listed.no_date_text, listed.next_deadline) == ("這一屆已截止", None)
+        assert row.id not in [r.id for r in api.list_scholarships(session, open_only=True).rows]
     finally:
         session.rollback()
         session.close()

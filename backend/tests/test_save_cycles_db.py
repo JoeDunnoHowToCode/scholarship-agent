@@ -102,3 +102,35 @@ def test_an_admission_deadline_is_the_scholarship_deadline_when_both_are_decided
     finally:
         session.rollback()
         session.close()
+
+
+def test_an_opening_day_without_a_year_is_the_last_one_before_the_deadline() -> None:
+    # issue #170 第 3 條（#98、#14）：開放日只寫月日時，用同一個申請期的截止日推算年份
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+
+    session = SessionLocal()
+    try:
+        row = Scholarship(name="Test opening year", countries=["FR"], degrees=["master"], nationality_scope="all",
+                          nationalities=[], extracted={})
+        session.add(row)
+        session.flush()
+        year = datetime.now(UTC).year + 2  # 用後年，測試不會過期
+        base = window(15, "scholarship").model_copy(update={"closes_year": year, "evidence": f"until 15 March {year}"})
+        # 11/1 → 3/15 跨年：開放日是前一年；1/1 → 3/15 同一年
+        crossing = base.model_copy(update={"opens_month": 11, "opens_day": 1})
+        # 截止年份也沒寫（原文是 20XY，AI 自己填了年份）：AI 填的開放年份一起丟掉重算
+        no_year = base.model_copy(update={"opens_year": 2020, "opens_month": 1, "opens_day": 1,
+                                          "evidence": "January 1, 20XY to March 15, 20XY"})
+        # 2/30 不存在：當成沒寫開放日，申請期照樣要建
+        impossible = base.model_copy(update={"opens_month": 2, "opens_day": 30})
+        save_cycles(session, row, [crossing, no_year, impossible], ["supported", "year_not_in_quote", "supported"])
+        built = session.scalars(select(Cycle).where(Cycle.scholarship_id == row.id).order_by(Cycle.id)).all()
+        paris = ZoneInfo("Europe/Paris")
+        opens = [c.opens_at.astimezone(paris).date().isoformat() if c.opens_at else None for c in built]
+        assert opens == [f"{year - 1}-11-01", f"{built[1].closes_at.year}-01-01", None]
+        assert [c.verification for c in built] == ["opens_year_inferred", "year_inferred", "supported"]
+        assert built[0].status == "upcoming"  # 還沒到開放日，不能顯示成開放中
+    finally:
+        session.rollback()
+        session.close()

@@ -18,8 +18,8 @@ from app.shared.settings import settings
 
 
 def next_deadline(cycles: list[Cycle]) -> datetime | None:
-    """還能申請（開放中或即將開放）的申請期裡，最早的截止時間。"""
-    open_ones = [c.closes_at for c in cycles if c.status in ("open", "upcoming")]
+    """還能申請（開放中或即將開放）的申請期裡，最早的截止時間；只給自費生的不算（issue #170）。"""
+    open_ones = [c.closes_at for c in cycles if c.status in ("open", "upcoming") and c.funding != "self_funded"]
     return min(open_ones, default=None)
 
 

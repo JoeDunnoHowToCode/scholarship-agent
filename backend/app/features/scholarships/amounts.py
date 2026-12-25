@@ -157,14 +157,39 @@ def own(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [item for item in items if item.get("for_this", True)]
 
 
+# 只給歐盟／歐洲經濟區的寫法（issue #170）：拿掉國名和「學生、公民」這類字後什麼都不剩，才算只給他們
+_EU = re.compile(r"歐盟|歐洲經濟區|\bEU\b|\bEEA\b|European Union|European Economic Area", re.IGNORECASE)
+_EU_NEIGHBOURS = r"瑞士|冰島|挪威|列支敦斯登|Switzerland|Iceland|Norway|Liechtenstein"
+_WHO = (
+    r"只給|僅限|只限|的|學生|公民|國民|國家|國籍|申請人|與|和|及"
+    r"|\b(?:only|for|from|of|the|with|and|or|all|plus|students?|citizens?|citizenship|nationals?|nationality|nationalities"
+    r"|applicants?|residents?|passport|holders?|member|states|countries)\b"
+)
+_EU_FILLER = re.compile(rf"{_EU.pattern}|{_EU_NEIGHBOURS}|{_WHO}|[\s、,/()（）—–-]", re.IGNORECASE)
+_NARROWER = re.compile(r"\S+籍除外|\S年合計")  # 逗號後面只能是更窄的範圍或期間，例如「瑞典籍除外」
+
+
+def eu_only(applies_to: str | None) -> bool:
+    """適用對象是不是明確只有歐盟／歐洲經濟區的人；有任何看不懂的字就回傳 False，維持原本的順序。"""
+    who, *rest = (applies_to or "").split("，")
+    return bool(_EU.search(who)) and not _EU_FILLER.sub("", who) and all(_NARROWER.fullmatch(part) for part in rest)
+
+
 def headline(items: list[dict[str, Any]]) -> str | None:
     """列表上的大概金額：只看核對通過的；先找生活津貼，再依學費補助、旅費、其他的順序；
     同一種用途裡先挑每月的，再來是每年、總額、一次。同用途、同期間、同幣別、只是適用對象不同的，顯示範圍。
+    一筆數字金額都沒有時，寫學費減免的百分比（issue #170）。
+    只給歐盟的錢排在最後：別人也拿得到的（包括百分比）先顯示，都沒有才顯示歐盟的。
     items 是抽取結果裡的金額加上核對狀態（status）。"""
-    # 只有百分比、沒有金額數字的（ADR-107）不能比較大小，不放進大概金額
-    supported = [item for item in own(items) if item.get("status") == "supported" and item.get("value") is not None]
+    supported = [item for item in own(items) if item.get("status") == "supported"]
+    open_to_others = [item for item in supported if not eu_only(item.get("applies_to"))]
+    return best_amount(open_to_others) or best_amount(supported)
+
+
+def best_amount(supported: list[dict[str, Any]]) -> str | None:
+    """這些核對通過的金額裡最有代表性的一個，寫成一句話；沒有就回傳 None。"""
     for kind in KIND_ORDER:
-        same_kind = [item for item in supported if item["kind"] == kind]
+        same_kind = [item for item in supported if item["kind"] == kind and item.get("value") is not None]
         if not same_kind:
             continue
         first = min(same_kind, key=lambda item: PERIOD_ORDER.index(item["period"]))
@@ -175,7 +200,21 @@ def headline(items: list[dict[str, Any]]) -> str | None:
         low, high = min(values), max(values)
         number = money(low) if low == high else f"{money(low)}–{money(high)}"
         return f"{PERIOD_NAMES[first['period']]} {number} {first['currency']}".strip()
-    return None
+    return tuition_reduction(supported)
+
+
+def tuition_reduction(items: list[dict[str, Any]]) -> str | None:
+    """只有百分比的學費補助：「學費減免 50%」；不同對象的百分比不同時寫範圍。"""
+    cuts = [item for item in items if item["kind"] == "tuition_coverage" and item.get("percent") is not None]
+    if not cuts:
+        return None
+    # 整個學程都有的先寫；只有第一年才有的，前面加「第一年」，不讓人以為每年都減
+    lasting = [item for item in cuts if item["period"] != "first_year"]
+    percents = [item["percent"] for item in lasting or cuts]
+    low, high = min(percents), max(percents)
+    number = f"{low:g}" if low == high else f"{low:g}–{high:g}"
+    return f"{'' if lasting else '第一年'}學費減免 {number}%"
+
 
 KIND_NAMES = {"living_allowance": "生活津貼", "tuition_coverage": "學費補助", "travel": "旅費", "other": "其他"}
 

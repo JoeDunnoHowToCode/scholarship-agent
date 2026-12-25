@@ -234,3 +234,16 @@ test("打開線索卡時，後端給的是官網那張：網址換成官網那�
   await screen.findByRole("heading", { level: 1 });
   await waitFor(() => expect(currentUrl()).toBe("/scholarships/7"));
 });
+
+test("獎學金已截止、只剩自費生的申請期時，申請時間先寫「這一屆已截止」（issue #170）", async () => {
+  await openDetail({
+    deadline_line: null,
+    no_date_text: "這一屆已截止",
+    cycles: [
+      cycle({ description: "2026-10-01 → 2026-12-01（已截止）", status: "closed", funding: "scholarship" }),
+      cycle({ description: "2026-10-01 → 2027-04-15（自費入學開放中）", funding: "self_funded" }),
+    ],
+  });
+  const time = within(screen.getByRole("region", { name: "申請時間" }));
+  expect(time.getByText("這一屆已截止")).toBeTruthy();
+});

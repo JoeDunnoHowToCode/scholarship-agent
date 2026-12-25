@@ -147,7 +147,7 @@ def facts_of(session: Session, row: Scholarship) -> list[Evidence]:
         if c.estimated:
             continue
         local = c.closes_at.astimezone(ZoneInfo(c.timezone)) if c.timezone and not c.timezone_assumed else c.closes_at
-        note = "" if c.verification == "supported" else "（待確認）"
+        note = "" if c.deadline_checked else "（待確認）"
         items.append(
             f"截止日{note}：{local:%Y-%m-%d %H:%M} {c.timezone or 'UTC'}；狀態 {c.status}；"
             f"適用 {c.nationality_scope}（{len(c.nationalities)} 國）／{c.funding}；說明：{c.label}；引用：{c.evidence}"
@@ -244,7 +244,7 @@ def print_result(result: AskResult) -> None:
         print(f"（{note}）\n")
     for scholarship, cycle in result.listed:
         unsure = "（國籍待確認）" if scholarship.nationality_scope == "unclear" else ""
-        unverified = "（截止日待確認）" if cycle.verification != "supported" else ""
+        unverified = "（截止日待確認）" if not cycle.deadline_checked else ""
         print(f"- {scholarship.name}{unsure}｜截止 {cycle.closes_at:%Y-%m-%d}（{cycle.status}）{unverified}｜{cycle.label or ''}")
         print(f"    {scholarship.official_url}")
     if result.answered:

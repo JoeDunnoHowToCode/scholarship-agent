@@ -1,10 +1,13 @@
 """沒有申請期的原因由程式決定（ADR-119，總檢查 C1）：依抽取結果找出第一個符合的原因，網頁照實寫出來。"""
 
+from datetime import date
 from typing import Any
 
 import pytest
 
 from app.features.scholarships import cycles
+
+TODAY = date(2026, 10, 1)
 
 
 def window(kind: str = "scholarship", **dates: int | None) -> dict[str, Any]:
@@ -43,11 +46,46 @@ def window(kind: str = "scholarship", **dates: int | None) -> dict[str, Any]:
 def test_the_first_matching_reason_explains_a_missing_application_period(
     extracted: dict[str, Any], reachable: bool, expected: str
 ) -> None:
-    assert cycles.no_date_reason(extracted, has_cycles=False, reachable=reachable) == expected
+    assert cycles.no_date_reason(extracted, has_cycles=False, reachable=reachable, today=TODAY) == expected
+
+
+@pytest.mark.parametrize(
+    ("extra", "reachable", "expected"),
+    [
+        # issue #170 第 4 條（#3829）：官網明寫「open throughout the year」，不能被「和入學一起申請」蓋掉
+        ({"how_to_apply": "with_admission"}, True, "rolling"),
+        # 這一屆不提供、網站抓不到，仍然比「隨時可以申請」重要
+        ({"how_to_apply": "with_admission", "offered": "no"}, True, "not_offered"),
+        ({"how_to_apply": "with_admission"}, False, "unreachable"),
+    ],
+)
+def test_a_site_that_says_apply_any_time_wins_over_how_to_apply(
+    extra: dict[str, Any], reachable: bool, expected: str
+) -> None:
+    extracted = {"missing_date": "rolling", "windows": [], **extra}
+    assert cycles.no_date_reason(extracted, has_cycles=False, reachable=reachable, today=TODAY) == expected
+
+
+@pytest.mark.parametrize(
+    ("today", "expected"),
+    [
+        (date(2026, 11, 22), "not_announced"),  # 前一天：還沒開放
+        (date(2026, 11, 23), "open_no_deadline"),  # 開放當天起
+        (date(2027, 11, 24), "not_announced"),  # 開放超過一年：那一屆早就過了，不能說「已開放」
+    ],
+)
+def test_an_opened_round_without_a_deadline_is_open_not_unannounced(today: date, expected: str) -> None:
+    # issue #170 第 5 條（#37）：官網寫 11 月 23 日開放、沒寫截止日
+    extracted = {"how_to_apply": "with_admission", "missing_date": "not_announced",
+                 "windows": [window(opens_year=2026, opens_month=11, opens_day=23)]}
+    reason = cycles.no_date_reason(extracted, has_cycles=False, reachable=True, today=today)
+    assert reason == expected
+    if expected == "open_no_deadline":
+        assert cycles.no_date_sentence(reason, extracted, last_seen=None) == "已開放，官網沒寫截止日"
 
 
 def test_a_scholarship_with_an_application_period_needs_no_reason() -> None:
-    assert cycles.no_date_reason({"how_to_apply": "automatic"}, has_cycles=True, reachable=True) is None
+    assert cycles.no_date_reason({"how_to_apply": "automatic"}, has_cycles=True, reachable=True, today=TODAY) is None
 
 
 @pytest.mark.parametrize(
@@ -61,6 +99,11 @@ def test_a_scholarship_with_an_application_period_needs_no_reason() -> None:
         ("admission_date_elsewhere", {}, "跟著入學申請一起審，截止日就是入學申請的截止日；官網這幾頁沒寫，請看學校的入學申請頁"),
         ("not_announced", {"windows": [window(opens_year=2026, opens_month=11, opens_day=1)]},
          "下一屆的截止日還沒公布（2026-11-01 開放）"),
+        # issue #170 第 3 條：沒有截止日可以推算年份時，照官網寫月日
+        ("not_announced", {"windows": [window(opens_month=11, opens_day=1)]},
+         "下一屆的截止日還沒公布（11 月 1 日開放，官網沒寫年份）"),
+        ("month_only", {"windows": [window(opens_month=11, opens_day=1, closes_month=3)]},
+         "官網只寫 3 月截止，沒寫哪一天（11 月 1 日開放，官網沒寫年份）"),
         ("not_announced", {}, "下一屆的截止日還沒公布"),
         ("month_only", {"windows": [window(closes_year=2026, closes_month=10)]}, "官網只寫 2026 年 10 月截止，沒寫哪一天"),
         ("month_only", {"windows": [window(closes_month=3)]}, "官網只寫 3 月截止，沒寫哪一天"),

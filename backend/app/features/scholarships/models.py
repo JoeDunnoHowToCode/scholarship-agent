@@ -144,6 +144,10 @@ class Requirement(Base):
     evidence: Mapped[str | None] = mapped_column(Text)  # 原文出處（逐字引用）
 
 
+# 截止日核對通過，只有開放日的年份是程式推算的（issue #170）
+OPENS_YEAR_INFERRED = "opens_year_inferred"
+
+
 class Cycle(Base):
     """申請期（ADR-047）：某一屆、某一群申請人的開放日與截止日。"""
 
@@ -170,6 +174,11 @@ class Cycle(Base):
     evidence: Mapped[str | None] = mapped_column(Text)
     # 這個截止日的驗證結果（ADR-008）：supported 以外都算待確認；預估的申請期是空白
     verification: Mapped[str | None] = mapped_column(String(32))
+
+    @property
+    def deadline_checked(self) -> bool:
+        """截止日有沒有核對通過；只有開放日的年份是推算的，截止日仍算通過。"""
+        return self.verification in ("supported", OPENS_YEAR_INFERRED)
 
 
 class Change(Base):

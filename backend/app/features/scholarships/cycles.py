@@ -46,6 +46,15 @@ def next_year(month: int, day: int, today: date) -> int:
     return today.year if (month, day) >= (today.month, today.day) else today.year + 1
 
 
+def opens_before(month: int, day: int, closes: date) -> date | None:
+    """開放日只寫月日時（issue #170），取不晚於截止日的最近一次；日期不存在（例如 2 月 30 日）回傳 None。"""
+    year = closes.year if (month, day) <= (closes.month, closes.day) else closes.year - 1
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
 def cycle_status(opens_at: datetime | None, closes_at: datetime, now: datetime, *, estimated: bool) -> Status:
     """依日期算出申請期現在的狀態；系統推估的申請期一律是 estimated。"""
     if estimated:
@@ -128,29 +137,53 @@ def should_archive(statuses: list[Status]) -> bool:
     return bool(statuses) and not any(status in ("upcoming", "open") for status in statuses)
 
 
-def no_date_reason(extracted: dict[str, Any], *, has_cycles: bool, reachable: bool) -> str | None:
+def opened_without_deadline(windows: list[dict[str, Any]], today: date) -> bool:
+    """有沒有哪一個申請期已經開放、但官網沒寫截止日；開放超過一年的不算，那一屆早就過了。"""
+    for w in windows:
+        if w.get("closes_month") or not (w.get("opens_year") and w.get("opens_month") and w.get("opens_day")):
+            continue
+        try:
+            opens = date(w["opens_year"], w["opens_month"], w["opens_day"])
+        except ValueError:
+            continue  # 不存在的日期（例如 2 月 30 日）
+        if opens <= today <= opens + timedelta(days=365):
+            return True
+    return False
+
+
+def no_date_reason(
+    extracted: dict[str, Any], *, has_cycles: bool, reachable: bool, today: date, all_closed: bool = False
+) -> str | None:
     """沒有申請期時，原因是什麼（ADR-119）：依序檢查，第一個符合的就是原因；有申請期回傳 None。
+    has_cycles、all_closed 只看給申請獎學金的人的申請期：有沒有、是不是全部都截止了（自費生的不算，issue #170）。
 
     reachable：來源最近還抓得到。網頁上照原因寫一句話，不用假的日期繞過（總檢查 C1）。
     """
+    windows = [w for w in extracted.get("windows") or [] if w.get("kind", "scholarship") == "scholarship"]
+    if all_closed:
+        # 舊的截止了、新的一屆已開放但沒寫截止日時，寫新的那一屆
+        return "open_no_deadline" if opened_without_deadline(windows, today) else "closed"
     if has_cycles:
         return None
     if extracted.get("offered") == "no":
         return "not_offered"  # 原文寫明這一屆不提供
     if not reachable:
         return "unreachable"  # 網站最近抓不到，資料停在以前
+    if extracted.get("missing_date") == "rolling":
+        return "rolling"  # 官網明寫隨時可以申請，比申請方式更直接（issue #170）
     how = extracted.get("how_to_apply")
     if how in ("automatic", "after_enrolment"):
         return "no_application"  # 不用另外申請：自動給，或入學後才申請
-    windows = [w for w in extracted.get("windows") or [] if w.get("kind", "scholarship") == "scholarship"]
+    if opened_without_deadline(windows, today):
+        return "open_no_deadline"  # 開放日到了，官網沒寫截止日（issue #170）
     if extracted.get("missing_date") == "not_announced" or any(not w.get("closes_month") for w in windows):
         return "not_announced"  # 只有開放日或「即將開放」，截止日還沒公布（隨入學一起審的也先看這條）
     if how == "with_admission":
         return "admission_date_elsewhere"  # 跟著入學申請一起審，這幾頁沒寫入學截止日
     if any(w.get("closes_month") and not w.get("closes_day") for w in windows):
         return "month_only"  # 原文只寫到月份
-    if extracted.get("missing_date") in ("rolling", "elsewhere"):
-        return str(extracted["missing_date"])  # 隨時可申請；日期在別的網頁
+    if extracted.get("missing_date") == "elsewhere":
+        return "elsewhere"  # 日期在別的網頁
     return "not_found"  # 抓到的網頁都沒寫截止日
 
 
@@ -159,9 +192,22 @@ NO_DATE_SENTENCES = {
     "not_offered": "官網寫明這一屆不提供這個獎學金",
     "admission_date_elsewhere": "跟著入學申請一起審，截止日就是入學申請的截止日；官網這幾頁沒寫，請看學校的入學申請頁",
     "rolling": "隨時可以申請",
+    "open_no_deadline": "已開放，官網沒寫截止日",
+    "closed": "這一屆已截止",
     "elsewhere": "官網說日期寫在別的網頁，請看官網",
     "not_found": "官網這幾頁都沒寫截止日，請看官網",
 }
+
+
+def opening_note(windows: list[dict[str, Any]]) -> str:
+    """句子後面補充開放日：「（2026-11-01 開放）」；官網沒寫年份、也沒有截止日可推時只寫月日（issue #170）。"""
+    dated = [w for w in windows if w.get("opens_month") and w.get("opens_day")]
+    if not dated:
+        return ""
+    opens = max(dated, key=lambda w: bool(w.get("opens_year")))  # 有寫年份的優先
+    if opens.get("opens_year"):
+        return f"（{opens['opens_year']:04d}-{opens['opens_month']:02d}-{opens['opens_day']:02d} 開放）"
+    return f"（{opens['opens_month']} 月 {opens['opens_day']} 日開放，官網沒寫年份）"
 
 
 def no_date_sentence(reason: str | None, extracted: dict[str, Any], *, last_seen: datetime | None) -> str | None:
@@ -176,14 +222,11 @@ def no_date_sentence(reason: str | None, extracted: dict[str, Any], *, last_seen
             return "入學後才申請，入學前沒有截止日"
         return "不用另外申請：符合條件就自動給"
     if reason == "not_announced":
-        opens = next((w for w in windows if w.get("opens_year") and w.get("opens_month") and w.get("opens_day")), None)
-        if opens:
-            return f"下一屆的截止日還沒公布（{opens['opens_year']:04d}-{opens['opens_month']:02d}-{opens['opens_day']:02d} 開放）"
-        return "下一屆的截止日還沒公布"
+        return f"下一屆的截止日還沒公布{opening_note(windows)}"
     if reason == "month_only":
         window: dict[str, Any] = next((w for w in windows if w.get("closes_month") and not w.get("closes_day")), {})
         year = f"{window['closes_year']} 年 " if window.get("closes_year") else ""
-        return f"官網只寫 {year}{window.get('closes_month')} 月截止，沒寫哪一天"
+        return f"官網只寫 {year}{window.get('closes_month')} 月截止，沒寫哪一天{opening_note([window])}"
     return NO_DATE_SENTENCES.get(reason) if reason else None
 
 
@@ -202,11 +245,14 @@ def refresh(session: Session, now: datetime) -> Counter[str]:
         for cycle in row.cycles:
             cycle.status = cycle_status(cycle.opens_at, cycle.closes_at, now, estimated=cycle.estimated)
             counts[cycle.status] += 1
-        # ADR-119：沒有申請期的原因（有真的申請期就是空白），網頁照實寫出來
+        # ADR-119：沒有申請期的原因（有還沒截止的真的申請期就是空白），網頁照實寫出來；自費生的申請期不是獎學金的
+        funded = [c for c in row.cycles if not c.estimated and c.funding != "self_funded"]
         row.no_date_reason = no_date_reason(
             row.extracted,
-            has_cycles=any(not c.estimated for c in row.cycles),
+            has_cycles=bool(funded),
+            all_closed=bool(funded) and all(c.status == "closed" for c in funded),
             reachable=row.source_id not in unreachable,
+            today=now.date(),
         )
         if row.id in outside:
             # 不看申請期：一律封存、不喚回、不預估下一屆；來源重新加入後，下一次 refresh 照申請期喚回

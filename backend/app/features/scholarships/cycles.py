@@ -302,7 +302,7 @@ def refresh(session: Session, now: datetime) -> Counter[str]:
                 row.status = ScholarshipStatus.ARCHIVED
                 counts["archived_not_offered"] += 1
             continue
-        if closed_to_taiwan(row.nationality_scope, row.nationalities):
+        if closed_to_taiwan(row.nationality_scope, row.nationalities, row.extracted.get("manual")):
             # 台灣學生不能申請（issue #174）：封存、不喚回；之後可以申請了，下面的規則照申請期喚回
             if row.status == ScholarshipStatus.ACTIVE:
                 row.status = ScholarshipStatus.ARCHIVED

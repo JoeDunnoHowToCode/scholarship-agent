@@ -87,7 +87,7 @@ def current(row: Scholarship, field: str) -> Any:
         return {key: row.extracted.get(key) for key in manual.NationalityValue.model_fields}
     if field in ("official_url", "duplicate_of"):
         return getattr(row, field)
-    if field == "award_type":
+    if field in ("award_type", "not_for_taiwan"):
         return (row.extracted.get("manual") or {}).get(field, {}).get("value")
     return row.extracted.get(field)
 

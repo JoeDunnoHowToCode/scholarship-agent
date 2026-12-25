@@ -471,8 +471,11 @@ def to_row(
 def hidden_from_visitors(session: Session) -> list[int]:
     """台灣學生不能申請的獎學金 id（issue #174）：訪客一律看不到。
     直接看資料、不看封存狀態：重抽會把狀態改回使用中，要等每日 refresh 才再封存。"""
-    rows = session.execute(select(Scholarship.id, Scholarship.nationality_scope, Scholarship.nationalities))
-    return [row.id for row in rows if closed_to_taiwan(row.nationality_scope, row.nationalities)]
+    rows = session.execute(select(
+        Scholarship.id, Scholarship.nationality_scope, Scholarship.nationalities,
+        Scholarship.extracted["manual"].label("manual"),  # 整份抽取結果很大，只拿人工標記
+    ))
+    return [row.id for row in rows if closed_to_taiwan(row.nationality_scope, row.nationalities, row.manual)]
 
 
 def listed_countries(session: Session, hidden: list[int]) -> list[str]:

@@ -60,7 +60,10 @@ class HttpFetcher:
         response = self._page(url, self.user_agent, headers)
         # 只有單純的 403 才換名字；真人驗證頁也可能回 403，那是要擋所有程式，不繞過
         if response.status_code == 403 and not is_challenge(response.text):
-            response = self._page(url, OWN_NAME, headers)
+            try:
+                response = self._page(url, OWN_NAME, headers)
+            except (httpx.RequestError, TemporaryFetchError):
+                pass  # 連線被切斷或 robots.txt 讀不到：換名字沒用，照原本的 403 處理
 
         # httpx 會把 304 當成錯誤，所以先處理：沒更新就不用下載內容
         if response.status_code == 304:

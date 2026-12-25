@@ -92,3 +92,23 @@ def test_a_connection_cut_under_our_own_name_still_counts_as_the_original_403() 
     fetcher, _ = fetcher_for(site)
     with pytest.raises(BlockedError, match="403"):
         fetcher.get(URL)
+
+
+@pytest.mark.parametrize("status", [403, 502])  # 502：uu.se 對預設名稱的回應
+def test_when_robots_refuses_the_default_name_the_page_is_fetched_with_our_own(status: int) -> None:
+    fetcher, log = fetcher_for(lambda r: httpx.Response(200 if is_own(r) else status))
+    assert fetcher.get(URL).status == 200
+    assert [name for path, name in log if path == "/page"] == [OWN]
+
+
+@pytest.mark.parametrize("own_is_cut", [False, True])
+def test_when_robots_refuses_both_names_the_default_name_is_kept(own_is_cut: bool) -> None:
+    # robots.txt 回 403 照 RFC 9309 視為允許：頁面用預設名稱本來就抓得到的網站，不能因為換名字而壞掉
+    def site(request: httpx.Request) -> httpx.Response:
+        if own_is_cut and is_own(request):
+            raise httpx.RemoteProtocolError("Server disconnected")
+        return httpx.Response(403 if request.url.path == "/robots.txt" else 200)
+
+    fetcher, log = fetcher_for(site)
+    assert [fetcher.get(URL).status, fetcher.get(URL).status] == [200, 200]
+    assert log.count(("/robots.txt", OWN)) == 1  # 知道沒用之後，不再每頁都試

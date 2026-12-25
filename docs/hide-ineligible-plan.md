@@ -28,12 +28,48 @@
 
 ## 檢查清單
 
-- [ ] 訪客列表（含顯示已封存）看不到不能申請的；有台灣、沒寫的照常；管理員都看得到 -> verify: `cd backend && uv run pytest -q tests/test_hide_ineligible_db.py -k list`
-- [ ] 訪客的詳細頁回 404、同校清單不列；管理員照常 -> verify: `cd backend && uv run pytest -q tests/test_hide_ineligible_db.py -k detail`
-- [ ] 每日 refresh 封存、不喚回；名單加入台灣後喚回 -> verify: `cd backend && uv run pytest -q tests/test_hide_ineligible_db.py -k refresh`
-- [ ] 沒有申請期的，重抽到名單有台灣時也會回來 -> verify: `cd backend && uv run pytest -q tests/test_hide_ineligible_db.py -k extraction`
-- [ ] 人工標記能用 apply_manual.py 寫入、會藏、重抽後保留；不是 true/false 就整批不寫 -> verify: `cd backend && uv run pytest -q tests/test_manual_fields_db.py -k taiwan`
-- [ ] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run pytest -q ../scripts/tests && uv run ruff check . && uv run mypy app`
+- [x] 訪客列表（含顯示已封存）看不到不能申請的；有台灣、沒寫的照常；管理員都看得到 -> verify: `cd backend && uv run pytest -q tests/test_hide_ineligible_db.py -k list`
+
+  ```text
+  tests/test_hide_ineligible_db.py::test_visitor_list_leaves_out_what_taiwanese_students_cannot_apply_for PASSED
+  tests/test_hide_ineligible_db.py::test_visitor_list_does_not_count_hidden_ones_in_the_way_out PASSED
+  ```
+
+- [x] 訪客的詳細頁回 404、同校清單不列；管理員照常 -> verify: `cd backend && uv run pytest -q tests/test_hide_ineligible_db.py -k detail`
+
+  ```text
+  tests/test_hide_ineligible_db.py::test_visitor_detail_page_of_a_hidden_one_is_not_found PASSED
+  tests/test_hide_ineligible_db.py::test_visitor_detail_page_does_not_link_to_hidden_ones PASSED
+  ```
+
+- [x] 每日 refresh 封存、不喚回；名單加入台灣後喚回 -> verify: `cd backend && uv run pytest -q tests/test_hide_ineligible_db.py -k refresh`
+
+  ```text
+  tests/test_hide_ineligible_db.py::test_refresh_archives_a_hidden_one_until_taiwan_is_on_the_list PASSED
+  tests/test_hide_ineligible_db.py::test_refresh_keeps_one_with_an_unknown_nationality PASSED
+  ```
+
+- [x] 沒有申請期的，重抽到名單有台灣時也會回來 -> verify: `cd backend && uv run pytest -q tests/test_hide_ineligible_db.py -k extraction`
+
+  ```text
+  tests/test_hide_ineligible_db.py::test_a_new_extraction_brings_back_one_without_any_cycle PASSED
+  ```
+
+- [x] 人工標記能用 apply_manual.py 寫入、會藏、重抽後保留；不是 true/false 就整批不寫 -> verify: `cd backend && uv run pytest -q tests/test_manual_fields_db.py -k taiwan`
+
+  ```text
+  tests/test_manual_fields_db.py::test_a_not_for_taiwan_mark_hides_it_and_survives_the_next_extraction PASSED
+  tests/test_manual_fields_db.py::test_a_not_for_taiwan_mark_must_be_true_or_false PASSED
+  ```
+
+- [x] 全部檢查 -> verify: `cd backend && uv run pytest -q && uv run pytest -q ../scripts/tests && uv run ruff check . && uv run mypy app`
+
+  ```text
+  All checks passed!
+  Success: no issues found in 150 source files
+  782 passed, 2 warnings in 4.99s
+  102 passed in 6.10s
+  ```
 
 ## 檢查變更
 

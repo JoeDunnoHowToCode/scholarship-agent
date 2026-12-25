@@ -49,3 +49,17 @@ def test_a_403_page_under_both_names_is_blocked_after_two_tries() -> None:
     with pytest.raises(BlockedError, match="403"):
         fetcher.get(URL)
     assert [name for path, name in log if path == "/page"] == ["default", OWN]
+
+
+def test_a_robots_txt_that_forbids_our_own_name_is_obeyed() -> None:
+    def site(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            # 有的網站依來訪的名字給不同的 robots.txt，所以換名字後要重讀
+            rules = "User-agent: scholarship-agent\nDisallow: /" if is_own(request) else "User-agent: *\nAllow: /"
+            return httpx.Response(200, text=rules)
+        return httpx.Response(200 if is_own(request) else 403)
+
+    fetcher, log = fetcher_for(site)
+    with pytest.raises(BlockedError, match="robots.txt 禁止"):
+        fetcher.get(URL)
+    assert ("/page", OWN) not in log

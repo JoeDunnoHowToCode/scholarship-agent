@@ -10,9 +10,10 @@ from protego import Protego
 from app.core.fetch.base import BlockedError, FetchResult, TemporaryFetchError
 from app.core.fetch.etiquette import detect_block, robots_allows
 
-
 # 官網擋通用工具名稱時改報的名字（ADR-169）：寫明是我們自己，不冒充瀏覽器或其他服務
 OWN_NAME = "Mozilla/5.0 (compatible; scholarship-agent/1.0)"
+# 比對 robots.txt 只用這一段：整串裡的 Mozilla 會誤配到寫給別人的規則
+OWN_TOKEN = "scholarship-agent"
 
 
 def tls_context() -> ssl.SSLContext:
@@ -26,14 +27,20 @@ def tls_context() -> ssl.SSLContext:
     return context
 
 
+def robots_name(name: str) -> str:
+    """拿這個名字去比對 robots.txt 時要用的寫法。"""
+    return OWN_TOKEN if OWN_TOKEN in name else name
+
+
 class HttpFetcher:
     """符合 Fetcher 插座；先用 httpx 的預設 User-Agent，被 403 擋掉才改報自己的名字再試一次（ADR-028、169）。"""
 
     def __init__(self, min_interval_seconds: float) -> None:
         self._client = httpx.Client(follow_redirects=True, timeout=30, verify=tls_context())
         self._min_interval = min_interval_seconds
-        # 同一次執行內快取每個網站的 robots.txt（RFC 9309 允許快取最多 24 小時）
-        self._robots: dict[str, tuple[int, str]] = {}
+        # 同一次執行內快取每個網站的 robots.txt（RFC 9309 允許快取最多 24 小時）；
+        # 有的網站依名字給不同內容，所以「網站＋名字」各存一份
+        self._robots: dict[tuple[str, str], tuple[int, str]] = {}
         # 每個網站上次請求的時間，用來限速
         self._last_request: dict[str, float] = {}
 
@@ -44,22 +51,15 @@ class HttpFetcher:
     def get(
         self, url: str, *, etag: str | None = None, last_modified: str | None = None
     ) -> FetchResult:
-        robots_status, robots_txt = self._robots_for(url)
-        if not robots_allows(robots_status, robots_txt, url, self.user_agent):
-            if robots_status >= 500:
-                # 照 RFC 9309 這次不能抓；但這是對方伺服器暫時出錯，不是被擋，稍後再試（ADR-056）
-                raise TemporaryFetchError(f"robots.txt 暫時無法讀取（{robots_status}）")
-            raise BlockedError("robots.txt 禁止")
-
         # 條件式請求：把上次的 ETag／Last-Modified 帶給伺服器，沒更新它會回 304
         headers = {}
         if etag:
             headers["If-None-Match"] = etag
         if last_modified:
             headers["If-Modified-Since"] = last_modified
-        response = self._request(url, robots_txt, headers)
+        response = self._page(url, self.user_agent, headers)
         if response.status_code == 403:
-            response = self._request(url, robots_txt, {**headers, "User-Agent": OWN_NAME})
+            response = self._page(url, OWN_NAME, headers)
 
         # httpx 會把 304 當成錯誤，所以先處理：沒更新就不用下載內容
         if response.status_code == 304:
@@ -83,32 +83,45 @@ class HttpFetcher:
     def close(self) -> None:
         self._client.close()
 
-    def _robots_for(self, url: str) -> tuple[int, str]:
+    def _page(self, url: str, name: str, headers: dict[str, str]) -> httpx.Response:
+        """用這個名字抓一頁：先讀並遵守這個名字的 robots.txt。"""
+        robots_status, robots_txt = self._robots_for(url, name)
+        if not robots_allows(robots_status, robots_txt, url, robots_name(name)):
+            if robots_status >= 500:
+                # 照 RFC 9309 這次不能抓；但這是對方伺服器暫時出錯，不是被擋，稍後再試（ADR-056）
+                raise TemporaryFetchError(f"robots.txt 暫時無法讀取（{robots_status}）")
+            raise BlockedError("robots.txt 禁止")
+        return self._request(url, name, robots_txt, headers)
+
+    def _robots_for(self, url: str, name: str) -> tuple[int, str]:
         parts = urlsplit(url)
-        if parts.netloc not in self._robots:
+        key = (parts.netloc, name)
+        if key not in self._robots:
             robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
-            response = self._request(robots_url, "", {})
-            self._robots[parts.netloc] = (response.status_code, response.text)
-        return self._robots[parts.netloc]
+            # 換名字重讀時，先前讀到的 Crawl-delay 照樣遵守
+            _, known = self._robots.get((parts.netloc, self.user_agent), (0, ""))
+            response = self._request(robots_url, name, known, {})
+            self._robots[key] = (response.status_code, response.text)
+        return self._robots[key]
 
     def _request(
-        self, url: str, robots_txt: str, headers: dict[str, str]
+        self, url: str, name: str, robots_txt: str, headers: dict[str, str]
     ) -> httpx.Response:
         # 界線二：同一個網站兩次請求至少間隔 max(設定秒數, robots.txt 的 Crawl-delay)
         host = urlsplit(url).netloc
-        interval = max(self._min_interval, self._crawl_delay(robots_txt))
+        interval = max(self._min_interval, self._crawl_delay(robots_txt, name))
         last = self._last_request.get(host)
         if last is not None:
             wait = last + interval - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
         try:
-            return self._client.get(url, headers=headers)
+            return self._client.get(url, headers={**headers, "User-Agent": name})
         finally:
             self._last_request[host] = time.monotonic()
 
-    def _crawl_delay(self, robots_txt: str) -> float:
+    def _crawl_delay(self, robots_txt: str, name: str) -> float:
         if not robots_txt:
             return 0.0
-        delay = Protego.parse(robots_txt).crawl_delay(self.user_agent)
+        delay = Protego.parse(robots_txt).crawl_delay(robots_name(name))
         return float(delay) if delay else 0.0

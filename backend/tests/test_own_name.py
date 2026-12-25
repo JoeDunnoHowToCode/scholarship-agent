@@ -128,3 +128,16 @@ def test_a_run_remembers_which_sites_need_our_own_name() -> None:
     assert [entry for entry in log if entry[0] in ("/second", "/other")] == [
         ("/second", OWN), ("/other", "default"), ("/other", OWN),
     ]
+
+
+@pytest.mark.parametrize("host", ["cambridgetrust.org", "www.cambridgetrust.org"])
+def test_cambridge_trust_gets_the_short_form_of_our_name(host: str) -> None:
+    # 這個網站會切斷 Mozilla/5.0 (compatible; …) 的連線，只收短的寫法（issue #176 實測）
+    def site(request: httpx.Request) -> httpx.Response:
+        if request.headers["user-agent"].startswith("Mozilla"):
+            raise httpx.RemoteProtocolError("Server disconnected")
+        return httpx.Response(200 if is_own(request) else 403)
+
+    fetcher, log = fetcher_for(site)
+    assert fetcher.get(f"https://{host}/page").status == 200
+    assert log[-1] == ("/page", "scholarship-agent/1.0")

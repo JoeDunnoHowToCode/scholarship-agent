@@ -93,7 +93,8 @@ def test_list_does_not_download_what_the_cards_do_not_show(session: Session, rec
     row = add(session, {
         "requirements": NOISE, "summary": NOISE, "manual": {"summary": quote},
         "windows": [{"evidence": NOISE}],  # 有申請期、或原因用不到日期時，不用讀
-        "amounts": [{"kind": "other", "value": 1, "currency": "EUR", "period": "once", "evidence": NOISE}],
+        "amounts": [{"kind": "other", "value": 1, "currency": "EUR", "period": "once", "applies_to": None,
+                     "evidence": NOISE}],
         "verification": {"amounts": ["supported"], "windows": [NOISE]},
     }, embedding=[0.123456789] * 1536)
     session.expire_all()

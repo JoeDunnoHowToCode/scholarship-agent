@@ -1,12 +1,7 @@
-"""把公開資料同步到雲端（issue #178）：用兩個臨時資料庫，一個當 Mac、一個當雲端，測完就刪。"""
+"""把公開資料同步到雲端（issue #178）：mac、cloud 是兩個臨時資料庫（conftest.py），測完就刪。"""
 
-import os
-import subprocess
-import sys
 import traceback
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -35,45 +30,7 @@ from app.features.search_misses.models import SearchMiss
 from app.features.sources.models import Snapshot, Source, SourceKind
 from app.shared.db import engine
 
-BACKEND = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 27, 4, tzinfo=UTC)
-
-
-def run_sql(statement: str) -> None:
-    """CREATE／DROP DATABASE 不能在交易裡跑。"""
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
-        connection.execute(text(statement))
-
-
-@pytest.fixture(scope="module")
-def template() -> Iterator[str]:
-    """套用全部遷移的空資料庫；每個測試從它複製，不用重跑遷移。"""
-    name = f"publish_test_{uuid4().hex[:12]}"
-    run_sql(f"CREATE DATABASE {name}")
-    url = engine.url.set(database=name).render_as_string(hide_password=False)
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True,
-                   env=os.environ | {"DATABASE_URL": url}, capture_output=True)
-    yield name
-    run_sql(f"DROP DATABASE {name} WITH (FORCE)")
-
-
-def copy_of(template: str) -> Iterator[Engine]:
-    name = f"publish_test_{uuid4().hex[:12]}"
-    run_sql(f"CREATE DATABASE {name} TEMPLATE {template}")
-    copied = create_engine(engine.url.set(database=name))
-    yield copied
-    copied.dispose()
-    run_sql(f"DROP DATABASE {name} WITH (FORCE)")
-
-
-@pytest.fixture
-def mac(template: str) -> Iterator[Engine]:
-    yield from copy_of(template)
-
-
-@pytest.fixture
-def cloud(template: str) -> Iterator[Engine]:
-    yield from copy_of(template)
 
 
 def add_scholarship(session: Session, name: str, **fields: Any) -> Scholarship:

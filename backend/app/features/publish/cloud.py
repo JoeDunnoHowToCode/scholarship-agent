@@ -16,6 +16,10 @@ from sqlalchemy.orm import Session
 from app.features.scholarships.api import NOTIFIED_FIELDS, visible_count
 from app.features.search_misses.models import SearchMiss
 from app.features.search_misses.service import drop_oldest, merge_miss
+from app.shared.settings import ENV_FILE
+
+# 雲端資料庫的連線網址另外放一個檔：backend/.env 有不認得的欄位時，背景工作會全部停掉
+CLOUD_ENV_FILE = ENV_FILE.with_name(".env.cloud")
 
 
 class PublishError(Exception):
@@ -255,3 +259,7 @@ def carry_back_misses(local: Engine, cloud: Engine) -> int:
         theirs.execute(delete(SearchMiss).where(SearchMiss.id.in_([word.id for word in found])))
         theirs.commit()
         return len(found)
+
+
+def sync(local: Engine) -> str | None:
+    return None

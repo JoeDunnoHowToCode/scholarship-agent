@@ -5,6 +5,7 @@
 - finish_daily_run：等上面全部結束（成功或最後失敗都算）才收尾。更新申請期與封存 → 去重 → 評分 → 每日檢查報告（ADR-076）
 """
 
+import logging
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -58,6 +59,7 @@ from app.features.pipeline.report import (
     waiting_message,
 )
 from app.features.profiles.service import CURRENT_USER_ID, get_profile
+from app.features.publish import cloud
 from app.features.scholarships import dedup, manual
 from app.features.scholarships.cycles import is_stale, refresh
 from app.features.scholarships.extract import (
@@ -85,6 +87,8 @@ from app.features.sources.fetch import (
 from app.features.sources.models import Snapshot, Source, SourceStatus
 from app.shared.db import SessionLocal
 from app.shared.settings import settings
+
+logger = logging.getLogger(__name__)
 
 TAIPEI = ZoneInfo("Asia/Taipei")
 # 暫時性錯誤（ADR-056）：1、5、30 分鐘後各重試一次；worker 要加 --with-scheduler 才會照時間重試
@@ -445,10 +449,31 @@ def finish_daily_run(run_id: int) -> str:
                 manual.dropped_since(session, run.started_at),  # issue #162：官網改了、人工值失效的
             )
             add_system_event(session, CURRENT_USER_ID, f"run:{run.id}", title, lines, finished)
+    website = update_website(run_id)  # 上面的收尾已經存好，這一步失敗也不影響
     notify_soon()
     # 收尾後放一件發掘工作（ADR-080、083）：agent 跑得久，另外一件，不拖慢每日報告
     queue().enqueue(discover_today, job_timeout=DISCOVERY_TIMEOUT, result_ttl=RESULT_TTL)
-    return f"收尾完成：來源 {sources}；申請期 {dict(cycles)}；評分 {scores}；通知事件 {events}"
+    return f"收尾完成：來源 {sources}；申請期 {dict(cycles)}；評分 {scores}；通知事件 {events}{website}"
+
+
+def update_website(run_id: int) -> str:
+    """把公開資料同步到雲端的網站（ADR-170）；失敗只寫進日誌與這一輪的每日報告，不讓收尾失敗。"""
+    try:
+        result = cloud.sync(SessionLocal.kw["bind"])
+    except Exception as error:
+        logger.exception("同步到雲端失敗")
+        # PublishError 的訊息確定沒有連線網址；其他錯誤只寫種類
+        reason = str(error) if isinstance(error, cloud.PublishError) else type(error).__name__
+        line = f"雲端網站沒有更新，訪客看到的是上次的資料：{reason}"
+        with SessionLocal() as session, session.begin():
+            report = session.scalars(
+                select(Event).where(Event.user_id == CURRENT_USER_ID, Event.dedup_key == f"run:{run_id}")
+            ).first()
+            if report is not None:
+                # JSONB 欄位整個重新指定（AGENTS.md 程式規範）
+                report.payload = {**report.payload, "lines": [*report.payload["lines"], line]}
+        return f"；{line}"
+    return f"；{result}" if result else ""
 
 
 def discover_today() -> str:

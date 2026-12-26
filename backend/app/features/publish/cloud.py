@@ -9,14 +9,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import psycopg
-from sqlalchemy import Connection, Engine, delete, select, text
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import Connection, Engine, NullPool, create_engine, delete, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.api import NOTIFIED_FIELDS, visible_count
 from app.features.search_misses.models import SearchMiss
 from app.features.search_misses.service import drop_oldest, merge_miss
-from app.shared.settings import ENV_FILE
+from app.shared.settings import ENV_FILE, psycopg_url
 
 # 雲端資料庫的連線網址另外放一個檔：backend/.env 有不認得的欄位時，背景工作會全部停掉
 CLOUD_ENV_FILE = ENV_FILE.with_name(".env.cloud")
@@ -261,5 +263,35 @@ def carry_back_misses(local: Engine, cloud: Engine) -> int:
         return len(found)
 
 
+class CloudSettings(BaseSettings):
+    """只讀 .env.cloud 的這一個值；檔案裡的其他值不管。"""
+
+    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
+
+    cloud_database_direct_url: SecretStr | None = None
+
+
+def cloud_engine() -> Engine | None:
+    """雲端資料庫；沒有設定（沒有 .env.cloud）回傳 None。"""
+    url = CloudSettings(_env_file=CLOUD_ENV_FILE).cloud_database_direct_url
+    if url is None:
+        return None
+    try:
+        # connect_timeout：連不上就快點放棄，不拖住每日報告
+        return create_engine(psycopg_url(url.get_secret_value()), poolclass=NullPool, connect_args={"connect_timeout": 15})
+    except (SQLAlchemyError, ValueError):
+        raise PublishError(".env.cloud 的 CLOUD_DATABASE_DIRECT_URL 格式不對") from None
+
+
 def sync(local: Engine) -> str | None:
-    return None
+    """每日檢查收尾後的同步：送公開資料、帶回搜不到的字。回傳結果的一句話；沒有設定雲端回傳 None。"""
+    cloud = cloud_engine()
+    if cloud is None:
+        return None
+    report = publish(local, cloud, apply=True)
+    try:
+        words = f"帶回 {carry_back_misses(local, cloud)} 個搜不到的字"
+    except PublishError as error:
+        words = f"搜不到的字這次沒帶回（{error}）"  # 網站已經更新好了；字還留在雲端，下次再帶
+    written_rows = sum(table.added + table.changed + table.removed for table in report.tables)
+    return f"雲端網站已更新：訪客看得到 {report.visible_local} 筆，動了 {written_rows} 列，{words}"

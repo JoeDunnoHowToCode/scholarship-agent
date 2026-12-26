@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.features.matching.models import Match
 from app.features.profiles.models import Profile
-from app.features.publish.cloud import NOT_SENT, SENT, PublishError, publish
+from app.features.publish.cloud import NOT_SENT, SENT, PublishError, carry_back_misses, publish
 from app.features.scholarships.api import list_scholarships, read_scholarship
 from app.features.scholarships.models import (
     Change,
@@ -25,6 +25,7 @@ from app.features.scholarships.models import (
     Scholarship,
     ScholarshipCategory,
 )
+from app.features.search_misses.models import SearchMiss
 from app.features.sources.models import Snapshot, Source, SourceKind
 from app.shared.db import engine
 
@@ -253,3 +254,50 @@ def test_errors_never_show_the_connection_url(mac: Engine) -> None:
     printed = "".join(traceback.format_exception(caught.value))
     assert not [word for word in ("owner", "hunter2", "secret-host", "prod") if word in printed]
     assert "OperationalError" in printed
+
+
+def miss(query: str, count: int, first: int, last: int) -> SearchMiss:
+    """first、last：NOW 之前幾天。"""
+    return SearchMiss(query=query, count=count, first_seen_at=NOW - timedelta(days=first), last_seen_at=NOW - timedelta(days=last))
+
+
+def add_misses(database: Engine, *misses: SearchMiss) -> None:
+    with Session(database) as session:
+        session.add_all(misses)
+        session.commit()
+
+
+def misses_in(database: Engine) -> list[tuple[str, int, int, int]]:
+    return [
+        (row["query"], row["count"], (NOW - row["first_seen_at"]).days, (NOW - row["last_seen_at"]).days)
+        for row in sorted(tables(database, "search_misses")["search_misses"], key=lambda row: str(row["query"]))
+    ]
+
+
+def test_words_nobody_found_come_back_to_the_mac_once(mac: Engine, cloud: Engine) -> None:
+    add_misses(mac, miss("iceland", 2, 9, 5))
+    add_misses(cloud, miss("iceland", 3, 4, 1), miss("malta", 1, 2, 2))
+    assert carry_back_misses(mac, cloud) == 2
+    total = [("iceland", 5, 9, 1), ("malta", 1, 2, 2)]
+    assert misses_in(mac) == total
+    assert misses_in(cloud) == []
+    assert carry_back_misses(mac, cloud) == 0
+    assert misses_in(mac) == total
+    add_misses(cloud, miss("iceland", 1, 0, 0))  # 之後又有人搜，只加新的次數
+    carry_back_misses(mac, cloud)
+    assert misses_in(mac) == [("iceland", 6, 9, 0), ("malta", 1, 2, 2)]
+
+
+def test_words_are_not_counted_twice_when_the_cloud_was_not_cleared(mac: Engine, cloud: Engine) -> None:
+    # Mac 這邊已經存好，清掉雲端之前斷線：下次會再讀到同一批
+    add_misses(cloud, miss("iceland", 3, 4, 1))
+    with cloud.begin() as connection:
+        connection.execute(text("CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'offline'; END $$"))
+        connection.execute(text("CREATE TRIGGER offline BEFORE DELETE ON search_misses EXECUTE FUNCTION refuse()"))
+    with pytest.raises(PublishError):
+        carry_back_misses(mac, cloud)
+    with cloud.begin() as connection:
+        connection.execute(text("DROP TRIGGER offline ON search_misses"))
+    carry_back_misses(mac, cloud)
+    assert misses_in(mac) == [("iceland", 3, 4, 1)]
+    assert misses_in(cloud) == []

@@ -13,21 +13,33 @@ from app.features.scholarships.api import visitor_cache_control
 from app.features.scholarships.models import Scholarship
 from app.features.sources.models import Source, SourceKind
 from app.main import app
+from app.shared.db import SessionLocal, get_session
 from app.shared.settings import settings
-from tests.test_search_misses_db import db  # noqa: F401  （訪客身分、交易會復原的資料庫）
+from tests.test_search_misses_db import NoCommit
 
 PRIVATE = "private, no-store"
 
 
 @pytest.fixture
-def detail(db: Session) -> Iterator[str]:  # noqa: F811
+def db(monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
+    # 預設當訪客：google 模式、沒帶登入 Cookie
+    monkeypatch.setattr(settings, "auth_mode", "google")
+    with SessionLocal() as session:
+        app.dependency_overrides[get_session] = lambda: NoCommit(session)
+        yield session
+        app.dependency_overrides.clear()
+        session.rollback()
+
+
+@pytest.fixture
+def detail(db: Session) -> str:
     source = Source(name="Test cache", url=f"https://test-cache-{uuid4()}.example/", kind=SourceKind.UNIVERSITY)
     db.add(source)
     db.flush()
     row = Scholarship(name="Test cache", source_id=source.id, nationality_scope="all", extracted={})
     db.add(row)
     db.flush()
-    yield f"/api/scholarships/{row.id}"
+    return f"/api/scholarships/{row.id}"
 
 
 def cache_of(url: str, **cookies: str) -> str | None:

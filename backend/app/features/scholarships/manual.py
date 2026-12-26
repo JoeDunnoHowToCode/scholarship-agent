@@ -2,14 +2,14 @@
 
 放在 extracted["manual"]，格式和修正檔（scripts/apply_manual.py）一樣：
     {"windows": {"value": [...], "evidence": ["官網逐字原文", ...], "at": "2026-12-23"}}
-欄位名用 ScholarshipDraft 的欄位名；國籍的幾個欄位合成一個 nationality；另外有 OTHER_FIELDS 那四個。
+欄位名用 ScholarshipDraft 的欄位名；國籍的幾個欄位合成一個 nationality；另外有 OTHER_FIELDS 那幾個。
 evidence 是空清單代表原文沒有可引用的句子（例如合併重複），一律沿用。
 """
 
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, StrictBool, TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -41,6 +41,7 @@ OTHER_FIELDS: dict[str, Any] = {
     "award_type": Literal["after_enrolment", "discount"],
     "official_url": str,
     "duplicate_of": int | None,
+    "not_for_taiwan": StrictBool,  # 國籍名單看不出來、但台灣學生不能申請（issue #174，taiwan.py）
 }
 # 有自己引用欄位的，引用跟著換成人工附的第一句，網頁上才會顯示對的原文
 QUOTE_FIELDS = {
@@ -180,7 +181,7 @@ LABELS = {
     "windows": "截止日", "amounts": "金額", "coverage": "補助內容", "degrees": "學位", "countries": "國家",
     "how_to_apply": "申請方式", "other_eligibility": "其他條件", "requirements": "申請文件", "categories": "名額類別",
     "name": "名稱", "provider": "提供單位", "offered": "這一屆有沒有開", "nationality": "國籍", "summary": "介紹",
-    "award_type": "獎學金類型", "official_url": "官網連結", "duplicate_of": "重複標記", "fields": "領域",
+    "award_type": "獎學金類型", "official_url": "官網連結", "duplicate_of": "重複標記", "not_for_taiwan": "台灣學生不能申請", "fields": "領域",
     "language_requirements": "語言要求", "missing_date": "沒有截止日的原因", "next_cycle_note": "下一屆的說明",
 }
 

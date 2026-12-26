@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.features.costs.usage import TAIPEI
 from app.features.scholarships.models import Cycle, Scholarship, ScholarshipStatus
+from app.features.scholarships.taiwan import closed_to_taiwan
 from app.features.sources.models import Source, SourceStatus
 from app.shared.db import SessionLocal
 
@@ -300,6 +301,12 @@ def refresh(session: Session, now: datetime) -> Counter[str]:
             if row.status == ScholarshipStatus.ACTIVE:
                 row.status = ScholarshipStatus.ARCHIVED
                 counts["archived_not_offered"] += 1
+            continue
+        if closed_to_taiwan(row.nationality_scope, row.nationalities, row.extracted.get("manual")):
+            # 台灣學生不能申請（issue #174）：封存、不喚回；之後可以申請了，下面的規則照申請期喚回
+            if row.status == ScholarshipStatus.ACTIVE:
+                row.status = ScholarshipStatus.ARCHIVED
+                counts["archived_not_for_taiwan"] += 1
             continue
         statuses: list[Status] = [cast(Status, c.status) for c in row.cycles]
         if should_archive(statuses):

@@ -56,6 +56,7 @@ from app.features.scholarships.models import (
     ScholarshipStatus,
 )
 from app.features.scholarships.schemas import Degree
+from app.features.scholarships.taiwan import closed_to_taiwan
 from app.features.search.find import find, next_deadline
 from app.features.search.fusion import rrf
 from app.features.search_misses.service import record_miss
@@ -467,12 +468,22 @@ def to_row(
     )
 
 
-def listed_countries(session: Session) -> list[str]:
-    """列表裡（代表的、沒封存的）出現過的留學國家；和列表頁國家選單的選項一樣。"""
+def hidden_from_visitors(session: Session) -> list[int]:
+    """台灣學生不能申請的獎學金 id（issue #174）：訪客一律看不到。
+    直接看資料、不看封存狀態：重抽會把狀態改回使用中，要等每日 refresh 才再封存。"""
+    rows = session.execute(select(
+        Scholarship.id, Scholarship.nationality_scope, Scholarship.nationalities,
+        Scholarship.extracted["manual"].label("manual"),  # 整份抽取結果很大，只拿人工標記
+    ))
+    return [row.id for row in rows if closed_to_taiwan(row.nationality_scope, row.nationalities, row.manual)]
+
+
+def listed_countries(session: Session, hidden: list[int]) -> list[str]:
+    """列表裡（代表的、沒封存的）出現過的留學國家；和列表頁國家選單的選項一樣。hidden：訪客看不到的，不算。"""
     code = func.unnest(Scholarship.countries)
     query = select(code).where(
         Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED,
-        Scholarship.off_site.is_(False),
+        Scholarship.off_site.is_(False), Scholarship.id.not_in(hidden),
     )
     return list(session.scalars(query.distinct()))
 
@@ -494,11 +505,13 @@ def cycle_filter(open_only: bool, deadline_after: date | None, deadline_before: 
     return cycle
 
 
-def count_alone(session: Session, kind: str, value: str, words: search_words.Understood | None) -> int:
-    """只套一個條件（不含已封存）時有幾筆；搜尋字只走關鍵字，不呼叫付費的語意搜尋。"""
+def count_alone(
+    session: Session, kind: str, value: str, words: search_words.Understood | None, hidden: list[int]
+) -> int:
+    """只套一個條件（不含已封存、不含訪客看不到的 hidden）時有幾筆；搜尋字只走關鍵字，不呼叫付費的語意搜尋。"""
     query = select(Scholarship.id).where(
         Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.status != ScholarshipStatus.ARCHIVED,
-        Scholarship.off_site.is_(False),
+        Scholarship.off_site.is_(False), Scholarship.id.not_in(hidden),
     )
     if kind == "country":
         query = query.where(literal(value) == any_(Scholarship.countries))
@@ -535,13 +548,14 @@ def list_scholarships(
     篩選：留學國家、學位看獎學金本身；只看開放中的、截止日範圍看真的（不是預估的）申請期。
     q：搜尋字，管理員登入時關鍵字與語意用 RRF 合併（ADR-069）；未登入只走關鍵字、零 AI 呼叫（ADR-154）。"""
     is_admin = user is not None and user.role == "admin"
+    hidden = [] if is_admin else hidden_from_visitors(session)
     # 搜不到排行（issue #118）要看訪客「打的字」與「自己選的篩選」，所以在 #112 改寫 q、國家、學位之前先記下
     typed_q = q
     only_query = not (country or degree or deadline_after or deadline_before or archived or tie)
     understood = words = None
     if q and q.strip():
         # 搜尋字裡的國家、學位、領域變成篩選，剩下的字才做關鍵字搜尋（#112、#134）
-        words = search_words.understand(q.strip(), listed_countries(session))
+        words = search_words.understand(q.strip(), listed_countries(session, hidden))
         understood = Understood.model_validate(vars(words))
         country = understood.country or country
         degree = understood.degree or degree
@@ -550,6 +564,7 @@ def list_scholarships(
         select(Scholarship)
         # 只看代表的那筆（ADR-048），而且是從來源抽出來的；線索卡（off_site）等找到官網才出現（決定 4=A）
         .where(Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.off_site.is_(False))
+        .where(Scholarship.id.not_in(hidden))  # 勾「顯示已封存」也不出現
         .options(selectinload(Scholarship.cycles))
     )
     if not archived:
@@ -632,7 +647,7 @@ def list_scholarships(
     if not rows and len(conditions) >= 2:
         # 多個條件加起來才 0 筆：算每個條件單獨有幾筆，有結果的才列（#112）
         for kind, value in conditions:
-            count = count_alone(session, kind, value, words)
+            count = count_alone(session, kind, value, words, hidden)
             if count:
                 alternatives.append(Alternative(kind=kind, value=value, count=count))
     return ScholarshipList(
@@ -643,9 +658,9 @@ def list_scholarships(
 SIBLING_LIMIT = 20
 
 
-def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
+def siblings_of(session: Session, row: Scholarship, hidden: list[int]) -> list[SiblingOut]:
     """同學程（同一個來源）或同校（同網域組，scope.school_domain）列表看得到的其他卡，依 id 排、最多 20 張。
-    跟人走不屬於哪所學校或學程，不列（決定 3：不寫「哪些學校也提到它」）。"""
+    跟人走不屬於哪所學校或學程，不列（決定 3：不寫「哪些學校也提到它」）。hidden：訪客看不到的，不列。"""
     if row.tie not in ("programme", "school") or row.source_id is None:
         return []
     query = (
@@ -653,7 +668,7 @@ def siblings_of(session: Session, row: Scholarship) -> list[SiblingOut]:
         .join(Source, Scholarship.source_id == Source.id)
         .where(
             Scholarship.id != row.id, Scholarship.duplicate_of.is_(None), Scholarship.off_site.is_(False),
-            Scholarship.status != ScholarshipStatus.ARCHIVED,
+            Scholarship.status != ScholarshipStatus.ARCHIVED, Scholarship.id.not_in(hidden),
         )
         .order_by(Scholarship.id)
     )
@@ -684,7 +699,8 @@ def read_scholarship(
             select(Scholarship).where(Scholarship.id == representative, Scholarship.off_site.is_(False))
             .options(selectinload(Scholarship.cycles))
         ).first()
-    if row is None:
+    hidden = [] if is_admin else hidden_from_visitors(session)
+    if row is None or row.id in hidden:
         raise HTTPException(status_code=404, detail="找不到這筆獎學金")
     extracted = row.extracted
     verification: dict[str, Any] = extracted.get("verification", {})
@@ -842,7 +858,7 @@ def read_scholarship(
         tie=row.tie,
         tie_owner=tie_owner(row, programme_names(session, [row]).get(row.source_id or 0)),
         award_type=award_type_of(extracted),
-        siblings=siblings_of(session, row),
+        siblings=siblings_of(session, row, hidden),
     )
 
 

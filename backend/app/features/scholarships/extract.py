@@ -65,6 +65,7 @@ from app.features.scholarships.summary import (
     needs_summary,
     reusable_summary,
 )
+from app.features.scholarships.taiwan import closed_to_taiwan
 from app.features.sources.catalogue import CATALOGUE_URL
 from app.features.sources.fetch import in_shard, latest_snapshot, snapshot_store
 from app.features.sources.models import Discovery, FetchMethod, Snapshot, Source
@@ -319,6 +320,10 @@ def save_cycles(
 
 def write_columns(row: Scholarship, draft: ScholarshipDraft, extracted: dict[str, Any]) -> None:
     """抽取結果寫進 scholarships 的欄位；重抽和人工修正（scripts/apply_manual.py）共用。"""
+    # 新的一筆還沒有舊資料可看
+    was_closed = row.id is not None and closed_to_taiwan(
+        row.nationality_scope, row.nationalities, row.extracted.get("manual")
+    )
     row.name = draft.name
     row.provider = draft.provider
     row.countries = draft.countries
@@ -338,6 +343,10 @@ def write_columns(row: Scholarship, draft: ScholarshipDraft, extracted: dict[str
     if url := (extracted.get("manual") or {}).get("official_url"):
         row.official_url = url["value"]  # 人工指定的優先（issue #162）
     row.extracted = extracted  # JSONB 整個重新指定
+    if was_closed and not closed_to_taiwan(row.nationality_scope, row.nationalities, extracted.get("manual")):
+        # 台灣學生變成可以申請（issue #174）：改回使用中，因為每天的 refresh 不喚回沒有申請期的；
+        # 其他該封存的原因（已截止、這一屆不提供），由 refresh 再封存
+        row.status = ScholarshipStatus.ACTIVE
 
 
 def write_children(session: Session, row: Scholarship, draft: ScholarshipDraft, extracted: dict[str, Any]) -> None:

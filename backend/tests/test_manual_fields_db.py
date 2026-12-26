@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.features.pipeline.report import report_message
 from app.features.scholarships import dedup, manual
+from app.features.scholarships.api import list_scholarships
+from app.features.scholarships.cycles import refresh
 from app.features.scholarships.extract import (
     extract_source,
     needs_amounts,
@@ -23,6 +25,7 @@ from app.features.scholarships.models import (
     Requirement,
     Scholarship,
     ScholarshipCategory,
+    ScholarshipStatus,
 )
 from app.features.scholarships.schemas import ScholarshipDraft, WindowDraft
 from app.features.scholarships.summary import needs_summary
@@ -341,3 +344,45 @@ def test_documents_point_to_the_rewritten_category(session: Session, tmp_path: P
     first = linked()
     extract_source(session, FakeLLM(WRONG), source, force=True)
     assert linked() != first
+
+
+NOT_FOR_TAIWAN = {"not_for_taiwan": {"value": True, "evidence": [GRANT], "at": "2026-12-25"}}
+
+
+def test_a_not_for_taiwan_mark_hides_it_and_survives_the_next_extraction(session: Session, tmp_path: Path) -> None:
+    # 國籍不限、但只給英國本地學費身分這類：國籍名單看不出來，由人工標記（issue #174）
+    from scripts import apply_manual
+
+    source, row = corrected(session, tmp_path, {})
+
+    def seen() -> tuple[bool, ScholarshipStatus]:
+        """（訪客的列表有沒有, 每日更新後的狀態）；先看列表，才會測到還沒跑每日更新的空窗。"""
+        listed = row.id in {card.id for card in list_scholarships(session).rows}
+        refresh(session, datetime.now(UTC))
+        return listed, row.status
+
+    assert seen() == (True, ScholarshipStatus.ACTIVE)
+    file = fixes_file(tmp_path, (row, NOT_FOR_TAIWAN))
+    assert apply_manual.run(session, [file, "--apply", "--backup", str(tmp_path / "1.json")]) == 0
+    assert seen() == (False, ScholarshipStatus.ARCHIVED)
+
+    extract_source(session, FakeLLM(WRONG), source, force=True)
+    assert row.extracted["manual"] == NOT_FOR_TAIWAN
+    assert seen() == (False, ScholarshipStatus.ARCHIVED)
+
+    # 標錯了改成 false：下一次每日更新就回到列表
+    undo = {"not_for_taiwan": {"value": False, "evidence": [], "at": "2026-12-26"}}
+    file = fixes_file(tmp_path, (row, undo))
+    assert apply_manual.run(session, [file, "--apply", "--backup", str(tmp_path / "2.json")]) == 0
+    assert seen() == (True, ScholarshipStatus.ACTIVE)
+
+
+def test_a_not_for_taiwan_mark_must_be_true_or_false(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import apply_manual
+
+    _, row = corrected(session, tmp_path, {})
+    wrong = {"not_for_taiwan": {"value": "yes", "evidence": [], "at": "2026-12-25"}}
+    assert apply_manual.run(session, [fixes_file(tmp_path, (row, wrong)), "--apply"]) == 1
+    assert "not_for_taiwan：格式不對" in capsys.readouterr().out

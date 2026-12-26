@@ -171,7 +171,7 @@ def test_second_run_only_touches_what_changed(mac: Engine, cloud: Engine) -> Non
         session.get_one(Scholarship, second_id).name = "Second, renamed"
         session.delete(session.get_one(Scholarship, removed_id))
         session.commit()
-    report = publish(mac, cloud, apply=True)
+    report = publish(mac, cloud, apply=True, force=True)  # 3 筆少 1 筆會觸發筆數保護
 
     diff = next(t for t in report.tables if t.name == "scholarships")
     assert (diff.local, diff.cloud, diff.added, diff.changed, diff.removed) == (3, 4, 0, 1, 1)

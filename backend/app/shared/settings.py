@@ -1,20 +1,26 @@
 """設定：從 backend/.env 與環境變數讀取（pydantic-settings）。"""
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import SecretStr
+from pydantic import AfterValidator, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/.env 的絕對路徑：不管從哪個資料夾執行，都讀同一個檔
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
+def psycopg_url(url: str) -> str:
+    """Neon 給的是 postgresql://…，SQLAlchemy 看到會去找舊的 psycopg2；換成我們裝的 psycopg 3。"""
+    scheme, separator, rest = url.partition("://")
+    return f"postgresql+psycopg://{rest}" if separator and scheme in ("postgresql", "postgres") else url
+
+
 class Settings(BaseSettings):
     # hide_input_in_errors：設定出錯時，錯誤訊息不印出輸入的值（.env 裡都是秘密，第 8 天 token 因此外洩過）
     model_config = SettingsConfigDict(env_file=ENV_FILE, hide_input_in_errors=True)
 
-    database_url: str = "postgresql+psycopg://scholar:scholar@localhost:5432/scholar"
+    database_url: Annotated[str, AfterValidator(psycopg_url)] = "postgresql+psycopg://scholar:scholar@localhost:5432/scholar"
     # 可以留空：用到 Gemini 時才檢查，不需要金鑰的步驟照常能跑
     google_api_key: SecretStr | None = None
     # 模型名稱放在設定裡（ADR-015）

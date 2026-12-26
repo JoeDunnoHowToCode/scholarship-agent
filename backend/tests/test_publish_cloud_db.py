@@ -16,7 +16,13 @@ from sqlalchemy.orm import Session
 
 from app.features.matching.models import Match
 from app.features.profiles.models import Profile
-from app.features.publish.cloud import NOT_SENT, SENT, PublishError, carry_back_misses, publish
+from app.features.publish.cloud import (
+    NOT_SENT,
+    SENT,
+    PublishError,
+    carry_back_misses,
+    publish,
+)
 from app.features.scholarships.api import list_scholarships, read_scholarship
 from app.features.scholarships.models import (
     Change,

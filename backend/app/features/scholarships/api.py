@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal, get_args
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
@@ -32,7 +32,8 @@ from sqlalchemy.orm import Session, load_only, selectinload
 from sqlalchemy.sql import Select
 
 from app.core.llm.gemini import GeminiEmbedder, LLMError, MissingApiKeyError
-from app.features.auth.deps import OptionalUser, require_admin
+from app.features.auth.deps import OptionalUser, is_local_owner_mode, require_admin
+from app.features.auth.session import SESSION_COOKIE
 from app.features.matching.models import Match
 from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
@@ -570,7 +571,27 @@ def anywhere(session: Session, query: Select[Any], words: search_words.Understoo
     return bool(ids)
 
 
-@router.get("")
+CACHE_SECONDS = 600  # 資料一天才變一次，10 分鐘足夠新
+
+
+def visitor_cache_control(now: datetime) -> str:
+    """訪客回應的快取時間：瀏覽器每次都問 CDN；CDN 留 10 分鐘，過期後 10 分鐘內先給舊的、背景再更新。
+    「開放中」「已截止」是後端照當下算的，所以兩段加起來都不超過台灣的午夜。"""
+    taipei = now.astimezone(TAIPEI)
+    midnight = datetime.combine(taipei.date() + timedelta(days=1), time(0, 0), tzinfo=TAIPEI)
+    left = int((midnight - taipei).total_seconds())
+    fresh = min(CACHE_SECONDS, left)
+    return f"public, max-age=0, s-maxage={fresh}, stale-while-revalidate={min(CACHE_SECONDS, left - fresh)}"
+
+
+def set_cache_header(request: Request, response: Response) -> None:
+    """登入的人看到的內容不能進快取；搜尋也不快取，搜不到的字才記得到（issue #118）。
+    用依賴而不是 middleware：Vercel 偵測到 middleware 會改由函式提供網頁檔案，不走 CDN。"""
+    personal = is_local_owner_mode() or SESSION_COOKIE in request.cookies or "q" in request.query_params
+    response.headers["Cache-Control"] = "private, no-store" if personal else visitor_cache_control(datetime.now(UTC))
+
+
+@router.get("", dependencies=[Depends(set_cache_header)])
 def list_scholarships(
     session: DbSession,
     q: str | None = None,
@@ -734,7 +755,7 @@ def siblings_of(session: Session, row: Scholarship, hidden: list[int]) -> list[S
     return [SiblingOut(id=r.id, name=r.name) for r in found]
 
 
-@router.get("/{scholarship_id}")
+@router.get("/{scholarship_id}", dependencies=[Depends(set_cache_header)])
 def read_scholarship(
     scholarship_id: int,
     session: DbSession,

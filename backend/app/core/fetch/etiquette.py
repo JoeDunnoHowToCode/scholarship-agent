@@ -22,11 +22,14 @@ def robots_allows(status: int, robots_txt: str, url: str, user_agent: str) -> bo
     return Protego.parse(robots_txt).can_fetch(url, user_agent)
 
 
+def is_challenge(body: str) -> bool:
+    """整頁是不是真人驗證（狀態碼可能是 200、403 或 503）。"""
+    lowered = body.lower()
+    return any(marker in lowered for marker in CHALLENGE_MARKERS)
+
+
 def detect_block(status: int, body: str) -> str | None:
     """被擋就回傳原因（「403」「429」「captcha」），沒被擋回傳 None。"""
     if status in (403, 429):
         return str(status)
-    lowered = body.lower()
-    if any(marker in lowered for marker in CHALLENGE_MARKERS):
-        return "captcha"
-    return None
+    return "captcha" if is_challenge(body) else None

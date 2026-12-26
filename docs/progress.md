@@ -148,4 +148,6 @@
 
 - 台灣學生不能申請的獎學金不顯示給訪客（2026-12-25，issue #174，計畫 `docs/hide-ineligible-plan.md`）：國籍名單明確排除台灣，或人工標記 `not_for_taiwan`（用 `scripts/apply_manual.py` 寫）的，訪客的列表（含「顯示已封存」）、詳細頁、同校清單都看不到，每日更新一律封存；國籍沒寫的照常顯示。名單加入台灣後自動回來。管理員照舊看得到。**合併後要把 12-25 用資料藏起來的 13 筆改用新規則**，步驟在 PR。
 
+- 官網擋通用工具名稱時改報自己的名字（2026-12-25，issue #176，ADR-169，計畫 `docs/own-name-fetch-plan.md`）：頁面回 403、或 robots.txt 回 403／5xx 時，改報 `scholarship-agent` 再試一次，還是被擋就停；429 與真人驗證不換名字。新增 `backend/scripts/clear_403_marks.py`（預設只列出，`--apply` 才清掉 403 標記）。**合併後要在 main checkout 跑一次，舊的 403 來源才會馬上重新檢查**。
+
 下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

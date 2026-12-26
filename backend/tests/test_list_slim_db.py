@@ -97,6 +97,7 @@ def test_list_does_not_download_what_the_cards_do_not_show(session: Session, rec
                      "evidence": NOISE}],
         "verification": {"amounts": ["supported"], "windows": [NOISE]},
     }, embedding=[0.123456789] * 1536)
+    row_id = row.id  # expire_all 之後再讀 row.id，會整筆重讀一次，量到的就不是 API 讀的
     session.expire_all()
     list_scholarships(session)
     # 「只看開放中」搜不到時會再查一次全站，也不能整包讀
@@ -104,6 +105,6 @@ def test_list_does_not_download_what_the_cards_do_not_show(session: Session, rec
     assert max(received) < len(NOISE) / 2
     session.expire_all()
     received.clear()
-    read_scholarship(row.id, session)
+    read_scholarship(row_id, session)
     # 詳細頁這一筆本來就要整份讀；判斷「訪客看不看得到」的那一次不用
     assert sorted(received)[-2] < len(NOISE) / 2

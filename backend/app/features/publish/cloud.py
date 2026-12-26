@@ -238,3 +238,7 @@ def write(target: Connection) -> None:
         """))
     for name in reversed(SENT):
         target.execute(text(f"DELETE FROM {name} AS old WHERE NOT EXISTS (SELECT 1 FROM new_{name} AS new WHERE new.id = old.id)"))
+
+
+def carry_back_misses(local: Engine, cloud: Engine) -> int:
+    return 0

@@ -4,10 +4,13 @@
 沒變的列不重寫（全部刪掉重寫會讓資料庫膨脹）；中途失敗整批復原，訪客看不到換到一半的資料。
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from psycopg import Connection as PsycopgConnection
+import psycopg
 from sqlalchemy import Connection, Engine, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.api import NOTIFIED_FIELDS, visible_count
@@ -32,6 +35,10 @@ class Report:
     visible_local: int
     visible_cloud: int
     tables: list[TableDiff]
+
+    @property
+    def too_few(self) -> bool:
+        return self.visible_cloud > 0 and self.visible_local <= self.visible_cloud * KEEP_AT_LEAST
 
 
 @dataclass(frozen=True)
@@ -108,18 +115,54 @@ NOT_SENT = (
     "runs", "search_misses", "universities", "users",
 )
 
+# 可見筆數只剩這個比例（或更少）就停：多半是本機資料出錯，不是真的少了這麼多
+KEEP_AT_LEAST = 0.8
+
+
+@contextmanager
+def without_connection_details() -> Iterator[None]:
+    """資料庫的錯誤訊息會帶主機、帳號與寫入的內容；只留錯誤種類。from None：連原本的錯誤也不印。"""
+    try:
+        yield
+    except (SQLAlchemyError, psycopg.Error) as error:
+        cause = getattr(error, "orig", None) or error
+        code = getattr(cause, "sqlstate", None)
+        raise PublishError(f"同步到雲端失敗：{type(error).__name__}／{type(cause).__name__}{f'（{code}）' if code else ''}") from None
+
+
+def check_target(source: Connection, target: Connection) -> None:
+    """寫入前確認：兩邊資料表的版本相同，而且目標真的是雲端那份。"""
+    version = text("SELECT version_num FROM alembic_version")
+    mine, theirs = source.scalar(version), target.scalar(version)
+    if mine != theirs:
+        raise PublishError(f"雲端資料表的版本是 {theirs}，本機是 {mine}：先對雲端套用遷移再同步")
+    # 雲端不會有這些資料；有的話多半是連線網址填成本機的真實資料庫，照做會把它當成雲端刪改
+    filled = [
+        name for name in NOT_SENT
+        if name != "search_misses" and target.scalar(text(f"SELECT EXISTS (SELECT 1 FROM {name})"))
+    ]
+    if filled:
+        raise PublishError(f"目標資料庫有不該在雲端的資料（{'、'.join(filled)}）：請確認連線網址是不是雲端的")
+
 
 def publish(local: Engine, cloud: Engine, *, apply: bool, force: bool = False) -> Report:
-    """回傳每張表的差異；apply=False 只比較，不寫入。"""
+    """回傳每張表的差異；apply=False 只比較，不寫入；force=True 才能跳過筆數保護。"""
     # REPEATABLE READ：從頭到尾讀到同一個時間點的本機資料，各張表才對得起來
     with (
+        without_connection_details(),
         local.connect().execution_options(isolation_level="REPEATABLE READ") as source,
         cloud.connect() as target,
         target.begin() as transaction,
     ):
+        check_target(source, target)
         counts = {connection: visible(connection) for connection in (source, target)}
         report = Report(counts[source], counts[target], [load(source, target, name) for name in SENT])
         if apply:
+            if report.too_few and not force:
+                raise PublishError(
+                    f"訪客看得到的獎學金從 {report.visible_cloud} 筆變成 {report.visible_local} 筆，少了兩成以上，先不同步；"
+                    "確認沒問題後，用 publish_cloud.py --apply --force"
+                )
             write(target)
         else:
             transaction.rollback()
@@ -139,9 +182,9 @@ def written(name: str) -> tuple[str, ...]:
     return (*SENT[name].send, *SENT[name].fixed)
 
 
-def driver(connection: Connection) -> PsycopgConnection:
+def driver(connection: Connection) -> psycopg.Connection:
     raw = connection.connection.driver_connection
-    assert isinstance(raw, PsycopgConnection)
+    assert isinstance(raw, psycopg.Connection)
     return raw
 
 

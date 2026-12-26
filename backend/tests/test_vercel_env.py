@@ -21,7 +21,7 @@ def start(**env: str) -> str:
     # 1 號埠沒有人在聽：啟動時只要碰到資料庫或 Redis 就會失敗
     nowhere = {"DATABASE_URL": "postgresql://someone:secret@127.0.0.1:1/nothing", "REDIS_URL": "redis://127.0.0.1:1/0"}
     base = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "PYTHONPATH": str(BACKEND)}
-    done = subprocess.run([sys.executable, "-c", PROGRAM], env=base | nowhere | env, capture_output=True, text=True)
+    done = subprocess.run([sys.executable, "-c", PROGRAM], env=base | nowhere | env, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
 

@@ -91,7 +91,7 @@ def test_cards_keep_every_sentence_that_comes_from_the_extraction(session: Sessi
 def test_list_does_not_download_what_the_cards_do_not_show(session: Session, received: list[int]) -> None:
     quote = {"value": True, "evidence": [NOISE]}
     row = add(session, {
-        "requirements": NOISE, "summary": NOISE, "manual": {"summary": quote},
+        "requirements": NOISE, "summary": [{"text": NOISE}], "manual": {"summary": quote},
         "windows": [{"evidence": NOISE}],  # 有申請期、或原因用不到日期時，不用讀
         "amounts": [{"kind": "other", "value": 1, "currency": "EUR", "period": "once", "applies_to": None,
                      "evidence": NOISE}],

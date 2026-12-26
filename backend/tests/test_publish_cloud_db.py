@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import traceback
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.features.matching.models import Match
 from app.features.profiles.models import Profile
-from app.features.publish.cloud import NOT_SENT, SENT, publish
+from app.features.publish.cloud import NOT_SENT, SENT, PublishError, publish
 from app.features.scholarships.api import list_scholarships, read_scholarship
 from app.features.scholarships.models import (
     Change,
@@ -189,3 +190,66 @@ def test_dry_run_reports_and_writes_nothing(mac: Engine, cloud: Engine) -> None:
     assert (report.visible_local, report.visible_cloud) == (1, 0)
     assert [(t.name, t.added) for t in report.tables if t.added] == [("sources", 1), ("scholarships", 1)]
     assert tables(cloud, *SENT) == {table: [] for table in SENT}
+
+
+def published(mac: Engine, cloud: Engine, count: int) -> dict[str, list[dict[str, Any]]]:
+    """先成功同步 count 筆；回傳雲端現在的內容，給「維持原樣」的測試比對。"""
+    with Session(mac) as session:
+        for number in range(count):
+            add_scholarship(session, f"Grant {number}")
+        session.commit()
+    publish(mac, cloud, apply=True)
+    return tables(cloud, *SENT)
+
+
+def test_stops_when_visible_scholarships_drop_by_a_fifth(mac: Engine, cloud: Engine) -> None:
+    before = published(mac, cloud, 5)
+    with mac.begin() as connection:
+        connection.execute(text("UPDATE scholarships SET status = 'archived' WHERE name = 'Grant 0'"))
+    with pytest.raises(PublishError, match="5 筆變成 4 筆.*--force"):
+        publish(mac, cloud, apply=True)
+    assert tables(cloud, *SENT) == before
+    assert publish(mac, cloud, apply=False).visible_local == 4  # 試跑照常列出差異
+    publish(mac, cloud, apply=True, force=True)
+    assert tables(cloud, "scholarships") == tables(mac, "scholarships")
+
+
+def test_keeps_the_old_data_when_writing_fails_halfway(mac: Engine, cloud: Engine) -> None:
+    before = published(mac, cloud, 1)
+    with cloud.begin() as connection:  # 讓最後才寫的那張表寫不進去
+        connection.execute(text("ALTER TABLE changes ADD CONSTRAINT broken CHECK (field = 'never')"))
+    with Session(mac) as session:
+        row = add_scholarship(session, "New")
+        session.add(Change(scholarship_id=row.id, field="degrees", old_value=[], new_value=["phd"], changed_at=NOW))
+        session.commit()
+    with pytest.raises(PublishError, match="CheckViolation"):
+        publish(mac, cloud, apply=True)
+    assert tables(cloud, *SENT) == before
+
+
+def test_stops_when_the_cloud_schema_is_another_version(mac: Engine, cloud: Engine) -> None:
+    with cloud.begin() as connection:
+        connection.execute(text("UPDATE alembic_version SET version_num = 'older'"))
+    with pytest.raises(PublishError, match="older"):
+        publish(mac, cloud, apply=False)
+
+
+def test_refuses_a_target_that_holds_personal_data(mac: Engine) -> None:
+    # 連線網址填錯、指到本機的真實資料庫時，不能把它當成雲端來刪
+    with Session(mac) as session:
+        add_scholarship(session, "Grant")
+        session.add(Profile(user_id=1, nationality="TW", target_degree="master", updated_at=NOW))
+        session.commit()
+    before = tables(mac, *SENT)
+    with pytest.raises(PublishError, match="profiles"):
+        publish(mac, mac, apply=True, force=True)
+    assert tables(mac, *SENT) == before
+
+
+def test_errors_never_show_the_connection_url(mac: Engine) -> None:
+    secret = create_engine("postgresql+psycopg://owner:hunter2@secret-host.invalid:1/prod", connect_args={"connect_timeout": 2})
+    with pytest.raises(PublishError) as caught:
+        publish(mac, secret, apply=False)
+    printed = "".join(traceback.format_exception(caught.value))
+    assert not [word for word in ("owner", "hunter2", "secret-host", "prod") if word in printed]
+    assert "OperationalError" in printed

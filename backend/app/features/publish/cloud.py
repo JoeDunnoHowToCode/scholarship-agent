@@ -9,11 +9,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import psycopg
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, delete, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.api import NOTIFIED_FIELDS, visible_count
+from app.features.search_misses.models import SearchMiss
+from app.features.search_misses.service import drop_oldest, merge_miss
 
 
 class PublishError(Exception):
@@ -241,4 +243,15 @@ def write(target: Connection) -> None:
 
 
 def carry_back_misses(local: Engine, cloud: Engine) -> int:
-    return 0
+    """訪客在雲端搜不到的字帶回 Mac 的紀錄頁，雲端清空；回傳幾個字。
+    先存好 Mac 再清雲端：中間斷線時下次會再讀到同一批，merge_miss 認得出來，不會重複加。"""
+    with without_connection_details(), Session(local) as mine, Session(cloud) as theirs:
+        # with_for_update：清空之前先鎖住這些列，這段時間有人搜同一個字，會等清空後記成新的一列
+        found = theirs.scalars(select(SearchMiss).with_for_update()).all()
+        for word in found:
+            merge_miss(mine, word)
+        drop_oldest(mine)
+        mine.commit()
+        theirs.execute(delete(SearchMiss).where(SearchMiss.id.in_([word.id for word in found])))
+        theirs.commit()
+        return len(found)

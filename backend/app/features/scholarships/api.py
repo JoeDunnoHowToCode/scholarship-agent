@@ -563,6 +563,11 @@ def count_alone(
     return len(keyword_ranking(session, ids, words)) if kind == "q" and words else len(ids)
 
 
+def visible_count(session: Session) -> int:
+    """訪客現在看得到幾筆（不含已封存）；同步到雲端時用來發現資料異常變少（issue #178）。"""
+    return count_alone(session, "all", "", None, hidden_from_visitors(session))
+
+
 def anywhere(session: Session, query: Select[Any], words: search_words.Understood | None) -> bool:
     """不看申請期時找不找得到：query 是套申請期條件前的範圍；搜尋字被 #112 全部轉成篩選時（q 是空的），有任何一筆就算。"""
     ids = list(session.scalars(query.with_only_columns(Scholarship.id)))

@@ -7,7 +7,13 @@ from sqlalchemy.orm import Session
 from app.features.scholarships.models import Scholarship
 from scripts import publish_cloud
 from tests.test_jobs_publish_db import set_cloud
-from tests.test_publish_cloud_db import add_misses, add_scholarship, miss, misses_in, tables
+from tests.test_publish_cloud_db import (
+    add_misses,
+    add_scholarship,
+    miss,
+    misses_in,
+    tables,
+)
 
 
 @pytest.fixture

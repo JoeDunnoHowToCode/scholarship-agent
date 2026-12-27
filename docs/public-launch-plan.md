@@ -61,7 +61,8 @@ Cloud Run、Google 登入、GCS 讀取、網域、語意搜尋、收藏。每日
   - `import-ok`；另有 `tests/test_vercel_env.py`：`2 passed`
 - [x] 追加 ADR（修改 145、154、155、162 的上線順序與範圍）、更新部署計畫與進度 -> verify: `git diff --stat`
   - `docs/adr.md`（ADR-170）、`docs/cloud-deploy-plan.md`、`docs/progress.md`、`docs/public-launch-plan.md`
-- [ ] 全套後端、前端、ruff、mypy、CI
+- [x] 全套後端、前端、ruff、mypy、CI
+  - 後端 `824 passed`、規則檢查 `102 passed`、前端 `80 passed` 與 `86 pass`、`All checks passed!`、`no issues found in 152 source files`；PR #179 的 backend、frontend、ui、pr-policy 都是 pass
 
 ### 段 2：雲端資料庫（規劃 chat 執行，使用者只放一次連線網址）
 - [ ] 建 `scholar_prod`、套用現有遷移 -> verify: `alembic current` 本機與雲端相同

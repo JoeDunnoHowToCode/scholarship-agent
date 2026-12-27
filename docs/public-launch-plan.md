@@ -45,14 +45,22 @@ Cloud Run、Google 登入、GCS 讀取、網域、語意搜尋、收藏。每日
 
 ## 步驟
 ### 段 1：程式（一個 worktree、一個 PR）
-- [ ] 同步只送允許清單的表與欄位；個人資料表在雲端是空的 -> verify: `cd backend && uv run pytest tests/test_publish_cloud_db.py -q`
-- [ ] 同步失敗或筆數異常時，雲端維持原樣 -> verify: 同上
-- [ ] 搜不到的字帶回 Mac，不重複加總 -> verify: 同上
-- [ ] 每日檢查收尾後自動同步；沒有 `.env.cloud` 就略過，不影響本機 -> verify: `uv run pytest tests/test_jobs*.py -q`
-- [ ] 列表不再整包讀 `extracted`，回應內容不變；量測前後從資料庫讀的大小 -> verify: `uv run pytest tests/test_list*_db.py -q`
-- [ ] 訪客回應有快取標頭；登入後與搜尋的回應沒有 -> verify: `uv run pytest tests/test_cache_headers*.py -q`
-- [ ] `vercel.json`、`.vercelignore`；在 `VERCEL` 環境下不需要 Redis、Gemini、本機檔案也能啟動 -> verify: `VERCEL=1 uv run python -c "import app.main"`
-- [ ] 追加 ADR（修改 145、154、155、162 的上線順序與範圍）、更新部署計畫與進度 -> verify: `git diff --stat`
+- [x] 同步只送允許清單的表與欄位；個人資料表在雲端是空的 -> verify: `cd backend && uv run pytest tests/test_publish_cloud_db.py -q`
+  - `11 passed, 1 warning`（`test_sends_public_data_and_nothing_personal`、`test_every_table_and_column_has_been_decided`）
+- [x] 同步失敗或筆數異常時，雲端維持原樣 -> verify: 同上
+  - `11 passed, 1 warning`（同一檔；筆數、寫到一半失敗、版本不同、目標不是雲端各一個測試）
+- [x] 搜不到的字帶回 Mac，不重複加總 -> verify: 同上
+  - `11 passed, 1 warning`（同一檔）
+- [x] 每日檢查收尾後自動同步；沒有 `.env.cloud` 就略過，不影響本機 -> verify: `uv run pytest tests/test_jobs*.py -q`
+  - `3 passed, 1 warning`
+- [x] 列表不再整包讀 `extracted`，回應內容不變；量測前後從資料庫讀的大小 -> verify: `uv run pytest tests/test_list*_db.py -q`
+  - `4 passed, 1 warning`；400 筆假資料、沒有向量的雲端資料庫：列表 4,513,213 → 296,074 bytes，詳細頁 603,858 → 12,023 bytes，9 種請求的回應逐位元相同
+- [x] 訪客回應有快取標頭；登入後與搜尋的回應沒有 -> verify: `uv run pytest tests/test_cache_headers*.py -q`
+  - `4 passed, 1 warning`
+- [x] `vercel.json`、`.vercelignore`；在 `VERCEL` 環境下不需要 Redis、Gemini、本機檔案也能啟動 -> verify: `VERCEL=1 uv run python -c "import app.main"`
+  - `import-ok`；另有 `tests/test_vercel_env.py`：`2 passed`
+- [x] 追加 ADR（修改 145、154、155、162 的上線順序與範圍）、更新部署計畫與進度 -> verify: `git diff --stat`
+  - `docs/adr.md`（ADR-170）、`docs/cloud-deploy-plan.md`、`docs/progress.md`、`docs/public-launch-plan.md`
 - [ ] 全套後端、前端、ruff、mypy、CI
 
 ### 段 2：雲端資料庫（規劃 chat 執行，使用者只放一次連線網址）
@@ -82,4 +90,8 @@ Cloud Run、Google 登入、GCS 讀取、網域、語意搜尋、收藏。每日
 
 ## Agent 自行決定
 - 同步方向固定 Mac → 雲端（只有搜不到的字反向），避免兩邊都改。
-- 快取 10 分鐘：資料一天才變一次，10 分鐘足夠新。
+- 快取 10 分鐘：資料一天才變一次，10 分鐘足夠新。過期後最多再給 10 分鐘舊的，而且不跨過台灣的午夜（「開放中」「已截止」是後端算的）。
+- 瀏覽器不留（`max-age=0`），只有 CDN 留：登入或登出後不會看到前一個身分的畫面。
+- 目標資料庫裡只要有個人資料就拒絕同步：連線網址填錯、指到本機真實資料庫時不會刪到它。
+- 同步比對用暫存表，只更新有變的列；同步失敗時每日報告多一行，不另外送通知。
+- Vercel 的專案根目錄用 `backend/`，前端建置到 `backend/dist`。官方的 Services 寫法還是 Beta，所以不用。

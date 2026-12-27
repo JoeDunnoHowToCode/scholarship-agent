@@ -3,6 +3,7 @@
 第 1 天只有健康檢查；第 6 天加上個人資料與評分結果的 API；第 9 天加上網頁用的獎學金、問答、通知歷史 API。
 """
 
+import os
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -39,5 +40,7 @@ def health() -> dict[str, str]:
 
 # 做好的網頁（第 9 天，ADR-066）：在 frontend/ 執行 npm run build 產生 dist，由 FastAPI 一起提供，
 # 和 API 同一個網址；API 的路由優先。還沒建置時不檢查資料夾，FastAPI 照常啟動（只有 API）
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+# Vercel 的專案根目錄是 backend/，只認得裡面的檔案，所以那邊建置到 backend/dist（vercel.json），再由 CDN 直接提供
+BACKEND = Path(__file__).resolve().parents[1]
+FRONTEND_DIST = BACKEND / "dist" if os.environ.get("VERCEL") else BACKEND.parent / "frontend" / "dist"
 app.frontend("/", directory=FRONTEND_DIST, check_dir=False)

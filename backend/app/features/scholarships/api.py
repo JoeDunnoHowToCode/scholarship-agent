@@ -11,13 +11,15 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal, get_args
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
     SQLColumnExpression,
     Text,
     any_,
+    case,
+    column,
     exists,
     false,
     func,
@@ -25,11 +27,13 @@ from sqlalchemy import (
     or_,
     select,
 )
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
+from sqlalchemy.orm import Session, load_only, selectinload
 from sqlalchemy.sql import Select
 
 from app.core.llm.gemini import GeminiEmbedder, LLMError, MissingApiKeyError
-from app.features.auth.deps import OptionalUser, require_admin
+from app.features.auth.deps import OptionalUser, is_local_owner_mode, require_admin
+from app.features.auth.session import SESSION_COOKIE
 from app.features.matching.models import Match
 from app.features.matching.score import describe_cycle
 from app.features.notifications.rules import describe_change
@@ -433,13 +437,45 @@ def programme_names(session: Session, rows: list[Scholarship]) -> dict[int, str]
     return dict(session.execute(select(Source.id, Source.name).where(Source.id.in_(ids))).tuples().all()) if ids else {}
 
 
+def card_columns() -> list[ColumnElement[Any]]:
+    """卡片用到的抽取結果，在資料庫裡就先挑出來（issue #178）：整份 extracted 平均 12 KB，雲端資料庫每月流量有限。"""
+    extracted = Scholarship.extracted
+    # 每筆金額拿掉原文引用（卡片不顯示）；ordinality 是原本的順序，核對狀態靠順序對應
+    item = func.jsonb_array_elements(extracted["amounts"]).table_valued(
+        column("value", JSONB), with_ordinality="position", name="item"
+    ).render_derived()
+    amounts_only = select(func.jsonb_agg(aggregate_order_by(item.c.value.op("-")("evidence"), item.c.position)))
+    return [
+        amounts_only.scalar_subquery().label("amounts"),
+        extracted["verification"]["amounts"].label("amount_statuses"),
+        # 只有這兩種原因的句子會寫到日期（no_date_sentence）
+        case((Scholarship.no_date_reason.in_(("not_announced", "month_only")), extracted["windows"])).label("windows"),
+        extracted["how_to_apply"].label("how_to_apply"),
+        extracted["manual"]["award_type"]["value"].label("award_type"),
+    ]
+
+
+def card_extracted(columns: Any) -> dict[str, Any]:
+    """把 card_columns 查到的欄位放回 extracted 原本的形狀，to_row 就和讀整份時走同一套程式。"""
+    return {
+        "amounts": columns.amounts or [],
+        "verification": {"amounts": columns.amount_statuses or []},
+        "windows": columns.windows or [],
+        "how_to_apply": columns.how_to_apply,
+        "manual": {"award_type": {"value": columns.award_type}},
+    }
+
+
 def to_row(
     row: Scholarship, match: Match | None, today: date, nationality: str | None, now: datetime,
     last_seen: datetime | None = None,
     has_unseen_changes: bool = False,
     workbench: bool = False,
     programme_name: str | None = None,
+    extracted: dict[str, Any] | None = None,
 ) -> ScholarshipRow:
+    """extracted：列表只查了需要的部分時傳進來（card_extracted）；沒傳就用整份。"""
+    extracted = row.extracted if extracted is None else extracted
     time_check = match.checks["time"] if match else None
     shown = card_cycle(list(row.cycles), nationality)
     return ScholarshipRow(
@@ -452,19 +488,19 @@ def to_row(
         stale=stale_of(row, today),
         next_deadline=next_deadline(list(row.cycles)),
         deadline_line=describe_cycle(shown, now, label=False, inferred_note=workbench) if shown else None,
-        no_date_text=no_date_sentence(row.no_date_reason, row.extracted, last_seen=last_seen),
+        no_date_text=no_date_sentence(row.no_date_reason, extracted, last_seen=last_seen),
         score=match.total if match else None,
         category=match.category_name if match else None,
         group=time_check["result"] if time_check else None,
         time_reason=time_check["reason"] if time_check else None,
         unclear=list(match.unclear) if match else [],
         failed=list(match.failed) if match else [],
-        amount_headline=amounts.headline(amount_items(row.extracted)),
+        amount_headline=amounts.headline(amount_items(extracted)),
         official_url=row.official_url,
         has_unseen_changes=has_unseen_changes,
         tie=row.tie,
         tie_owner=tie_owner(row, programme_name),
-        award_type=award_type_of(row.extracted),
+        award_type=award_type_of(extracted),
     )
 
 
@@ -473,9 +509,13 @@ def hidden_from_visitors(session: Session) -> list[int]:
     直接看資料、不看封存狀態：重抽會把狀態改回使用中，要等每日 refresh 才再封存。"""
     rows = session.execute(select(
         Scholarship.id, Scholarship.nationality_scope, Scholarship.nationalities,
-        Scholarship.extracted["manual"].label("manual"),  # 整份抽取結果很大，只拿人工標記
+        # 整份抽取結果很大，只拿這一個人工標記的值
+        Scholarship.extracted["manual"]["not_for_taiwan"]["value"].label("marked"),
     ))
-    return [row.id for row in rows if closed_to_taiwan(row.nationality_scope, row.nationalities, row.manual)]
+    return [
+        row.id for row in rows
+        if closed_to_taiwan(row.nationality_scope, row.nationalities, {"not_for_taiwan": {"value": row.marked}})
+    ]
 
 
 def listed_countries(session: Session, hidden: list[int]) -> list[str]:
@@ -523,15 +563,40 @@ def count_alone(
     return len(keyword_ranking(session, ids, words)) if kind == "q" and words else len(ids)
 
 
+def visible_count(session: Session) -> int:
+    """訪客現在看得到幾筆（不含已封存）；同步到雲端時用來發現資料異常變少（issue #178）。"""
+    return count_alone(session, "all", "", None, hidden_from_visitors(session))
+
+
 def anywhere(session: Session, query: Select[Any], words: search_words.Understood | None) -> bool:
     """不看申請期時找不找得到：query 是套申請期條件前的範圍；搜尋字被 #112 全部轉成篩選時（q 是空的），有任何一筆就算。"""
-    ids = [row.id for row in session.scalars(query)]
+    ids = list(session.scalars(query.with_only_columns(Scholarship.id)))
     if words and words.q:
         return bool(keyword_ranking(session, ids, words))
     return bool(ids)
 
 
-@router.get("")
+CACHE_SECONDS = 600  # 資料一天才變一次，10 分鐘足夠新
+
+
+def visitor_cache_control(now: datetime) -> str:
+    """訪客回應的快取時間：瀏覽器每次都問 CDN；CDN 留 10 分鐘，過期後 10 分鐘內先給舊的、背景再更新。
+    「開放中」「已截止」是後端照當下算的，所以兩段加起來都不超過台灣的午夜。"""
+    taipei = now.astimezone(TAIPEI)
+    midnight = datetime.combine(taipei.date() + timedelta(days=1), time(0, 0), tzinfo=TAIPEI)
+    left = int((midnight - taipei).total_seconds())
+    fresh = min(CACHE_SECONDS, left)
+    return f"public, max-age=0, s-maxage={fresh}, stale-while-revalidate={min(CACHE_SECONDS, left - fresh)}"
+
+
+def set_cache_header(request: Request, response: Response) -> None:
+    """登入的人看到的內容不能進快取；搜尋也不快取，搜不到的字才記得到（issue #118）。
+    用依賴而不是 middleware：Vercel 偵測到 middleware 會改由函式提供網頁檔案，不走 CDN。"""
+    personal = is_local_owner_mode() or SESSION_COOKIE in request.cookies or "q" in request.query_params
+    response.headers["Cache-Control"] = "private, no-store" if personal else visitor_cache_control(datetime.now(UTC))
+
+
+@router.get("", dependencies=[Depends(set_cache_header)])
 def list_scholarships(
     session: DbSession,
     q: str | None = None,
@@ -565,7 +630,6 @@ def list_scholarships(
         # 只看代表的那筆（ADR-048），而且是從來源抽出來的；線索卡（off_site）等找到官網才出現（決定 4=A）
         .where(Scholarship.duplicate_of.is_(None), Scholarship.source_id.is_not(None), Scholarship.off_site.is_(False))
         .where(Scholarship.id.not_in(hidden))  # 勾「顯示已封存」也不出現
-        .options(selectinload(Scholarship.cycles))
     )
     if not archived:
         query = query.where(Scholarship.status != ScholarshipStatus.ARCHIVED)
@@ -580,7 +644,20 @@ def list_scholarships(
     if open_only or deadline_after or deadline_before:
         query = query.where(cycle_filter(open_only, deadline_after, deadline_before, datetime.now(UTC)).exists())
     # 領域分類不存在資料庫，查出來再用程式篩（#134）；先篩掉，語意搜尋的結果也才會符合
-    found = {row.id: row for row in session.scalars(query) if has_tags(row.fields, words.tags if words else [])}
+    # 只讀卡片用到的欄位；raiseload：之後用到沒讀的欄位會直接報錯，不會每張卡偷偷各查一次
+    needed = load_only(
+        Scholarship.name, Scholarship.provider, Scholarship.countries, Scholarship.degrees, Scholarship.fields,
+        Scholarship.status, Scholarship.no_date_reason, Scholarship.official_url, Scholarship.source_id, Scholarship.tie,
+        raiseload=True,
+    )
+    results = session.execute(query.add_columns(*card_columns()).options(needed, selectinload(Scholarship.cycles)))
+    found: dict[int, Scholarship] = {}
+    extracts: dict[int, dict[str, Any]] = {}
+    for result in results:
+        row = result.Scholarship
+        if has_tags(row.fields, words.tags if words else []):
+            found[row.id] = row
+            extracts[row.id] = card_extracted(result)
     best = best_matches(session) if is_admin else {}
     today = datetime.now(TAIPEI).date()
     now = datetime.now(UTC)
@@ -602,13 +679,14 @@ def list_scholarships(
             to_row(found[scholarship_id], best.get(scholarship_id), today, nationality, now,
                    seen.get(found[scholarship_id].source_id or 0),
                    scholarship_id in unseen_ids, workbench=is_admin,
-                   programme_name=programmes.get(found[scholarship_id].source_id or 0))
+                   programme_name=programmes.get(found[scholarship_id].source_id or 0),
+                   extracted=extracts[scholarship_id])
             for scholarship_id in ranked
         ]
     else:
         rows = [
             to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids,
-                   workbench=is_admin, programme_name=programmes.get(row.source_id or 0))
+                   workbench=is_admin, programme_name=programmes.get(row.source_id or 0), extracted=extracts[row.id])
             for row in found.values()
         ]
         if is_admin:
@@ -682,7 +760,7 @@ def siblings_of(session: Session, row: Scholarship, hidden: list[int]) -> list[S
     return [SiblingOut(id=r.id, name=r.name) for r in found]
 
 
-@router.get("/{scholarship_id}")
+@router.get("/{scholarship_id}", dependencies=[Depends(set_cache_header)])
 def read_scholarship(
     scholarship_id: int,
     session: DbSession,

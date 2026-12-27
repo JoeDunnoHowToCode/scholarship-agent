@@ -1,6 +1,7 @@
 # 秘密與本機設定
 .env
 backend/.env
+backend/.env.cloud
 CLAUDE.local.md
 
 # 原始快照（ADR-019，定期另外備份）

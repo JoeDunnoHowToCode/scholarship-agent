@@ -150,4 +150,6 @@
 
 - 官網擋通用工具名稱時改報自己的名字（2026-12-25，issue #176，ADR-169，計畫 `docs/own-name-fetch-plan.md`）：頁面回 403、或 robots.txt 回 403／5xx 時，改報 `scholarship-agent` 再試一次，還是被擋就停；429 與真人驗證不換名字。新增 `backend/scripts/clear_403_marks.py`（預設只列出，`--apply` 才清掉 403 標記）。**合併後要在 main checkout 跑一次，舊的 403 來源才會馬上重新檢查**。
 
-下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。
+- 網站先公開・段 1 程式（2026-12-27，issue #178，ADR-170，計畫 `docs/public-launch-plan.md`）：新增單向同步 `backend/scripts/publish_cloud.py`（預設試跑）並接在每日檢查收尾後；列表只讀卡片用到的欄位（400 筆假資料：4.51 MB → 0.30 MB，回應逐位元相同）；訪客回應加 CDN 快取；Vercel 設定與 Web Analytics。還沒建立任何雲端資源，段 2 起由規劃 chat 與使用者執行。
+
+下一步：公開網站的段 2（雲端資料庫）；確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

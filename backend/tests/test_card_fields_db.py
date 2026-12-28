@@ -4,15 +4,16 @@
 """
 
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.features.scholarships.api import list_scholarships, read_scholarship
-from app.features.scholarships.models import Scholarship
+from app.features.scholarships.models import Cycle, Scholarship
 from app.features.sources.models import Source, SourceKind
 from app.shared.db import engine
 
@@ -140,3 +141,57 @@ def test_short_name_is_returned_in_list_and_detail_without_changing_name(db: Ses
         assert (cards[row.id].short_name, cards[row.id].name) == (None, expected_name)
         d = read_scholarship(row.id, db)
         assert (d.short_name, d.name) == (None, expected_name)
+
+
+def test_list_returns_source_created_at_as_listed_at(db: Session) -> None:
+    created = datetime(2026, 12, 1, 8, 30, tzinfo=UTC)
+    marker = f"listedtoken{uuid4().hex[:8]}"
+    source, row = add_card(db, name=f"Grant {marker}", created_at=created)
+
+    # 無搜尋與有搜尋兩個分支都要帶出 listed_at
+    for result in (list_scholarships(db), list_scholarships(db, q=marker)):
+        card = next(c for c in result.rows if c.id == row.id)
+        assert card.listed_at == source.created_at == created
+
+    detail = read_scholarship(row.id, db)
+    assert not hasattr(detail, "listed_at")
+
+
+def test_list_query_count_does_not_grow_with_rows(db: Session) -> None:
+    def add_batch(count: int) -> None:
+        now = datetime.now(UTC)
+        for index in range(count):
+            _, row = add_card(
+                db,
+                extracted={
+                    **living_only(),
+                    "manual": {
+                        "short_name": {"value": f"Short {index}", "evidence": [], "at": "2026-12-28"},
+                        "funding_level": {"value": "living", "evidence": [], "at": "2026-12-28"},
+                    },
+                },
+                created_at=now - timedelta(days=index),
+            )
+            db.add(Cycle(scholarship_id=row.id, closes_at=now + timedelta(days=30), status="open"))
+        db.flush()
+
+    def count_queries() -> int:
+        db.expire_all()
+        seen = 0
+
+        def bump(*_: Any) -> None:
+            nonlocal seen
+            seen += 1
+
+        event.listen(engine, "before_cursor_execute", bump)
+        try:
+            list_scholarships(db)
+        finally:
+            event.remove(engine, "before_cursor_execute", bump)
+        return seen
+
+    add_batch(1)
+    with_one = count_queries()
+    add_batch(10)
+    with_eleven = count_queries()
+    assert with_eleven == with_one

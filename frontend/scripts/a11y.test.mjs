@@ -64,22 +64,22 @@ test('列表頁的篩選欄位都有唸得出來的名稱', async () => {
   await page.close()
 })
 
-test('每一頁的分頁標題是「<頁面名稱> · 留學獎學金」，而且只有一個 <title>', async () => {
+test('每一頁的分頁標題是「<頁面名稱> · Find Scholarship」，而且只有一個 <title>', async () => {
   const page = await browser.newPage()
   const pages = {
-    [visitorApp.url]: '留學獎學金',
-    [`${visitorApp.url}scholarships`]: '獎學金 · 留學獎學金',
-    [`${visitorApp.url}scholarships/1`]: 'Sample Scholarship · 留學獎學金',
-    [`${visitorApp.url}scholarships/2`]: 'English Only Grant · 留學獎學金', // 沒有就用原名
-    [`${visitorApp.url}about`]: '關於 · 留學獎學金',
-    [`${visitorApp.url}no-such-page`]: '找不到這個頁面 · 留學獎學金',
-    [`${adminApp.url}today`]: '今天 · 留學獎學金',
-    [`${adminApp.url}scholarships`]: '獎學金 · 留學獎學金',
-    [`${adminApp.url}ask`]: '問答 · 留學獎學金',
-    [`${adminApp.url}notifications`]: '通知 · 留學獎學金',
-    [`${adminApp.url}profile`]: '個人資料 · 留學獎學金',
-    [`${adminApp.url}settings`]: '設定 · 留學獎學金',
-    [`${adminApp.url}logs`]: '紀錄 · 留學獎學金',
+    [visitorApp.url]: 'Find Scholarship',
+    [`${visitorApp.url}scholarships`]: '獎學金 · Find Scholarship',
+    [`${visitorApp.url}scholarships/1`]: 'Sample Scholarship · Find Scholarship',
+    [`${visitorApp.url}scholarships/2`]: 'English Only Grant · Find Scholarship', // 沒有就用原名
+    [`${visitorApp.url}about`]: '關於 · Find Scholarship',
+    [`${visitorApp.url}no-such-page`]: '找不到這個頁面 · Find Scholarship',
+    [`${adminApp.url}today`]: '今天 · Find Scholarship',
+    [`${adminApp.url}scholarships`]: '獎學金 · Find Scholarship',
+    [`${adminApp.url}ask`]: '問答 · Find Scholarship',
+    [`${adminApp.url}notifications`]: '通知 · Find Scholarship',
+    [`${adminApp.url}profile`]: '個人資料 · Find Scholarship',
+    [`${adminApp.url}settings`]: '設定 · Find Scholarship',
+    [`${adminApp.url}logs`]: '紀錄 · Find Scholarship',
   }
   const actual = {}
   for (const url of Object.keys(pages)) {
@@ -94,12 +94,24 @@ test('每一頁的分頁標題是「<頁面名稱> · 留學獎學金」，而�
 test('從列表點進詳細頁再按上一頁，分頁標題跟著換', async () => {
   const page = await browser.newPage()
   await page.goto(`${visitorApp.url}scholarships`)
-  const steps = [await tabTitle(page, '獎學金 · 留學獎學金')]
+  const steps = [await tabTitle(page, '獎學金 · Find Scholarship')]
   await page.getByRole('link', { name: 'Sample Scholarship' }).first().click()
-  steps.push(await tabTitle(page, 'Sample Scholarship · 留學獎學金'))
+  steps.push(await tabTitle(page, 'Sample Scholarship · Find Scholarship'))
   await page.goBack()
-  steps.push(await tabTitle(page, '獎學金 · 留學獎學金'))
-  assert.deepEqual(steps, ['獎學金 · 留學獎學金（1 個 title）', 'Sample Scholarship · 留學獎學金（1 個 title）', '獎學金 · 留學獎學金（1 個 title）'])
+  steps.push(await tabTitle(page, '獎學金 · Find Scholarship'))
+  assert.deepEqual(steps, ['獎學金 · Find Scholarship（1 個 title）', 'Sample Scholarship · Find Scholarship（1 個 title）', '獎學金 · Find Scholarship（1 個 title）'])
+  await page.close()
+})
+
+test('訪客與管理員導覽列左上角站名都是 Find Scholarship', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const found = {}
+  for (const [label, url] of [['visitor', visitorApp.url], ['admin', `${adminApp.url}today`]]) {
+    await page.goto(url)
+    await page.locator('header a').first().waitFor()
+    found[label] = (await page.locator('header a').first().textContent())?.trim()
+  }
+  assert.deepEqual(found, { visitor: 'Find Scholarship', admin: 'Find Scholarship' })
   await page.close()
 })
 

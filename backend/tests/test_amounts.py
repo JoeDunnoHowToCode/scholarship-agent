@@ -289,3 +289,23 @@ def test_a_full_waiver_in_words_only_counts_for_100_percent_without_an_amount() 
     quote = "Full tuition fee waiver"
     assert full_waiver_status(quote, percent=50) == "number_not_in_quote"
     assert full_waiver_status(quote, value=9000) == "number_not_in_quote"
+
+
+def test_funding_level_classifies_normal_cases() -> None:
+    # docs/rebrand-plan.md 段 B：補助程度六種正常分類
+    living = saved(1400, kind="living_allowance", period="month")
+    full_tuition = saved(percent=100, kind="tuition_coverage", period="total")
+    half_tuition = saved(percent=50, kind="tuition_coverage", period="total")
+
+    assert amounts.funding_level([living, full_tuition]) == "full_living"
+    assert amounts.funding_level([living]) == "living"
+    assert amounts.funding_level([full_tuition]) == "tuition_full"
+    assert amounts.funding_level([saved(500, kind="tuition_coverage", period="first_year")]) == "amount"
+    assert amounts.funding_level([half_tuition]) == "partial"
+    assert amounts.funding_level([
+        saved(2000, kind="tuition_coverage", period="year"),
+        saved(5000, kind="tuition_coverage", period="year"),
+    ]) == "partial"
+    assert amounts.funding_level([]) == "unknown"
+    assert amounts.funding_level([saved(percent=50, kind="travel")]) == "unknown"
+

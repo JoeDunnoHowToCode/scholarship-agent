@@ -1,0 +1,10 @@
+# 不上傳到 Vercel：避免從根目錄執行 vercel deploy . 時打包機密、本機資料、測試與套件目錄
+.env*
+backend/.env*
+backend/data
+backend/tests
+.screenshots
+.venv
+node_modules
+backend/.venv
+frontend/node_modules

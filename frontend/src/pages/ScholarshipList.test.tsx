@@ -88,6 +88,26 @@ test("補助額度：依等級排，兩種有生活費的同級，同級依截�
   expect(currentUrl()).toBe("/scholarships?sort=funding");
 });
 
+test("最新收錄：新到舊，同一個台灣日期依截止日，沒有收錄時間的最後", async () => {
+  fakeBackend({
+    "/api/auth/me": visitor,
+    "/api/scholarships": listOf(
+      closing("No Listed Time", 1, { listed_at: null }),
+      closing("Old", 2, { listed_at: "2026-11-08T02:00:00Z" }),
+      // 這兩筆的 UTC 日期不同，台灣都是 12 月 25 日，所以比截止日，不比時刻
+      closing("Same Day Later Deadline", 40, { listed_at: "2026-12-25T10:00:00Z" }),
+      closing("Same Day Sooner Deadline", 10, { listed_at: "2026-12-24T17:00:00Z" }),
+      closing("Newest", 90, { listed_at: "2026-12-25T16:30:00Z" }), // 台灣已經是 12 月 26 日
+    ),
+  });
+  await openApp("/scholarships");
+  await screen.findByRole("link", { name: "Newest" });
+  await userEvent.click(screen.getByRole("button", { name: "最新收錄" }));
+
+  expect(cardNames()).toEqual(["Newest", "Same Day Sooner Deadline", "Same Day Later Deadline", "Old", "No Listed Time"]);
+  expect(currentUrl()).toBe("/scholarships?sort=newest");
+});
+
 test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");

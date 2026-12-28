@@ -134,7 +134,8 @@ export default function ScholarshipDetail() {
   return (
     <div className="space-y-6">
       {pageTitle}
-      <div className="-mb-2 flex items-center justify-between gap-2">
+      {/* 複製鈕放左邊：「已複製」出現在它右邊的空白，按鈕不會被推走 */}
+      <div className="-mb-2 flex items-center gap-2">
         <BackToList />
         <CopyLink id={d.id} name={title} />
       </div>

@@ -57,7 +57,7 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
           </Link>
         </h3>
         {row.provider && <p className="text-sm text-muted-foreground">{row.provider}</p>}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
           <p className="text-[22px] leading-tight font-bold text-brand-text">{funding.main}</p>
           {funding.tag && <Badge variant="secondary">{funding.tag}</Badge>}
         </div>

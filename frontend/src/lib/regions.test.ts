@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
 import { expect, test } from "vitest";
 
+import candidates from "../../../backend/app/features/discovery/candidates.py?raw";
 import { EUROPE, regionsOf } from "@/lib/regions";
 
 const countries = (...codes: string[]) => codes.map((code) => ({ code, name: code }));
@@ -19,8 +17,7 @@ test("有其他洲夥伴國的歐洲學程只算歐洲；沒寫國家的不屬�
 });
 
 test("歐洲的國碼和後端 candidates.py 的 EUROPE 一致（英國另外算）", () => {
-  const source = readFileSync(path.resolve(import.meta.dirname, "../../../backend/app/features/discovery/candidates.py"), "utf8");
-  const block = source.match(/^EUROPE = frozenset\(\{([\s\S]*?)^\}\)/m)?.[1] ?? "";
+  const block = candidates.match(/^EUROPE = frozenset\(\{([\s\S]*?)^\}\)/m)?.[1] ?? "";
   const backend = [...block.matchAll(/"([A-Z]{2})"/g)].map((found) => found[1]);
   expect(backend).toContain("GB");
   expect([...EUROPE, "GB"].sort()).toEqual(backend.sort());

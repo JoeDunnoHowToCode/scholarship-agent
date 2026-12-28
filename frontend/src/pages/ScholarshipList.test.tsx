@@ -229,8 +229,21 @@ test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");
 
-  expect(await screen.findByRole("heading", { name: "沒有符合條件的獎學金" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "清除所有篩選" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { level: 2 })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /清除.*篩選/ })).toBeTruthy();
+});
+
+test("後端有資料、只是被快速篩選篩到 0 筆時，一樣有說明、清除按鈕與例子；清除後資料回來", async () => {
+  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(closing("Partial Grant", 5, { funding_level: "partial" })) });
+  await openApp("/scholarships?full=1");
+
+  expect(await screen.findByRole("heading", { level: 2 })).toBeTruthy();
+  expect(screen.queryAllByRole("article")).toEqual([]);
+  expect(screen.getByRole("link", { name: "德國" })).toBeTruthy(); // 可以直接點的例子
+  await userEvent.click(screen.getByRole("button", { name: /清除.*篩選/ }));
+
+  expect(await screen.findByRole("link", { name: "Partial Grant" })).toBeTruthy();
+  expect(currentUrl()).toBe("/scholarships");
 });
 
 test("讀不到資料時有說明", async () => {

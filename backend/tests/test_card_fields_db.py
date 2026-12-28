@@ -195,3 +195,39 @@ def test_list_query_count_does_not_grow_with_rows(db: Session) -> None:
     add_batch(10)
     with_eleven = count_queries()
     assert with_eleven == with_one
+
+
+def test_keyword_search_matches_short_name_and_ranks_it_with_name(db: Session) -> None:
+    _, provider_match = add_card(db, name="Alpha Programme", provider="Institute of QZXPHID")
+    _, short_match = add_card(
+        db,
+        name="Erasmus Mundus Joint Master",
+        provider="Consortium",
+        extracted={"manual": {"short_name": {"value": "Public Health in Disasters (QZXPHID)", "evidence": [], "at": "2026-12-28"}}},
+    )
+    order = [card.id for card in list_scholarships(db, q="qzxphid").rows]
+    assert order == [short_match.id, provider_match.id]
+
+    # 3 字母以下的英文在短名裡也要整個字相符
+    _, whole_short = add_card(
+        db,
+        name="Grant One",
+        extracted={"manual": {"short_name": {"value": "The XQZ Programme", "evidence": [], "at": "2026-12-28"}}},
+    )
+    _, inside_short = add_card(
+        db,
+        name="Grant Two",
+        extracted={"manual": {"short_name": {"value": "Fooxqzbar Programme", "evidence": [], "at": "2026-12-28"}}},
+    )
+    short_ids = {card.id for card in list_scholarships(db, q="xqz").rows}
+    assert whole_short.id in short_ids
+    assert inside_short.id not in short_ids
+
+
+def test_keyword_search_without_short_name_keeps_existing_behavior(db: Session) -> None:
+    _, provider_only = add_card(db, name="Alpha Award", provider="ZQXPLAIN Foundation")
+    _, name_match = add_card(db, name="ZQXPLAIN Award", provider="Other Foundation")
+    _, field_match = add_card(db, name="Beta Award", provider="Third Foundation", fields=["ZQXPLAIN studies"])
+
+    order = [card.id for card in list_scholarships(db, q="zqxplain").rows]
+    assert order == [name_match.id, provider_only.id, field_match.id]

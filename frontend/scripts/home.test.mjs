@@ -447,3 +447,56 @@ test('首頁外觀基準：搜尋按鈕、大圖底色、大標字體符合設�
   }
 })
 
+test('360 寬時導覽列的站名、副標、連結不重疊，導覽列仍是 64px 高', async () => {
+  for (const path of ['', 'about']) {
+    const page = await openHome({ viewport: { width: 360, height: 812 } })
+    if (path) await page.goto(`${app.url}${path}`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(() => {
+      const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      const nav = document.querySelector('header nav')
+      const navBox = nav.getBoundingClientRect()
+      const brand = nav.querySelector('a')
+      const brandBox = brand.getBoundingClientRect()
+      const parts = [...brand.children]
+      const nameEl = parts[0]
+      const subEl = parts[1]
+      const subStyle = subEl ? getComputedStyle(subEl) : null
+      const links = [...nav.querySelectorAll('a')].slice(1)
+      const items = [
+        ...(nameEl ? [['站名', nameEl.getBoundingClientRect()]] : []),
+        ...(subEl ? [['副標', subEl.getBoundingClientRect()]] : []),
+        ...links.map((link) => [link.textContent.trim(), link.getBoundingClientRect()]),
+      ]
+      const clashes = []
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          if (overlaps(items[i][1], items[j][1])) clashes.push(`${items[i][0]} × ${items[j][0]}`)
+        }
+      }
+      return {
+        navHeight: navBox.height,
+        brandHeight: brandBox.height,
+        partCount: parts.length,
+        nameText: nameEl?.textContent.trim() ?? '',
+        subText: subEl?.textContent.trim() ?? '',
+        subFontSize: subStyle?.fontSize ?? '',
+        subFontFamily: subStyle?.fontFamily ?? '',
+        stacked: nameEl && subEl ? nameEl.getBoundingClientRect().bottom <= subEl.getBoundingClientRect().top + 1 : false,
+        clashes,
+      }
+    })
+    await page.close()
+    const label = `/${path}`
+    assert.equal(result.navHeight, 64, `${label}：導覽列高度是 ${result.navHeight}px`)
+    assert.ok(result.brandHeight >= 44, `${label}：品牌連結高度只有 ${result.brandHeight}px`)
+    assert.equal(result.partCount, 2, `${label}：品牌連結應該有站名與副標兩個子元素`)
+    assert.ok(result.nameText.length > 0, `${label}：缺少站名`)
+    assert.equal(result.subText, 'FIND SCHOLARSHIP', `${label}：副標文字不符`)
+    assert.equal(result.subFontSize, '12px', `${label}：副標字級是 ${result.subFontSize}`)
+    assert.match(result.subFontFamily, /IBM Plex Mono/, `${label}：副標字體不是等寬字：${result.subFontFamily}`)
+    assert.ok(result.stacked, `${label}：站名應該在副標上方`)
+    assert.deepEqual(result.clashes, [], `${label}：導覽列元素重疊`)
+  }
+})
+
+

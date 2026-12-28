@@ -10,13 +10,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Fold } from "@/components/fold";
 import { Quote } from "@/components/quote";
+import { ScholarshipBadges } from "@/components/scholarship-badges";
 import { SectionCard } from "@/components/section-card";
 import { useAuth } from "@/lib/auth";
 import {
   AMOUNT_KIND_NAMES,
   AMOUNT_MISMATCH,
   AMOUNT_PERIOD_NAMES,
-  AWARD_TYPE_NAMES,
   AWARD_TYPE_NOTES,
   CHECK_NAMES,
   DEGREE_LABELS,
@@ -135,24 +135,19 @@ export default function ScholarshipDetail() {
       <header className="space-y-3">
         <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>
         <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black wrap-anywhere">{d.name}</h1>
-        <p className="text-muted-foreground">
-          {[d.provider, d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、")].filter(Boolean).join(" · ")}
-        </p>
-        {(d.award_type || d.stale || d.status === "archived" || d.offered === "no" || (isAdmin && d.has_unseen_changes)) && (
-          <div className="flex flex-wrap gap-2">
-            {isAdmin && d.has_unseen_changes && (
-              <span className="flex items-center gap-1 text-sm font-bold text-highlight">
-                <Bell className="size-4" aria-hidden="true" />
-                有變更
-              </span>
-            )}
-            {d.award_type && <Badge variant="secondary">{nameOf(AWARD_TYPE_NAMES, d.award_type)}</Badge>}
-            {d.stale && <Badge variant="destructive">{STALE}</Badge>}
-            {d.status === "archived" && <Badge variant="secondary">已封存</Badge>}
-            {/* ADR-105：原文寫明這次不提供 */}
-            {d.offered === "no" && <Badge variant="destructive">這次不提供</Badge>}
-          </div>
-        )}
+        {d.provider && <p className="text-muted-foreground">{d.provider}</p>}
+        {/* empty:hidden：一個標籤都沒有時，不留一條空白 */}
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {isAdmin && d.has_unseen_changes && (
+            <span className="flex items-center gap-1 text-sm font-bold text-highlight">
+              <Bell className="size-4" aria-hidden="true" />
+              有變更
+            </span>
+          )}
+          <ScholarshipBadges item={d} />
+          {/* ADR-105：原文寫明這次不提供 */}
+          {d.offered === "no" && <Badge variant="destructive">這次不提供</Badge>}
+        </div>
         {d.award_type && <p className="max-w-prose text-sm text-muted-foreground">{nameOf(AWARD_TYPE_NOTES, d.award_type)}</p>}
         {d.offered === "no" && d.offered_evidence && <p className="max-w-prose text-sm text-muted-foreground">「{d.offered_evidence}」</p>}
       </header>
@@ -637,8 +632,6 @@ function howToApply(detail: Detail, inEligibility = false): string {
   return nameOf(HOW_TO_APPLY_NAMES, detail.how_to_apply);
 }
 
-// 段 9：「資料過舊」看不出多舊；ADR-058 的判斷是最近一次截止日超過兩年
-const STALE = "最近一次截止日在兩年前，官網可能沒更新";
 
 // 核對沒通過、要你看原文的一句話
 function Warning({ children }: { children: ReactNode }) {

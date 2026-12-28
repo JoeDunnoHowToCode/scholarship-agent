@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
 import { DEGREE_NAMES } from "@/lib/labels";
+import { REGION_NAMES, regionsOf, type Region } from "@/lib/regions";
 import { daysBetween, parseDeadline, taipeiDate } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 
@@ -94,6 +95,7 @@ type Filters = {
   tie: string;
   full: boolean; // 快速篩選：全額含生活費
   soon: boolean; // 快速篩選：30 天內截止
+  region: string; // 快速篩選：地區的代號（REGION_NAMES）；空字串是不限
   sort: string; // 排序的代號（SORTS）；空字串是預設
 };
 
@@ -110,6 +112,7 @@ const PARAM_NAMES: Record<keyof Filters, string> = {
   tie: "tie",
   full: "full",
   soon: "soon",
+  region: "region",
   sort: "sort",
 };
 
@@ -125,6 +128,7 @@ function filtersFrom(params: URLSearchParams): Filters {
     tie: params.get("tie") ?? "",
     full: params.get("full") === "1",
     soon: params.get("soon") === "1",
+    region: params.get("region") ?? "",
     sort: params.get("sort") ?? "",
   };
 }
@@ -176,6 +180,9 @@ export default function ScholarshipList() {
     enabled: !auth.isLoading,
   });
   const countryItems = [{ value: ALL, label: "所有國家" }, ...countriesOf(everything.data?.rows ?? [])];
+  // 地區按鈕只列全部資料裡出現過的
+  const regionsInData = new Set((everything.data?.rows ?? []).flatMap((row) => regionsOf(row.countries)));
+  const regions = (Object.keys(REGION_NAMES) as Region[]).filter((region) => regionsInData.has(region));
   // replace：改篩選不多留一筆瀏覽紀錄，上一頁直接回到上一個頁面
   const update = (change: Partial<Filters>) => {
     const next = { ...filters, ...change };
@@ -217,9 +224,14 @@ export default function ScholarshipList() {
     funding: (a, b) => FUNDING_RANK[a.funding_level] - FUNDING_RANK[b.funding_level] || compareDeadline(a, b),
     newest: (a, b) => listedDay(b).localeCompare(listedDay(a)) || compareDeadline(a, b),
   };
+  // 看不懂的地區當成不限
+  const region = (Object.keys(REGION_NAMES) as Region[]).find((name) => name === filters.region);
   // 快速篩選在前端篩，不多打 API；筆數、分組、分批顯示都用篩過的
   const found = (list.data?.rows ?? []).filter(
-    (row) => (!filters.full || row.funding_level === "full_living") && (!filters.soon || (days.get(row.id) ?? Infinity) <= SOON),
+    (row) =>
+      (!filters.full || row.funding_level === "full_living") &&
+      (!filters.soon || (days.get(row.id) ?? Infinity) <= SOON) &&
+      (!region || regionsOf(row.countries).includes(region)),
   );
   const rows = [...found].sort(comparers[sort]);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
@@ -293,6 +305,11 @@ export default function ScholarshipList() {
             <Chip pressed={filters.soon} onClick={() => update({ soon: !filters.soon })}>
               30 天內截止
             </Chip>
+            {regions.map((name) => (
+              <Chip key={name} pressed={region === name} onClick={() => update({ region: region === name ? "" : name })}>
+                {REGION_NAMES[name]}
+              </Chip>
+            ))}
             {/* 手機上國家、日期、已封存、可以用在哪裡收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
             <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">
               {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}

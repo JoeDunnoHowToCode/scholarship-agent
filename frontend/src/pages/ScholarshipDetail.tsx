@@ -7,6 +7,7 @@ import { api, unwrap, type Schemas } from "@/api/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { CopyLink } from "@/components/copy-link";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Fold } from "@/components/fold";
 import { Quote } from "@/components/quote";
@@ -133,7 +134,10 @@ export default function ScholarshipDetail() {
   return (
     <div className="space-y-6">
       {pageTitle}
-      <BackToList />
+      <div className="-mb-2 flex items-center justify-between gap-2">
+        <BackToList />
+        <CopyLink id={d.id} name={title} />
+      </div>
       <header className="space-y-3">
         <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>
         <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black wrap-anywhere">{title}</h1>
@@ -383,7 +387,7 @@ function BackToList() {
         event.preventDefault();
         navigate(-1);
       }}
-      className="-mb-2 flex h-11 w-fit items-center text-sm font-bold hover:text-highlight"
+      className="flex h-11 w-fit shrink-0 items-center text-sm font-bold hover:text-highlight"
     >
       ← 回列表
     </Link>

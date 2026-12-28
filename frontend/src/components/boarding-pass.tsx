@@ -2,6 +2,7 @@ import { Bell } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
 import type { Schemas } from "@/api/client";
+import { CopyLink } from "@/components/copy-link";
 import { ScholarshipBadges } from "@/components/scholarship-badges";
 import { Badge } from "@/components/ui/badge";
 import { fundingText } from "@/lib/funding";
@@ -30,7 +31,7 @@ function Stub({ row }: { row: Row }) {
   );
 }
 
-// 登機證卡片（MASTER.md 第 5 節）：左邊是去哪裡、名稱、機構、金額、膠囊標籤；右邊（票根）是截止日與剩幾天。
+// 登機證卡片（MASTER.md 第 5 節）：左邊是去哪裡、名稱、機構、金額、膠囊標籤；右邊（票根）是截止日、剩幾天、複製連結與署名。
 // 管理員多看到適合度、待確認或不符合的項目、有沒有未讀的變更；groupLabel 是搜尋時標出的時間分組。
 export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: boolean; groupLabel?: string }) {
   const navigate = useNavigate();
@@ -95,6 +96,15 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
           </div>
         )}
         <Stub row={row} />
+        {/* 手機：複製鈕在左、署名在右；桌機票根窄，署名放在複製鈕下面。-ml-3.5 讓圖示對齊上面的字 */}
+        <div className="mt-auto flex items-center justify-between gap-2 sm:flex-col sm:items-stretch sm:gap-0">
+          <div className="-ml-3.5 min-w-0">
+            <CopyLink id={row.id} name={row.short_name ?? row.name} />
+          </div>
+          <p data-slot="signature" className="shrink-0 text-right text-xs text-muted-foreground">
+            沒錢也要飛
+          </p>
+        </div>
       </div>
     </article>
   );

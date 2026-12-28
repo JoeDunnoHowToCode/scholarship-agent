@@ -1,8 +1,9 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { currentUrl, fakeBackend, listOf, openApp, owner, sampleRow, visitor } from "@/test/app";
+import { taipeiDate } from "@/lib/trip";
+import { currentUrl, fakeBackend, listOf, openApp, owner, sampleRow, visitor, type Row } from "@/test/app";
 
 afterEach(() => {
   cleanup();
@@ -10,6 +11,20 @@ afterEach(() => {
 });
 
 const cardNames = () => screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+
+// 台灣日期的今天往後加幾天，例如 2027-01-08
+const day = (days: number) => taipeiDate(new Date(Date.now() + days * 86_400_000));
+// 一筆「剩 days 天截止」的獎學金；days 是 null 代表沒有截止日，負數代表已截止
+const closing = (name: string, days: number | null, change: Partial<Row> = {}) =>
+  sampleRow({
+    id: [...name].reduce((sum, letter) => sum * 31 + letter.charCodeAt(0), 0) % 1_000_003,
+    name,
+    next_deadline: days === null || days < 0 ? null : `${day(days)}T09:59:00Z`,
+    deadline_line: days === null ? null : `${day(-90)} → ${day(days)}（${days < 0 ? "已截止" : "開放中"}）`,
+    ...change,
+  });
+const sortNames = () => within(screen.getByRole("group", { name: "排序" })).getAllByRole("button").map((button) => button.textContent);
+const chosenSort = () => within(screen.getByRole("group", { name: "排序" })).getByRole("button", { pressed: true }).textContent;
 
 test("按篩選鈕會帶著條件重新查詢，選中的鈕標成已按下", async () => {
   const calls = fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(sampleRow({ name: "Alpha Grant" })) });
@@ -34,17 +49,23 @@ test("管理員可以改成依截止日排序", async () => {
 
   await screen.findByRole("link", { name: "Far But Fits" });
   expect(cardNames()).toEqual(["Far But Fits", "Soon But Weak"]);
-  await userEvent.click(screen.getByRole("button", { name: "依截止日" }));
+  await userEvent.click(screen.getByRole("button", { name: "即將截止" }));
 
   expect(cardNames()).toEqual(["Soon But Weak", "Far But Fits"]);
 });
 
-test("訪客沒有排序的選項", async () => {
-  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(sampleRow({ name: "Alpha Grant" })) });
+test("訪客預設依截止日排序，沒有截止日與已截止的在後；看不到「依適合度」", async () => {
+  fakeBackend({
+    "/api/auth/me": visitor,
+    "/api/scholarships": listOf(closing("No Date", null), closing("Ended", -1), closing("Later", 60), closing("Soon", 5)),
+  });
   await openApp("/scholarships");
 
-  await screen.findByRole("link", { name: "Alpha Grant" });
-  expect(screen.queryByRole("button", { name: "依截止日" })).toBeNull();
+  await screen.findByRole("link", { name: "Soon" });
+  expect(cardNames().slice(0, 2)).toEqual(["Soon", "Later"]);
+  expect(cardNames().slice(2).sort()).toEqual(["Ended", "No Date"]);
+  expect(chosenSort()).toBe("即將截止");
+  expect(screen.queryByRole("button", { name: "依適合度" })).toBeNull();
 });
 
 test("沒有符合的獎學金時有說明", async () => {

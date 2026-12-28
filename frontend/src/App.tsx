@@ -27,12 +27,12 @@ function ScrollToTop() {
   return null;
 }
 
-// 分頁標題「<頁面名稱> · 留學獎學金」（沒給名稱就只有站名）。React 19 會把元件裡的 <title> 搬到 <head>，
+// 分頁標題「<頁面名稱> · Find Scholarship」（沒給名稱就只有站名）。React 19 會把元件裡的 <title> 搬到 <head>，
 // 而且會沿用 index.html 原本那個，不會多出第二個；換頁時舊的拿掉、新的放上
 function Titled({ name, children }: { name?: string; children: ReactNode }) {
   return (
     <>
-      <title>{name ? `${name} · 留學獎學金` : "留學獎學金"}</title>
+      <title>{name ? `${name} · Find Scholarship` : "Find Scholarship"}</title>
       {children}
     </>
   );

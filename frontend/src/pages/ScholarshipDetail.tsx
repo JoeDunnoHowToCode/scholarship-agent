@@ -111,7 +111,7 @@ export default function ScholarshipDetail() {
   }, [loaded, target, location.key]);
 
   // 分頁標題用獎學金原名稱；還在讀或讀不到時先寫「獎學金」
-  const pageTitle = <title>{`${detail.data ? detail.data.name : "獎學金"} · 留學獎學金`}</title>;
+  const pageTitle = <title>{`${detail.data ? detail.data.name : "獎學金"} · Find Scholarship`}</title>;
   if (auth.isLoading || detail.isPending)
     return (
       <>

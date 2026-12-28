@@ -63,7 +63,7 @@ export function WorkspaceShell({ showLogout, onLogout, children }: { showLogout:
       <header className="bg-primary text-primary-foreground">
         <div className="mx-auto flex h-16 max-w-[1040px] items-center gap-6 px-6">
           <Link to="/" className="flex h-11 items-center font-heading text-lg font-black whitespace-nowrap">
-            留學獎學金
+            Find Scholarship
           </Link>
           {!isPhone && (
             <nav aria-label="主要導覽" className="flex h-full items-stretch gap-6">

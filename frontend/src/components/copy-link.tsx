@@ -3,6 +3,19 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
+// 舊的複製方法：把文字放進看不見的輸入框、選取、複製，再把焦點還給按下的按鈕
+function copyOldWay(text: string, button: HTMLElement) {
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.className = "fixed top-0 opacity-0"; // 固定在畫面上，選取時頁面才不會捲走
+  document.body.append(field);
+  field.focus();
+  field.select();
+  document.execCommand("copy");
+  field.remove();
+  button.focus();
+}
+
 // 複製這一筆獎學金的網址，卡片與詳細頁共用。按下後旁邊顯示「已複製」約 1.8 秒
 export function CopyLink({ id, name }: { id: number; name: string }) {
   const [message, setMessage] = useState("");
@@ -14,8 +27,14 @@ export function CopyLink({ id, name }: { id: number; name: string }) {
     return () => clearTimeout(timer);
   }, [message]);
 
-  async function copy() {
-    await navigator.clipboard.writeText(`${window.location.origin}/scholarships/${id}`);
+  async function copy(button: HTMLElement) {
+    const url = `${window.location.origin}/scholarships/${id}`;
+    try {
+      // 網址不是 https 時沒有 navigator.clipboard；有的瀏覽器會拒絕。兩種都會丟錯誤
+      await navigator.clipboard.writeText(url);
+    } catch {
+      copyOldWay(url, button);
+    }
     setMessage("已複製");
   }
 
@@ -28,7 +47,7 @@ export function CopyLink({ id, name }: { id: number; name: string }) {
         aria-label={`複製連結：${name}`}
         onClick={(event) => {
           event.stopPropagation(); // 卡片整張可點，按複製不要換頁
-          void copy();
+          void copy(event.currentTarget);
         }}
       >
         {message === "已複製" ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}

@@ -48,6 +48,7 @@ from app.features.scholarships import (
     scope,
     search_words,
 )
+from app.features.scholarships.amounts import FundingLevel
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -118,7 +119,7 @@ class ScholarshipRow(BaseModel):
     tie_owner: str | None = None  # 綁在誰身上：跟人走＝提供者、綁學校＝學校、綁學程＝學程名
     award_type: AwardType | None = None  # 一般獎學金是 None
     short_name: str | None = None  # 人工寫的英文短名（ADR-171）；沒有就用 name
-    funding_level: amounts.FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
+    funding_level: FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
     listed_at: datetime | None = None  # 收錄時間（sources.created_at）；只有列表有
 
 
@@ -294,7 +295,7 @@ class ScholarshipDetail(BaseModel):
     tie_owner: str | None = None
     award_type: AwardType | None = None
     short_name: str | None = None  # 人工寫的英文短名（ADR-171）；沒有就用 name
-    funding_level: amounts.FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
+    funding_level: FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
     siblings: list[SiblingOut] = []  # 綁學程＝同來源、綁學校＝同網域組的其他卡；跟人走、不確定是空的
 
 
@@ -345,20 +346,31 @@ def best_matches(session: Session) -> dict[int, Match]:
 
 
 def keyword_ranking(session: Session, ids: list[int], words: search_words.Understood) -> list[int]:
-    """領域分類要全部符合（#134），剩下的關鍵字比對名稱、提供單位、領域（資料只有幾百筆，不需要全文索引）；
-    名稱裡有的排前面，其他依 id。"""
+    """領域分類要全部符合（#134），剩下的關鍵字比對原名、短名、提供單位、領域（資料只有幾百筆，不需要全文索引）；
+    原名或短名裡有的排前面，其他依 id。"""
     q = words.keywords
     fields_text = func.array_to_string(Scholarship.fields, " ", type_=Text)
-    # q 是空的（只有領域）時每一筆都符合
-    in_name = contains(Scholarship.name, q)
+    short_name = Scholarship.extracted["manual"]["short_name"]["value"].astext
+    # q 是空的（只有領域）時每一筆都符合；短名缺失時為 NULL，coalesce 避免 SQL 三值邏輯影響排序
+    in_name = or_(contains(Scholarship.name, q), func.coalesce(contains(short_name, q), False))
     elsewhere = or_(contains(Scholarship.provider, q), contains(fields_text, q))
     rows = session.execute(
-        select(Scholarship.id, Scholarship.name, Scholarship.fields, in_name.label("in_name"))
+        select(
+            Scholarship.id,
+            Scholarship.name,
+            short_name.label("short_name"),
+            Scholarship.fields,
+            in_name.label("in_name"),
+        )
         .where(Scholarship.id.in_(ids), or_(in_name, elsewhere))
         .order_by(Scholarship.id)
     )
-    # 名稱排前面的條件：關鍵字在名稱裡，而且名稱本身也看得出是這個領域（例如名稱寫 Artificial Intelligence）
-    matched = [(not (row.in_name and has_tags([row.name], words.tags)), row.id) for row in rows if has_tags(row.fields, words.tags)]
+    # 名稱排前面的條件：關鍵字在原名或短名裡，而且原名或短名本身也看得出是這個領域
+    matched = [
+        (not (row.in_name and has_tags([row.name, *([row.short_name] if row.short_name else [])], words.tags)), row.id)
+        for row in rows
+        if has_tags(row.fields, words.tags)
+    ]
     return [scholarship_id for _, scholarship_id in sorted(matched)]
 
 
@@ -429,7 +441,7 @@ def award_type_of(extracted: dict[str, Any]) -> AwardType | None:
     return value if value in get_args(AwardType) else None
 
 
-FUNDING_LEVELS: tuple[amounts.FundingLevel, ...] = get_args(amounts.FundingLevel)
+FUNDING_LEVELS: tuple[FundingLevel, ...] = get_args(FundingLevel)
 
 
 def short_name_of(extracted: dict[str, Any]) -> str | None:
@@ -440,7 +452,7 @@ def short_name_of(extracted: dict[str, Any]) -> str | None:
     return None
 
 
-def funding_level_of(extracted: dict[str, Any]) -> amounts.FundingLevel:
+def funding_level_of(extracted: dict[str, Any]) -> FundingLevel:
     """補助程度：人工值優先，沒有或不認得時由金額清單算出（docs/rebrand-plan.md 段 B）。"""
     value = ((extracted.get("manual") or {}).get("funding_level") or {}).get("value")
     if isinstance(value, str):

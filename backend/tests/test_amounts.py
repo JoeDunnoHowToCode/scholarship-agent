@@ -331,3 +331,19 @@ def test_funding_level_tuition_full_boundaries() -> None:
     # #13586 案例：100% total＋50% first_year
     assert amounts.funding_level([full_tuition, first_year_half]) == "partial"
 
+
+def test_funding_level_ignores_eu_only_unsupported_and_foreign_amounts() -> None:
+    # 邊界二：只給歐盟、沒核對通過、不屬於這一筆的金額都不算
+    living = saved(1400, kind="living_allowance", period="month")
+    eu_living = saved(1400, kind="living_allowance", period="month", applies_to="EU/EEA citizens")
+    eu_tuition = saved(percent=100, kind="tuition_coverage", period="total", applies_to="只給歐盟學生")
+    unverified_living = {**living, "status": "quote_not_found"}
+    no_status_tuition = {**saved(percent=100, kind="tuition_coverage", period="total"), "status": None}
+    foreign_living = {**living, "for_this": False}
+    foreign_tuition = {**saved(percent=100, kind="tuition_coverage", period="total"), "for_this": False}
+
+    assert amounts.funding_level([eu_living, eu_tuition]) == "unknown"
+    assert amounts.funding_level([living, eu_tuition]) == "living"
+    assert amounts.funding_level([unverified_living, no_status_tuition]) == "unknown"
+    assert amounts.funding_level([foreign_living, foreign_tuition]) == "unknown"
+

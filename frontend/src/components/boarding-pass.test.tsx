@@ -150,3 +150,14 @@ test("資料過舊、已封存、入學後才能申請的標籤和學位、適�
   show(row, true);
   expect(badges()).toEqual([...everyone, "時間待確認"]);
 });
+
+test("補助那一行一定有字：金額旁加標籤；沒有金額時寫金額請看官網", () => {
+  show({ ...eiffel, degrees: [], funding_level: "full_living" });
+  expect(text()).toContain("每月 €1,200 起");
+  expect(badges()).toEqual(["全額含生活費"]);
+  cleanup();
+
+  show({ ...eiffel, degrees: [], funding_level: "unknown", amount_headline: null });
+  expect(screen.getByText("金額請看官網")).toBeTruthy();
+  expect(badges()).toEqual([]);
+});

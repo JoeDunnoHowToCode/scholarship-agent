@@ -1,0 +1,280 @@
+{
+ "pr": "65",
+ "commit": "750b4fbf63abc5e6e227aef18955cb3819aa6b71",
+ "base": "32a0b4210cbab74551738e98e87048478d17dcd0",
+ "versions": {
+  "pr_body": "2026-12-16T08:47:56Z",
+  "issue_body": "沒有編輯過"
+ },
+ "result": {
+  "verdict": "FAIL",
+  "findings": [
+   {
+    "category": "correctness",
+    "file": "frontend/src/App.tsx",
+    "line": 33,
+    "impact": 2,
+    "likelihood": 3,
+    "reason": "管理員開 /?open=1 時，/ 路由直接 Navigate 到 /scholarships，沒有保留 open=1，違反舊網址轉址規則，且列表會載入已截止獎學金。"
+   }
+  ]
+ },
+ "calls": [
+  {
+   "n": 1,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 10.9,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 25935,
+   "completion_tokens": 221,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 2,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 334.6,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 29813,
+   "completion_tokens": 4991,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 3,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 17.0,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 37981,
+   "completion_tokens": 263,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 4,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 69.6,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 47085,
+   "completion_tokens": 1353,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 5,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 31.2,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 55782,
+   "completion_tokens": 541,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 6,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 9.8,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 56456,
+   "completion_tokens": 83,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 7,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 137.5,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 66736,
+   "completion_tokens": 2304,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 8,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 7.8,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 69749,
+   "completion_tokens": 32,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 9,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 198.9,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 73244,
+   "completion_tokens": 3807,
+   "cost": 0,
+   "finish": "stop"
+  }
+ ],
+ "tool_calls": [
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{}",
+   "chars": 14485
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"path=\\\"/\\\"\"}",
+   "chars": 342
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"Navigate to=\\\"/scholarships\\\"\"}",
+   "chars": 124
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"next_deadline\"}",
+   "chars": 3094
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"deadline_line\"}",
+   "chars": 3196
+  },
+  {
+   "n": 2,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"open_only\"}",
+   "chars": 2289
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/App.tsx\"}",
+   "chars": 2780
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/pages/Home.tsx\"}",
+   "chars": 4340
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/pages/ScholarshipList.tsx\"}",
+   "chars": 15074
+  },
+  {
+   "n": 3,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/components/boarding-pass.tsx\"}",
+   "chars": 6311
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/pages/ScholarshipDetail.tsx\"}",
+   "chars": 18476
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/components/route-map.tsx\"}",
+   "chars": 4272
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\": \"frontend/src/components/layout/VisitorShell.tsx\"}",
+   "chars": 1708
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"def describe_cycle\"}",
+   "chars": 131
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"def next_deadline\"}",
+   "chars": 97
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"def cycle_filter\"}",
+   "chars": 168
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"def shown_cycles\"}",
+   "chars": 6
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"def list_open\"}",
+   "chars": 6
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/matching/score.py\"}",
+   "chars": 14872
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/search/find.py\"}",
+   "chars": 2511
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/scholarships/api.py\"}",
+   "chars": 15468
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"draw-route\"}",
+   "chars": 327
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"pathLength=1\"}",
+   "chars": 217
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"stroke-dashoffset\"}",
+   "chars": 245
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"route-line\"}",
+   "chars": 758
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"prefers-reduced-motion\"}",
+   "chars": 393
+  },
+  {
+   "n": 8,
+   "tool": "read_file",
+   "args": "{\"path\": \"design-system/scholarship-agent/MASTER.md\"}",
+   "chars": 5822
+  }
+ ],
+ "stopped": null,
+ "seconds": 818.0
+}

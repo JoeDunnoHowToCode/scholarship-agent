@@ -1,0 +1,264 @@
+{
+ "pr": "151",
+ "commit": "a337e63634d3648564f8d75893df18bff76fe106",
+ "base": "b2378f8cdd7d49b4a69982c52fa1c3c82393bce1",
+ "versions": {
+  "pr_body": "2026-12-22T05:46:37Z",
+  "issue_body": "沒有編輯過"
+ },
+ "result": {
+  "verdict": "PASS",
+  "findings": [
+   {
+    "category": "verification-gap",
+    "file": "backend/tests/test_amounts.py",
+    "line": 206,
+    "impact": 1,
+    "likelihood": 3,
+    "reason": "正向測試把「particiation」拼錯（參與費），且靠 _FULL_WAIVER 的「fees are covered」子字串匹配而非「... fees are covered by the scholarship」的完整句式，測試無法防止誤放行未寫明由誰付的句子。"
+   },
+   {
+    "category": "correctness",
+    "file": "backend/app/features/scholarships/amounts.py",
+    "line": 90,
+    "impact": 2,
+    "likelihood": 2,
+    "reason": "_FULL_WAIVER 的 `{_FEE} (?:fees? |costs? )?(?:(?:is|are|will be) )?covered` 可只匹配「fees are covered」，未要求前方的費用名稱正確且句中還沒有補償者，例如拼錯的「particiation fees are covered」也會被當成全免。"
+   }
+  ]
+ },
+ "calls": [
+  {
+   "n": 1,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 246.9,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 13752,
+   "completion_tokens": 5602,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 2,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 30.5,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 24834,
+   "completion_tokens": 420,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 3,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 402.1,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 36847,
+   "completion_tokens": 7807,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 4,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 112.5,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 44707,
+   "completion_tokens": 2422,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 5,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 156.9,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 48131,
+   "completion_tokens": 3712,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 6,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 36.1,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 54327,
+   "completion_tokens": 68,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 7,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 152.0,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 60974,
+   "completion_tokens": 2404,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 8,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 312.1,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 74418,
+   "completion_tokens": 5548,
+   "cost": 0,
+   "finish": "tool_calls"
+  },
+  {
+   "n": 9,
+   "model": "recursive/flint-v1.1:free",
+   "seconds": 345.4,
+   "served_by": "recursive/flint-v1.1:free",
+   "prompt_tokens": 81604,
+   "completion_tokens": 5959,
+   "cost": 0,
+   "finish": "stop"
+  }
+ ],
+ "tool_calls": [
+  {
+   "n": 1,
+   "tool": "list_files",
+   "args": "{}",
+   "chars": 14981
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"says_full_waiver\"}",
+   "chars": 190
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"amount_status\"}",
+   "chars": 3110
+  },
+  {
+   "n": 1,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"recheck_amounts\"}",
+   "chars": 2181
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/scholarships/amounts.py\"}",
+   "chars": 11336
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/scripts/recheck_amounts.py\"}",
+   "chars": 5362
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/tests/test_recheck_amounts.py\"}",
+   "chars": 4619
+  },
+  {
+   "n": 2,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/tests/test_amounts.py\"}",
+   "chars": 13882
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"particiation\"}",
+   "chars": 158
+  },
+  {
+   "n": 3,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"participation fees are covered\"}",
+   "chars": 6
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"In the case of students awarded\"}",
+   "chars": 158
+  },
+  {
+   "n": 4,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"are covered by the scholarship\"}",
+   "chars": 158
+  },
+  {
+   "n": 4,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/tests/test_amounts.py\", \"start_line\": 190}",
+   "chars": 3364
+  },
+  {
+   "n": 5,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/.python-version\"}",
+   "chars": 44
+  },
+  {
+   "n": 5,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"class AmountDraft\"}",
+   "chars": 129
+  },
+  {
+   "n": 5,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/scripts/recheck_degrees.py\"}",
+   "chars": 8021
+  },
+  {
+   "n": 6,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/scholarships/schemas.py\"}",
+   "chars": 17269
+  },
+  {
+   "n": 7,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/scholarships/extract.py\", \"start_line\": 440}",
+   "chars": 20109
+  },
+  {
+   "n": 7,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/scholarships/extract.py\", \"start_line\": 700}",
+   "chars": 12394
+  },
+  {
+   "n": 7,
+   "tool": "read_file",
+   "args": "{\"path\": \"backend/app/features/scholarships/extract.py\", \"start_line\": 860}",
+   "chars": 4010
+  },
+  {
+   "n": 7,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"引用裡要有這個百分比\"}",
+   "chars": 98
+  },
+  {
+   "n": 8,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"waived\"}",
+   "chars": 1123
+  },
+  {
+   "n": 8,
+   "tool": "search_text",
+   "args": "{\"pattern\": \"number_not_in_quote\"}",
+   "chars": 4755
+  }
+ ],
+ "stopped": null,
+ "seconds": 1795.2
+}

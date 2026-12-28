@@ -266,7 +266,10 @@ def funding_level(items: list[dict[str, Any]]) -> FundingLevel:
     """由金額清單判斷補助程度；由上往下回傳第一個符合的分類。"""
     has_living = any(item["kind"] == "living_allowance" and item.get("value") is not None for item in items)
     tuition = [item for item in items if item["kind"] == "tuition_coverage"]
-    clear_full_tuition = any(item.get("percent") == 100 for item in tuition)
+    # 明確全免：學費的每一筆都是 100%，不能有範圍、不能只有第一年、也不能另有其他學費金額
+    clear_full_tuition = bool(tuition) and all(
+        item.get("percent") == 100 and item.get("period") != "first_year" for item in tuition
+    )
     if has_living:
         return "full_living" if clear_full_tuition else "living"
     if clear_full_tuition:

@@ -108,6 +108,27 @@ test("最新收錄：新到舊，同一個台灣日期依截止日，沒有收�
   expect(currentUrl()).toBe("/scholarships?sort=newest");
 });
 
+test("有搜尋字時多「相關程度」而且是預設，也可以改用別的排序；清掉搜尋字後回到原本的預設", async () => {
+  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(closing("Best Match", 60), closing("Soon", 5)) });
+  await openApp("/scholarships?q=grant");
+  await screen.findByRole("link", { name: "Soon" });
+  expect(chosenSort()).toBe("相關程度");
+  expect(cardNames()).toEqual(["Best Match", "Soon"]); // 後端給的順序
+
+  await userEvent.click(screen.getByRole("button", { name: "即將截止" }));
+  expect(cardNames()).toEqual(["Soon", "Best Match"]);
+  expect(currentUrl()).toBe("/scholarships?q=grant&sort=deadline");
+  await userEvent.click(screen.getByRole("button", { name: "相關程度" }));
+  expect(currentUrl()).toBe("/scholarships?q=grant");
+
+  await userEvent.click(screen.getByRole("button", { name: "清除" }));
+  await waitFor(() => expect(currentUrl()).toBe("/scholarships"));
+  await screen.findByRole("link", { name: "Soon" });
+  expect(screen.queryByRole("button", { name: "相關程度" })).toBeNull();
+  expect(chosenSort()).toBe("即將截止");
+  expect(cardNames()).toEqual(["Soon", "Best Match"]);
+});
+
 test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");

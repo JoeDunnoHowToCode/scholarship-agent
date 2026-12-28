@@ -66,3 +66,15 @@ test("剪貼簿功能不能用（沒有，或被瀏覽器拒絕）時，改用�
     cleanup();
   }
 });
+
+test("兩種方法都失敗時提示複製失敗，不會說已複製", async () => {
+  fakeClipboard(undefined);
+  for (const execCommand of [() => false, () => { throw new Error("blocked"); }]) {
+    Object.defineProperty(document, "execCommand", { configurable: true, value: execCommand });
+    await pressCopy();
+
+    expect(message()).toContain("複製失敗");
+    expect(document.querySelector("textarea")).toBeNull();
+    cleanup();
+  }
+});

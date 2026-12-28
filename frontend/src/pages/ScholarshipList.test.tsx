@@ -23,7 +23,6 @@ const closing = (name: string, days: number | null, change: Partial<Row> = {}) =
     deadline_line: days === null ? null : `${day(-90)} → ${day(days)}（${days < 0 ? "已截止" : "開放中"}）`,
     ...change,
   });
-const sortNames = () => within(screen.getByRole("group", { name: "排序" })).getAllByRole("button").map((button) => button.textContent);
 const chosenSort = () => within(screen.getByRole("group", { name: "排序" })).getByRole("button", { pressed: true }).textContent;
 
 test("按篩選鈕會帶著條件重新查詢，選中的鈕標成已按下", async () => {

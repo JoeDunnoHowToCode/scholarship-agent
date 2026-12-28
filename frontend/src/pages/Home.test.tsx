@@ -9,14 +9,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("首頁的大標題是「夢想，從這裡啟航」，大圖是裝飾（螢幕閱讀器會略過）", async () => {
+test("首頁只有一個 h1、大圖是裝飾、大標下方沒有說明句、有搜尋框", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/");
 
-  const title = await screen.findByRole("heading", { level: 1, name: "夢想，從這裡啟航" });
-  const drawings = [...title.closest("section")!.querySelectorAll("svg")];
+  const headings = await screen.findAllByRole("heading", { level: 1 });
+  expect(headings).toHaveLength(1);
+  const title = headings[0];
+  expect(title.textContent?.trim().length).toBeGreaterThan(0);
+  const hero = title.closest("section")!;
+  const drawings = [...hero.querySelectorAll("svg")];
   expect(drawings.length).toBeGreaterThan(0);
   expect(drawings.every((svg) => svg.getAttribute("aria-hidden") === "true")).toBe(true);
+  // 大標後面直接接搜尋框（或包著搜尋框的區塊），中間沒有說明句段落
+  expect(title.nextElementSibling?.tagName === "FORM" || Boolean(title.nextElementSibling?.querySelector("form"))).toBe(true);
+  expect(screen.getByRole("searchbox", { name: "搜尋獎學金" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "獎學金" }).getAttribute("href")).toBe("/scholarships");
 });
 

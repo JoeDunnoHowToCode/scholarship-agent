@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
+import { SITE_NAME } from "@/lib/site";
 
 // 假的後端：只在「網路」這一層放假回應，App、useAuth、api/client 都用真的程式。
 // api/client.ts 在載入時就記住當時的 fetch 與 Request，所以一定要先換掉、再載入 App（見 openApp）。
@@ -175,4 +176,14 @@ test("訪客搜尋時，畫面上也不會提到登入或管理員", async () =>
   await screen.findByRole("link", { name: "Eiffel Excellence Scholarship" });
   expect(document.body.textContent).not.toContain("登入");
   expect(document.body.textContent).not.toContain("管理員");
+});
+
+test("頁尾顯示品牌名，並保留台灣時間的說明", async () => {
+  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": list });
+
+  await openApp("/");
+
+  const footer = await screen.findByRole("contentinfo");
+  expect(footer.textContent).toContain(SITE_NAME);
+  expect(footer.textContent).toContain("頁面上的時間都是台灣時間。");
 });

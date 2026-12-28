@@ -385,14 +385,332 @@ test('暫停鈕在 375、768、1440 寬都不和搜尋框、標題、導覽列�
   }
 })
 
-test('首頁大圖不再有標題下方的說明句，TPE → EUROPE、標題、搜尋框都還在', async () => {
+test('首頁只有一個 h1、大標上方有航線標示、大標下方沒有說明句、有搜尋框', async () => {
   const page = await openHome()
   const hero = await page.evaluate(() => {
     const section = document.querySelector('section')
-    return { text: section.innerText, h1: !!section.querySelector('h1'), form: !!section.querySelector('form') }
+    const headings = section.querySelectorAll('h1')
+    const h1 = headings[0]
+    const eyebrow = h1?.previousElementSibling
+    const form = section.querySelector('form')
+    const between = []
+    let node = h1?.nextElementSibling
+    while (node && node !== form && !node.contains(form)) {
+      between.push(node.tagName)
+      node = node.nextElementSibling
+    }
+    return {
+      text: section.innerText,
+      h1Count: headings.length,
+      h1Text: h1?.textContent?.trim() ?? '',
+      eyebrowTag: eyebrow?.tagName ?? '',
+      eyebrowText: eyebrow?.textContent?.trim() ?? '',
+      betweenTags: between,
+      hasForm: !!form,
+    }
   })
-  assert.ok(hero.text.includes('TPE → EUROPE'))
-  assert.ok(hero.h1 && hero.form)
+  assert.equal(hero.h1Count, 1)
+  assert.ok(hero.h1Text.length > 0)
+  assert.equal(hero.eyebrowTag, 'P')
+  assert.ok(hero.eyebrowText.length > 0)
+  assert.ok(!hero.betweenTags.includes('P'), '大標下方不該有說明句')
+  assert.ok(hero.hasForm)
   assert.ok(!hero.text.includes('整理歐洲的留學獎學金'), '大圖裡還有說明句')
   await page.close()
 })
+
+test('首頁外觀基準：搜尋按鈕、大圖底色、大標字體符合設計系統', async () => {
+  for (const scheme of ['light', 'dark']) {
+    const page = await openHome({ colorScheme: scheme, viewport: { width: 1280, height: 900 } })
+    const result = await page.evaluate(() => {
+      const readColor = (value) => {
+        const probe = document.body.appendChild(document.createElement('span'))
+        probe.style.backgroundColor = value
+        const color = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return color
+      }
+      const button = document.querySelector('section form button[type="submit"]')
+      const buttonStyle = getComputedStyle(button)
+      const buttonBox = button.getBoundingClientRect()
+      const hero = document.querySelector('section')
+      const heroStyle = getComputedStyle(hero)
+      const h1Style = getComputedStyle(document.querySelector('section h1'))
+      return {
+        button: {
+          bgMatchesCta: buttonStyle.backgroundColor === readColor('var(--cta)'),
+          colorIsWhite: buttonStyle.color === readColor('#ffffff'),
+          weight: Number(buttonStyle.fontWeight),
+          height: buttonBox.height,
+          radius: parseFloat(buttonStyle.borderTopLeftRadius),
+        },
+        hero: {
+          bgMatchesPrimary: heroStyle.backgroundColor === readColor('var(--primary)'),
+          colorMatchesFg: heroStyle.color === readColor('var(--primary-foreground)'),
+        },
+        h1: {
+          fontFamily: h1Style.fontFamily,
+          fontWeight: h1Style.fontWeight,
+          lineHeightRatio: parseFloat(h1Style.lineHeight) / parseFloat(h1Style.fontSize),
+        },
+      }
+    })
+    await page.close()
+    assert.ok(result.button.bgMatchesCta, `${scheme}：搜尋按鈕底色不是 --cta`)
+    assert.ok(result.button.colorIsWhite, `${scheme}：搜尋按鈕文字不是白色`)
+    assert.ok(result.button.weight >= 700, `${scheme}：搜尋按鈕字重只有 ${result.button.weight}`)
+    assert.ok(result.button.height >= 44, `${scheme}：搜尋按鈕高度只有 ${result.button.height}px`)
+    assert.ok(result.button.radius >= result.button.height / 2, `${scheme}：搜尋按鈕圓角 ${result.button.radius}px 不到高度一半`)
+    assert.ok(result.hero.bgMatchesPrimary, `${scheme}：大圖底色不是 --primary`)
+    assert.ok(result.hero.colorMatchesFg, `${scheme}：大圖字色不是 --primary-foreground`)
+    assert.match(result.h1.fontFamily, /^"?Noto Serif TC"?, .*serif$/, `${scheme}：大標字體不符：${result.h1.fontFamily}`)
+    assert.equal(result.h1.fontWeight, '900', `${scheme}：大標字重不是 900`)
+    assert.ok(Math.abs(result.h1.lineHeightRatio - 1.15) < 0.03, `${scheme}：大標行高比 ${result.h1.lineHeightRatio.toFixed(3)} 偏離 1.15`)
+  }
+})
+
+test('360 寬時導覽列的站名、副標、連結不重疊，導覽列仍是 64px 高', async () => {
+  for (const path of ['', 'about']) {
+    const page = await openHome({ viewport: { width: 360, height: 812 } })
+    if (path) await page.goto(`${app.url}${path}`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(() => {
+      const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      const nav = document.querySelector('header nav')
+      const navBox = nav.getBoundingClientRect()
+      const brand = nav.querySelector('a')
+      const brandBox = brand.getBoundingClientRect()
+      const parts = [...brand.children]
+      const nameEl = parts[0]
+      const subEl = parts[1]
+      const subStyle = subEl ? getComputedStyle(subEl) : null
+      const links = [...nav.querySelectorAll('a')].slice(1)
+      const items = [
+        ...(nameEl ? [['站名', nameEl.getBoundingClientRect()]] : []),
+        ...(subEl ? [['副標', subEl.getBoundingClientRect()]] : []),
+        ...links.map((link) => [link.textContent.trim(), link.getBoundingClientRect()]),
+      ]
+      const clashes = []
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          if (overlaps(items[i][1], items[j][1])) clashes.push(`${items[i][0]} × ${items[j][0]}`)
+        }
+      }
+      return {
+        navHeight: navBox.height,
+        brandHeight: brandBox.height,
+        partCount: parts.length,
+        nameText: nameEl?.textContent.trim() ?? '',
+        subText: subEl?.textContent.trim() ?? '',
+        subFontSize: subStyle?.fontSize ?? '',
+        subFontFamily: subStyle?.fontFamily ?? '',
+        stacked: nameEl && subEl ? nameEl.getBoundingClientRect().bottom <= subEl.getBoundingClientRect().top + 1 : false,
+        clashes,
+      }
+    })
+    await page.close()
+    const label = `/${path}`
+    assert.equal(result.navHeight, 64, `${label}：導覽列高度是 ${result.navHeight}px`)
+    assert.ok(result.brandHeight >= 44, `${label}：品牌連結高度只有 ${result.brandHeight}px`)
+    assert.equal(result.partCount, 2, `${label}：品牌連結應該有站名與副標兩個子元素`)
+    assert.ok(result.nameText.length > 0, `${label}：缺少站名`)
+    assert.equal(result.subText, 'FIND SCHOLARSHIP', `${label}：副標文字不符`)
+    assert.equal(result.subFontSize, '12px', `${label}：副標字級是 ${result.subFontSize}`)
+    assert.match(result.subFontFamily, /IBM Plex Mono/, `${label}：副標字體不是等寬字：${result.subFontFamily}`)
+    assert.ok(result.stacked, `${label}：站名應該在副標上方`)
+    assert.deepEqual(result.clashes, [], `${label}：導覽列元素重疊`)
+  }
+})
+
+test('375、1280、1440 寬，大標是兩行，在逗號後換行', async () => {
+  for (const width of [375, 1280, 1440]) {
+    const page = await openHome({ viewport: { width, height: 900 } })
+    const result = await page.evaluate(() => {
+      const h1 = document.querySelector('section h1')
+      const textNodes = [...h1.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0)
+      const linesOf = (node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return [...range.getClientRects()].map((rect) => Math.round(rect.top))
+      }
+      const perNode = textNodes.map((node) => ({ text: node.textContent.trim(), tops: [...new Set(linesOf(node))] }))
+      const allTops = [...new Set(perNode.flatMap((entry) => entry.tops))]
+      return {
+        fontSize: parseFloat(getComputedStyle(h1).fontSize),
+        perNode,
+        lineCount: allTops.length,
+      }
+    })
+    await page.close()
+    assert.equal(result.perNode.length, 2, `${width}px：大標應由兩段文字組成（中間換行），實際：${JSON.stringify(result.perNode)}`)
+    assert.ok(result.perNode[0].text.endsWith('，'), `${width}px：第一行應在逗號後換行，實際：${result.perNode[0].text}`)
+    assert.equal(result.perNode[0].tops.length, 1, `${width}px：第一段不該再自動折行`)
+    assert.equal(result.perNode[1].tops.length, 1, `${width}px：第二段不該再自動折行`)
+    assert.ok(result.perNode[1].tops[0] > result.perNode[0].tops[0], `${width}px：第二行應在第一行下方`)
+    assert.equal(result.lineCount, 2, `${width}px：大標應該是兩行，實際 ${result.lineCount} 行`)
+    if (width >= 1280) {
+      assert.equal(result.fontSize, 84, `${width}px：大標字級上限應為 84px，實際 ${result.fontSize}px`)
+    }
+  }
+})
+
+test('360、375、430、768、1024、1280、1440 寬，大標和它上方的小字不蓋住任何城市名與城市點', async () => {
+  for (const width of [360, 375, 430, 768, 1024, 1280, 1440]) {
+    const page = await openHome({ viewport: { width, height: 900 } })
+    const overlaps = await page.evaluate(() => {
+      const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      const h1 = document.querySelector('section h1')
+      const eyebrow = h1.previousElementSibling
+      const svg = [...document.querySelectorAll('section svg.route-map')].find((el) => el.checkVisibility())
+      const targets = [
+        ...[...svg.querySelectorAll('text')].map((el) => [`城市名 ${el.textContent}`, el.getBoundingClientRect()]),
+        ...[...svg.querySelectorAll('circle:not([data-route])')].map((el, idx) => [`城市點 #${idx + 1}`, el.getBoundingClientRect()]),
+      ]
+      const sources = [
+        ['大標', h1.getBoundingClientRect()],
+        ['上方小字', eyebrow.getBoundingClientRect()],
+      ]
+      const found = []
+      for (const [srcName, srcBox] of sources) {
+        for (const [dstName, dstBox] of targets) {
+          if (hits(srcBox, dstBox)) found.push(`${srcName} 蓋到 ${dstName}`)
+        }
+      }
+      return found
+    })
+    await page.close()
+    assert.deepEqual(overlaps, [], `${width}px：${overlaps.join('、')}`)
+  }
+})
+
+test('搜尋框下的小字在 360 寬是一行、對比至少 4.5，各寬度都不碰到暫停鈕', async () => {
+  const expectedText = '收錄全額津貼與部分減免・標註截止期限與申請門檻'
+  for (const width of [360, 375, 430, 768, 1024, 1280, 1440]) {
+    const page = await openHome({ viewport: { width, height: 900 } })
+    const result = await page.evaluate(() => {
+      const note = document.querySelector('section form + p')
+      if (!note) return { exists: false }
+      const section = document.querySelector('section')
+      const noteBox = note.getBoundingClientRect()
+      const pause = document.querySelector('button[aria-label="暫停飛機動畫"]')
+      const pauseBox = pause.getBoundingClientRect()
+      const overlapsPause = noteBox.left < pauseBox.right && pauseBox.left < noteBox.right && noteBox.top < pauseBox.bottom && pauseBox.top < noteBox.bottom
+
+      const range = document.createRange()
+      range.selectNodeContents(note)
+      const lineCount = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+
+      // Canvas 2D 先填滿背景色再疊填文字色，算出實際渲染的混合 RGB 與 WCAG 對比度
+      const canvas = document.createElement('canvas')
+      canvas.width = 1
+      canvas.height = 1
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      const bgColor = getComputedStyle(section).backgroundColor
+      const fgColor = getComputedStyle(note).color
+      ctx.fillStyle = bgColor
+      ctx.fillRect(0, 0, 1, 1)
+      const bgRgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      ctx.fillStyle = fgColor
+      ctx.fillRect(0, 0, 1, 1)
+      const fgRgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      const luminance = (rgb) => {
+        const [r, g, b] = rgb.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const [hi, lo] = [luminance(fgRgb), luminance(bgRgb)].sort((a, b) => b - a)
+      return {
+        exists: true,
+        text: note.textContent.trim(),
+        fontSize: getComputedStyle(note).fontSize,
+        lineCount,
+        ratio: (hi + 0.05) / (lo + 0.05),
+        overlapsPause,
+      }
+    })
+    await page.close()
+    assert.ok(result.exists, `${width}px：找不到搜尋框下的小字 <p>`)
+    assert.equal(result.text, expectedText, `${width}px：小字內容不符：${result.text}`)
+    assert.ok(!result.overlapsPause, `${width}px：搜尋框下的小字碰到暫停鈕`)
+    if (width === 360) {
+      assert.equal(result.lineCount, 1, `360px：小字應該是一行，實際 ${result.lineCount} 行`)
+      assert.equal(result.fontSize, '12px', `360px：小字字級應該是 12px，實際 ${result.fontSize}`)
+      assert.ok(result.ratio >= 4.5, `360px：小字對比度只有 ${result.ratio.toFixed(2)}（要 ≥ 4.5）`)
+    }
+    if (width === 1280) {
+      assert.equal(result.fontSize, '14px', `1280px：小字字級應該是 14px，實際 ${result.fontSize}`)
+    }
+  }
+})
+
+test('360 寬時搜尋提示字完整顯示；輸入的字仍是 16px；有輸入時清除鈕能用', async () => {
+  const phone = await openHome({ viewport: { width: 360, height: 812 } })
+  try {
+    const phoneInfo = await phone.evaluate(async () => {
+      await document.fonts.ready
+      const input = document.querySelector('section input[type="search"]')
+      const inputStyle = getComputedStyle(input)
+      const phStyle = getComputedStyle(input, '::placeholder')
+      // 用隱藏 span 照 ::placeholder 的字體與字距實際排版，避免 canvas 與瀏覽器文字寬度有誤差
+      const span = document.createElement('span')
+      span.textContent = input.placeholder
+      span.style.cssText = `position:fixed;visibility:hidden;white-space:nowrap;font:${phStyle.font};letter-spacing:${phStyle.letterSpacing}`
+      document.body.appendChild(span)
+      const measuredWidth = span.getBoundingClientRect().width
+      span.remove()
+      return {
+        placeholder: input.placeholder,
+        inputFontSize: inputStyle.fontSize,
+        phFontSize: phStyle.fontSize,
+        measuredWidth,
+        // ::placeholder 的實際排版寬度會扣掉 ::-webkit-search-cancel-button 預留空間，比 clientWidth 準
+        placeholderBoxWidth: parseFloat(phStyle.width),
+      }
+    })
+    assert.ok(phoneInfo.placeholder.length > 0, '360px：搜尋框應有提示字')
+    assert.equal(phoneInfo.inputFontSize, '16px', `輸入字級應該是 16px，實際 ${phoneInfo.inputFontSize}`)
+    assert.equal(phoneInfo.phFontSize, '14px', `手機提示字級應該是 14px，實際 ${phoneInfo.phFontSize}`)
+    assert.ok(
+      Number.isFinite(phoneInfo.placeholderBoxWidth) && phoneInfo.placeholderBoxWidth > 0,
+      `360px：讀不到 ::placeholder 寬度，實際 ${phoneInfo.placeholderBoxWidth}`,
+    )
+    assert.ok(
+      phoneInfo.measuredWidth <= phoneInfo.placeholderBoxWidth,
+      `360px：提示字寬 ${phoneInfo.measuredWidth.toFixed(1)}px 超過提示字可用寬度 ${phoneInfo.placeholderBoxWidth}px`,
+    )
+
+    // 有輸入內容時，type="search" 的原生清除鈕要照常顯示並可清空
+    const searchInput = phone.locator('section input[type="search"]')
+    await searchInput.fill('德國')
+    const inputBox = await searchInput.boundingBox()
+    await phone.mouse.click(inputBox.x + inputBox.width - 8, inputBox.y + inputBox.height / 2)
+    assert.equal(await searchInput.inputValue(), '', '360px：有輸入內容時按原生清除鈕應該清空搜尋框')
+  } finally {
+    await phone.close()
+  }
+
+  const desktop = await openHome({ viewport: { width: 1280, height: 900 } })
+  const desktopInfo = await desktop.evaluate(() => {
+    const input = document.querySelector('section input[type="search"]')
+    return { placeholder: input.placeholder, inputFontSize: getComputedStyle(input).fontSize }
+  })
+  await desktop.close()
+  assert.ok(desktopInfo.placeholder.length > 0, '1280px：搜尋框應有提示字')
+  assert.equal(desktopInfo.inputFontSize, '16px')
+})
+
+test('360、375、430、768、1280、1440 寬，淺色與深色，首頁都沒有水平捲軸', async () => {
+  for (const scheme of ['light', 'dark']) {
+    for (const width of [360, 375, 430, 768, 1280, 1440]) {
+      const page = await openHome({ colorScheme: scheme, viewport: { width, height: 900 } })
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }))
+      await page.close()
+      assert.ok(scrollWidth <= clientWidth, `${scheme} ${width}px：出現水平捲軸（${scrollWidth} > ${clientWidth}）`)
+    }
+  }
+})
+
+
+
+

@@ -39,6 +39,7 @@ export function sampleRow(change: Partial<Row>): Row {
     amount_headline: "每月 €1,000",
     official_url: null,
     has_unseen_changes: false,
+    funding_level: "living",
     ...change,
   };
 }
@@ -87,6 +88,7 @@ export const sampleDetail: Schemas["ScholarshipDetail"] = {
   changes: [],
   tie: null,
   tie_owner: null,
+  funding_level: "unknown",
   siblings: [],
 };
 export const listOf = (...rows: Row[]): Schemas["ScholarshipList"] => ({ rows, scores_outdated: false, semantic: false, understood: null, alternatives: [] });

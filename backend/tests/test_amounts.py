@@ -289,3 +289,61 @@ def test_a_full_waiver_in_words_only_counts_for_100_percent_without_an_amount() 
     quote = "Full tuition fee waiver"
     assert full_waiver_status(quote, percent=50) == "number_not_in_quote"
     assert full_waiver_status(quote, value=9000) == "number_not_in_quote"
+
+
+def test_funding_level_classifies_normal_cases() -> None:
+    # docs/rebrand-plan.md 段 B：補助程度六種正常分類
+    living = saved(1400, kind="living_allowance", period="month")
+    full_tuition = saved(percent=100, kind="tuition_coverage", period="total")
+    half_tuition = saved(percent=50, kind="tuition_coverage", period="total")
+
+    assert amounts.funding_level([living, full_tuition]) == "full_living"
+    assert amounts.funding_level([living]) == "living"
+    assert amounts.funding_level([full_tuition]) == "tuition_full"
+    assert amounts.funding_level([saved(500, kind="tuition_coverage", period="first_year")]) == "amount"
+    assert amounts.funding_level([half_tuition]) == "partial"
+    assert amounts.funding_level([
+        saved(2000, kind="tuition_coverage", period="year"),
+        saved(5000, kind="tuition_coverage", period="year"),
+    ]) == "partial"
+    assert amounts.funding_level([]) == "unknown"
+    assert amounts.funding_level([saved(percent=50, kind="travel")]) == "unknown"
+
+
+def test_funding_level_tuition_full_boundaries() -> None:
+    # 邊界一：學費 100% 但只有第一年、是範圍、或另有學費金額，都不算明確全免
+    living = saved(1400, kind="living_allowance", period="month")
+    full_tuition = saved(percent=100, kind="tuition_coverage", period="total")
+    first_year_full = saved(percent=100, kind="tuition_coverage", period="first_year")
+    half_tuition = saved(percent=50, kind="tuition_coverage", period="total")
+    first_year_half = saved(percent=50, kind="tuition_coverage", period="first_year")
+    tuition_cash = saved(5000, kind="tuition_coverage", period="year")
+
+    # 只有第一年 100%
+    assert amounts.funding_level([first_year_full]) == "partial"
+    assert amounts.funding_level([living, first_year_full]) == "living"
+    # 有範圍（50% 與 100%）
+    assert amounts.funding_level([half_tuition, full_tuition]) == "partial"
+    assert amounts.funding_level([living, half_tuition, full_tuition]) == "living"
+    # 另有學費金額
+    assert amounts.funding_level([full_tuition, tuition_cash]) == "amount"
+    assert amounts.funding_level([living, full_tuition, tuition_cash]) == "living"
+    # #13586 案例：100% total＋50% first_year
+    assert amounts.funding_level([full_tuition, first_year_half]) == "partial"
+
+
+def test_funding_level_ignores_eu_only_unsupported_and_foreign_amounts() -> None:
+    # 邊界二：只給歐盟、沒核對通過、不屬於這一筆的金額都不算
+    living = saved(1400, kind="living_allowance", period="month")
+    eu_living = saved(1400, kind="living_allowance", period="month", applies_to="EU/EEA citizens")
+    eu_tuition = saved(percent=100, kind="tuition_coverage", period="total", applies_to="只給歐盟學生")
+    unverified_living = {**living, "status": "quote_not_found"}
+    no_status_tuition = {**saved(percent=100, kind="tuition_coverage", period="total"), "status": None}
+    foreign_living = {**living, "for_this": False}
+    foreign_tuition = {**saved(percent=100, kind="tuition_coverage", period="total"), "for_this": False}
+
+    assert amounts.funding_level([eu_living, eu_tuition]) == "unknown"
+    assert amounts.funding_level([living, eu_tuition]) == "living"
+    assert amounts.funding_level([unverified_living, no_status_tuition]) == "unknown"
+    assert amounts.funding_level([foreign_living, foreign_tuition]) == "unknown"
+

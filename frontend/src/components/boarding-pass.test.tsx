@@ -27,6 +27,7 @@ const eiffel: Row = {
   amount_headline: "每月 €1,200 起",
   official_url: null,
   has_unseen_changes: true,
+  funding_level: "living",
 };
 
 const show = (row: Row, isAdmin = false) =>

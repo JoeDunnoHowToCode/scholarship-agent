@@ -3,7 +3,7 @@
 import math
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Literal
 
 import pycountry
 
@@ -256,3 +256,33 @@ def with_amounts(
         "verification": {**extracted["verification"], "amounts": statuses},
         "meta": {**extracted["meta"], "prompts": prompts},
     }
+
+
+# 補助程度六種分類（docs/rebrand-plan.md 段 B）
+FundingLevel = Literal["full_living", "living", "tuition_full", "amount", "partial", "unknown"]
+
+
+def funding_level(items: list[dict[str, Any]]) -> FundingLevel:
+    """由金額清單判斷補助程度；由上往下回傳第一個符合的分類。
+    只看核對通過、屬於這一筆、不是只給歐盟的金額；全都是歐盟限定時回傳 unknown。"""
+    eligible = [
+        item for item in own(items)
+        if item.get("status") == "supported" and not eu_only(item.get("applies_to"))
+    ]
+    has_living = any(item["kind"] == "living_allowance" and item.get("value") is not None for item in eligible)
+    tuition = [item for item in eligible if item["kind"] == "tuition_coverage"]
+    # 明確全免：學費的每一筆都是 100%，不能有範圍、不能只有第一年、也不能另有其他學費金額
+    clear_full_tuition = bool(tuition) and all(
+        item.get("percent") == 100 and item.get("period") != "first_year" for item in tuition
+    )
+    if has_living:
+        return "full_living" if clear_full_tuition else "living"
+    if clear_full_tuition:
+        return "tuition_full"
+    shown = best_amount(eligible)
+    if shown is None:
+        return "unknown"
+    if "%" in shown or "–" in shown:
+        return "partial"
+    return "amount"
+

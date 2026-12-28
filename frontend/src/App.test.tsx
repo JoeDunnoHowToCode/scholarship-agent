@@ -66,6 +66,7 @@ const eiffel: Schemas["ScholarshipRow"] = {
   amount_headline: "每月 €1,200 起",
   official_url: null,
   has_unseen_changes: false,
+  funding_level: "living",
 };
 const list: Schemas["ScholarshipList"] = { rows: [eiffel], scores_outdated: false, semantic: false, understood: null, alternatives: [] };
 

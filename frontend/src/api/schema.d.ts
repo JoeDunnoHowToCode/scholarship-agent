@@ -1069,6 +1069,13 @@ export interface components {
             tie_owner?: string | null;
             /** Award Type */
             award_type?: ("after_enrolment" | "discount") | null;
+            /** Short Name */
+            short_name?: string | null;
+            /**
+             * Funding Level
+             * @enum {string}
+             */
+            funding_level: "full_living" | "living" | "tuition_full" | "amount" | "partial" | "unknown";
             /**
              * Siblings
              * @default []
@@ -1142,6 +1149,15 @@ export interface components {
             tie_owner?: string | null;
             /** Award Type */
             award_type?: ("after_enrolment" | "discount") | null;
+            /** Short Name */
+            short_name?: string | null;
+            /**
+             * Funding Level
+             * @enum {string}
+             */
+            funding_level: "full_living" | "living" | "tuition_full" | "amount" | "partial" | "unknown";
+            /** Listed At */
+            listed_at?: string | null;
         };
         /**
          * ScoreOut

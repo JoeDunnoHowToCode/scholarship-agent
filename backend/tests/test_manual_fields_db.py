@@ -386,3 +386,76 @@ def test_a_not_for_taiwan_mark_must_be_true_or_false(
     wrong = {"not_for_taiwan": {"value": "yes", "evidence": [], "at": "2026-12-25"}}
     assert apply_manual.run(session, [fixes_file(tmp_path, (row, wrong)), "--apply"]) == 1
     assert "not_for_taiwan：格式不對" in capsys.readouterr().out
+
+
+def test_short_name_and_manual_funding_level_survive_extraction(session: Session, tmp_path: Path) -> None:
+    started = datetime.now(UTC)
+    entries = {
+        "short_name": {"value": "Public Health in Disasters (PHID)", "evidence": [], "at": "2026-12-28"},
+        "funding_level": {"value": "full_living", "evidence": [GRANT], "at": "2026-12-28"},
+    }
+    source, row = corrected(session, tmp_path, entries)
+
+    extract_source(session, FakeLLM(WRONG), source, force=True)
+    assert row.extracted["manual"] == entries
+
+    # 官網刪掉引用句時，有引用的 funding_level 會被移除並寫進每日報告；空引用的 short_name 仍保留
+    add_page(session, tmp_path, source, PAGE.replace(GRANT, "Scholars receive a monthly stipend."), "f")
+    extract_source(session, FakeLLM(WRONG), source)
+
+    assert sorted(row.extracted["manual"]) == ["short_name"]
+    assert manual.dropped_since(session, started) == [("Test Global Scholarship", ["補助程度"])]
+
+
+def test_invalid_short_name_or_funding_level_stops_the_whole_batch(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import apply_manual
+
+    _, good = corrected(session, tmp_path, {})
+    other = Scholarship(name="Test other", source_id=good.source_id, key="other", extracted=good.extracted)
+    session.add(other)
+    session.flush()
+    valid = {"short_name": {"value": "PHID", "evidence": [], "at": "2026-12-28"}}
+    backup = tmp_path / "backup.json"
+    bad_cases = (
+        ({"short_name": {"value": "", "evidence": [], "at": "2026-12-28"}}, "short_name：格式不對"),
+        ({"short_name": {"value": "   ", "evidence": [], "at": "2026-12-28"}}, "short_name：格式不對"),
+        ({"funding_level": {"value": "super_full", "evidence": [], "at": "2026-12-28"}}, "funding_level：格式不對"),
+    )
+    for bad, message in bad_cases:
+        file = fixes_file(tmp_path, (good, valid), (other, bad))
+        assert apply_manual.run(session, [file, "--apply", "--backup", str(backup)]) == 1
+        assert message in capsys.readouterr().out
+        assert "manual" not in good.extracted or "short_name" not in good.extracted["manual"]
+        assert not backup.exists()
+
+
+def test_apply_manual_reports_before_after_and_restores_short_name_and_funding_level(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import apply_manual
+
+    _, row = corrected(session, tmp_path, {})
+    first = {
+        "short_name": {"value": "PHID", "evidence": [], "at": "2026-12-28"},
+        "funding_level": {"value": "living", "evidence": [], "at": "2026-12-28"},
+    }
+    assert apply_manual.run(session, [fixes_file(tmp_path, (row, first)), "--apply", "--backup", str(tmp_path / "1.json")]) == 0
+    capsys.readouterr()
+
+    second = {
+        "short_name": {"value": "Public Health in Disasters (PHID)", "evidence": [], "at": "2026-12-28"},
+        "funding_level": {"value": "full_living", "evidence": [], "at": "2026-12-28"},
+    }
+    backup = tmp_path / "2.json"
+    assert apply_manual.run(session, [fixes_file(tmp_path, (row, second)), "--apply", "--backup", str(backup)]) == 0
+    report = capsys.readouterr().out
+    assert '改前："PHID"' in report
+    assert '改後："Public Health in Disasters (PHID)"' in report
+    assert '改前："living"' in report
+    assert '改後："full_living"' in report
+
+    assert apply_manual.run(session, ["--restore", str(backup)]) == 0
+    session.expire_all()
+    assert row.extracted["manual"] == first

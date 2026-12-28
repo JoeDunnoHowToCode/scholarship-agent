@@ -7,9 +7,9 @@ evidence 是空清單代表原文沒有可引用的句子（例如合併重複�
 """
 
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, StrictBool, TypeAdapter
+from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints, TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -42,6 +42,8 @@ OTHER_FIELDS: dict[str, Any] = {
     "official_url": str,
     "duplicate_of": int | None,
     "not_for_taiwan": StrictBool,  # 國籍名單看不出來、但台灣學生不能申請（issue #174，taiwan.py）
+    "short_name": Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)],  # 英文短名（ADR-171）
+    "funding_level": amounts.FundingLevel,  # 補助程度（docs/rebrand-plan.md 段 B）
 }
 # 有自己引用欄位的，引用跟著換成人工附的第一句，網頁上才會顯示對的原文
 QUOTE_FIELDS = {
@@ -183,6 +185,7 @@ LABELS = {
     "name": "名稱", "provider": "提供單位", "offered": "這一屆有沒有開", "nationality": "國籍", "summary": "介紹",
     "award_type": "獎學金類型", "official_url": "官網連結", "duplicate_of": "重複標記", "not_for_taiwan": "台灣學生不能申請", "fields": "領域",
     "language_requirements": "語言要求", "missing_date": "沒有截止日的原因", "next_cycle_note": "下一屆的說明",
+    "short_name": "英文短名", "funding_level": "補助程度",
 }
 
 

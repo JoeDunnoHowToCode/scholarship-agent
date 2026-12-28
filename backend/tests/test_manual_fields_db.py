@@ -429,3 +429,33 @@ def test_invalid_short_name_or_funding_level_stops_the_whole_batch(
         assert message in capsys.readouterr().out
         assert "manual" not in good.extracted or "short_name" not in good.extracted["manual"]
         assert not backup.exists()
+
+
+def test_apply_manual_reports_before_after_and_restores_short_name_and_funding_level(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import apply_manual
+
+    _, row = corrected(session, tmp_path, {})
+    first = {
+        "short_name": {"value": "PHID", "evidence": [], "at": "2026-12-28"},
+        "funding_level": {"value": "living", "evidence": [], "at": "2026-12-28"},
+    }
+    assert apply_manual.run(session, [fixes_file(tmp_path, (row, first)), "--apply", "--backup", str(tmp_path / "1.json")]) == 0
+    capsys.readouterr()
+
+    second = {
+        "short_name": {"value": "Public Health in Disasters (PHID)", "evidence": [], "at": "2026-12-28"},
+        "funding_level": {"value": "full_living", "evidence": [], "at": "2026-12-28"},
+    }
+    backup = tmp_path / "2.json"
+    assert apply_manual.run(session, [fixes_file(tmp_path, (row, second)), "--apply", "--backup", str(backup)]) == 0
+    report = capsys.readouterr().out
+    assert '改前："PHID"' in report
+    assert '改後："Public Health in Disasters (PHID)"' in report
+    assert '改前："living"' in report
+    assert '改後："full_living"' in report
+
+    assert apply_manual.run(session, ["--restore", str(backup)]) == 0
+    session.expire_all()
+    assert row.extracted["manual"] == first

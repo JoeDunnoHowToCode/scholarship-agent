@@ -36,6 +36,8 @@ const show = (row: Row, isAdmin = false) =>
       <BoardingPass row={row} isAdmin={isAdmin} />
     </MemoryRouter>,
   );
+// 卡片上的膠囊標籤，照畫面順序
+const badges = () => [...document.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent);
 const text = () => document.body.textContent ?? "";
 
 beforeEach(() => {
@@ -48,12 +50,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("卡片寫出去哪裡、名稱、學位與機構、金額、截止日與剩幾天", () => {
+test("卡片寫出去哪裡、名稱、學位、機構、金額、截止日與剩幾天", () => {
   show(eiffel);
 
   expect(text()).toContain("台灣 → 法國");
   expect(screen.getByRole("link", { name: "Eiffel Excellence Scholarship" }).getAttribute("href")).toBe("/scholarships/7");
-  expect(text()).toContain("碩士、博士 · Campus France");
+  expect(badges()).toEqual(["碩士", "博士"]);
+  expect(screen.getByRole("heading", { level: 3 }).nextElementSibling?.textContent).toBe("Campus France");
   expect(text()).toContain("每月 €1,200 起");
   expect(text()).toContain("申請截止");
   expect(text()).toContain("2027-01-08");
@@ -122,4 +125,28 @@ test("入學後才能申請的補助與學費折扣在卡片上有標籤；一�
 
   show({ ...eiffel, award_type: null });
   expect(text()).not.toMatch(/入學後才能申請|學費折扣/);
+});
+
+test("適用範圍是膠囊，不寫綁在誰身上；不確定或還沒判斷的不顯示", () => {
+  const tieBadge = (tie: Row["tie"]) => {
+    show({ ...eiffel, degrees: [], tie, tie_owner: "University of Bath" });
+    const found = badges();
+    expect(text()).not.toContain("University of Bath");
+    cleanup();
+    return found;
+  };
+
+  expect([tieBadge("school"), tieBadge("programme"), tieBadge("portable")]).toEqual([["限該校"], ["限該學程"], ["可帶去多所學校"]]);
+  expect([tieBadge("unclear"), tieBadge(null)]).toEqual([[], []]);
+});
+
+test("資料過舊、已封存、入學後才能申請的標籤和學位、適用範圍一起顯示；管理員另外看到待確認", () => {
+  const row: Row = { ...eiffel, tie: "school", stale: true, status: "archived", award_type: "after_enrolment" };
+  const everyone = ["碩士", "博士", "限該校", "入學後才能申請", "最近一次截止日在兩年前，官網可能沒更新", "已封存"];
+  show(row);
+  expect(badges()).toEqual(everyone);
+  cleanup();
+
+  show(row, true);
+  expect(badges()).toEqual([...everyone, "時間待確認"]);
 });

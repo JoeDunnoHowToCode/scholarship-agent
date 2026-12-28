@@ -19,7 +19,14 @@ from app.features.search.api import router as ask_router
 from app.features.search_misses.api import router as search_miss_router
 from app.features.settings.api import router as settings_router
 
-app = FastAPI(title="留學獎學金 Agent")
+# 在 Vercel 公開環境關閉互動式 API 文件與 OpenAPI 網址；本機開發與 python -m app.export_openapi 不受影響
+on_vercel = bool(os.environ.get("VERCEL"))
+app = FastAPI(
+    title="留學獎學金 Agent",
+    docs_url=None if on_vercel else "/docs",
+    redoc_url=None if on_vercel else "/redoc",
+    openapi_url=None if on_vercel else "/openapi.json",
+)
 app.include_router(auth_router)
 app.include_router(profile_router)
 app.include_router(match_router)
@@ -43,4 +50,6 @@ def health() -> dict[str, str]:
 # Vercel 的專案根目錄是 backend/，只認得裡面的檔案，所以那邊建置到 backend/dist（vercel.json），再由 CDN 直接提供
 BACKEND = Path(__file__).resolve().parents[1]
 FRONTEND_DIST = BACKEND / "dist" if os.environ.get("VERCEL") else BACKEND.parent / "frontend" / "dist"
-app.frontend("/", directory=FRONTEND_DIST, check_dir=False)
+# 還沒建置 dist 時不掛靜態檔，避免未命中的路徑（含 Vercel 上已關閉的 /docs）回 500
+if FRONTEND_DIST.is_dir():
+    app.frontend("/", directory=FRONTEND_DIST, check_dir=False)

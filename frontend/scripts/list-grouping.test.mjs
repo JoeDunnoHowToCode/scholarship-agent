@@ -24,7 +24,7 @@ let browser, app, bigApp
 before(async () => {
   bigApp = await serveBuiltApp({
     '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
-    '/api/scholarships': { rows: MANY, scores_outdated: false, semantic: false },
+    '/api/scholarships': { rows: MANY, scores_outdated: false, semantic: false, understood: null, alternatives: [] },
   })
   app = await serveBuiltApp({
     '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
@@ -134,17 +134,62 @@ test('捲到第 30 張、點進詳細頁、按上一頁後，第 30 張還在畫
   await page.close()
 })
 
-test('375、768、1440 寬，淺色與深色，有分組標題與「再顯示」按鈕時都沒有水平捲軸', async () => {
+test('分組標題只在依截止日時出現：補助額度、最新收錄沒有；搜尋時改依截止日會有', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const groups = page.locator('main h2', { hasText: /30 天內截止|3 個月內截止|之後|還沒有截止日/ })
+  const seen = {}
+  for (const query of ['', '?sort=funding', '?sort=newest', '?q=Grant&sort=deadline']) {
+    await page.goto(`${app.url}scholarships${query}`)
+    await page.getByRole('link', { name: 'Grant 01' }).waitFor()
+    seen[query] = await groups.count()
+  }
+  assert.deepEqual(seen, { '': 3, '?sort=funding': 0, '?sort=newest': 0, '?q=Grant&sort=deadline': 3 })
+  await page.close()
+})
+
+// 三種畫面：一般列表、搜尋中（多「相關程度」與「清除」）、篩到 0 筆。同一種配色的六種寬度同時開，省時間
+const WIDTHS = [360, 375, 430, 768, 1280, 1440]
+const VIEWS = ['', '?q=Grant&sort=deadline', '?region=uk']
+async function eachView(check) {
   const problems = []
   for (const colorScheme of ['light', 'dark']) {
-    for (const width of [375, 768, 1440]) {
+    await Promise.all(WIDTHS.map(async (width) => {
       const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme })
-      await page.goto(`${bigApp.url}scholarships`, { waitUntil: 'networkidle' })
-      await page.getByRole('button', { name: '再顯示 20 筆' }).waitFor()
-      const { content, visible } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, visible: document.documentElement.clientWidth }))
-      if (content > visible) problems.push(`${colorScheme} ${width}px：內容寬 ${content}px`)
+      page.setDefaultTimeout(10_000)
+      for (const view of VIEWS) {
+        await page.goto(`${bigApp.url}scholarships${view}`, { waitUntil: 'networkidle' })
+        await page.getByRole('button', { name: '歐洲' }).waitFor()
+        await page.getByRole(...(view === '?region=uk' ? ['link', { name: '資工' }] : ['button', { name: '再顯示 20 筆' }])).waitFor()
+        for (const problem of await check(page, width)) problems.push(`${colorScheme} ${width}px ${view}：${problem}`)
+      }
       await page.close()
-    }
+    }))
   }
+  return problems
+}
+
+test('360、375、430、768、1280、1440 寬，淺色與深色，列表、搜尋中、0 筆時都沒有水平捲軸', async () => {
+  const problems = await eachView(async (page) => {
+    const { content, visible } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, visible: document.documentElement.clientWidth }))
+    return content > visible ? [`內容寬 ${content}px`] : []
+  })
+  assert.deepEqual(problems, [])
+})
+
+test('篩選與排序的按鈕：至少 44px 高、整顆在畫面內、字沒有被切掉', async () => {
+  const problems = await eachView((page, width) => page.evaluate((width) => {
+    const buttons = [...document.querySelectorAll('[role="group"] button')].filter((button) => button.offsetParent)
+    if (buttons.length < 10) return [`只找到 ${buttons.length} 顆按鈕`]
+    return buttons.flatMap((button) => {
+      const box = button.getBoundingClientRect()
+      // 量實際畫出來的字，不是估字數：字的左右要在按鈕的內距裡面
+      const range = document.createRange()
+      range.selectNodeContents(button)
+      const text = range.getBoundingClientRect()
+      const { paddingLeft, paddingRight } = getComputedStyle(button)
+      const fits = text.left >= box.left + parseFloat(paddingLeft) - 1 && text.right <= box.right - parseFloat(paddingRight) + 1
+      return box.height >= 44 && box.left >= 0 && box.right <= width && fits ? [] : [`${button.textContent} 高 ${box.height}、右邊 ${box.right}、字放得下 ${fits}`]
+    })
+  }, width))
   assert.deepEqual(problems, [])
 })

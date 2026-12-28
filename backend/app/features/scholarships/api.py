@@ -48,6 +48,7 @@ from app.features.scholarships import (
     scope,
     search_words,
 )
+from app.features.scholarships.amounts import FundingLevel
 from app.features.scholarships.cycles import is_stale, no_date_sentence
 from app.features.scholarships.listing import card_cycle, list_order
 from app.features.scholarships.models import (
@@ -117,6 +118,9 @@ class ScholarshipRow(BaseModel):
     tie: Literal["portable", "school", "programme", "unclear"] | None = None  # 綁在哪（scope.py）；還沒判斷是 None
     tie_owner: str | None = None  # 綁在誰身上：跟人走＝提供者、綁學校＝學校、綁學程＝學程名
     award_type: AwardType | None = None  # 一般獎學金是 None
+    short_name: str | None = None  # 人工寫的英文短名（ADR-171）；沒有就用 name
+    funding_level: FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
+    listed_at: datetime | None = None  # 收錄時間（sources.created_at）；只有列表有
 
 
 class Understood(BaseModel):
@@ -290,6 +294,8 @@ class ScholarshipDetail(BaseModel):
     tie: Literal["portable", "school", "programme", "unclear"] | None = None
     tie_owner: str | None = None
     award_type: AwardType | None = None
+    short_name: str | None = None  # 人工寫的英文短名（ADR-171）；沒有就用 name
+    funding_level: FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
     siblings: list[SiblingOut] = []  # 綁學程＝同來源、綁學校＝同網域組的其他卡；跟人走、不確定是空的
 
 
@@ -340,20 +346,31 @@ def best_matches(session: Session) -> dict[int, Match]:
 
 
 def keyword_ranking(session: Session, ids: list[int], words: search_words.Understood) -> list[int]:
-    """領域分類要全部符合（#134），剩下的關鍵字比對名稱、提供單位、領域（資料只有幾百筆，不需要全文索引）；
-    名稱裡有的排前面，其他依 id。"""
+    """領域分類要全部符合（#134），剩下的關鍵字比對原名、短名、提供單位、領域（資料只有幾百筆，不需要全文索引）；
+    原名或短名裡有的排前面，其他依 id。"""
     q = words.keywords
     fields_text = func.array_to_string(Scholarship.fields, " ", type_=Text)
-    # q 是空的（只有領域）時每一筆都符合
-    in_name = contains(Scholarship.name, q)
+    short_name = Scholarship.extracted["manual"]["short_name"]["value"].astext
+    # q 是空的（只有領域）時每一筆都符合；短名缺失時為 NULL，coalesce 避免 SQL 三值邏輯影響排序
+    in_name = or_(contains(Scholarship.name, q), func.coalesce(contains(short_name, q), False))
     elsewhere = or_(contains(Scholarship.provider, q), contains(fields_text, q))
     rows = session.execute(
-        select(Scholarship.id, Scholarship.name, Scholarship.fields, in_name.label("in_name"))
+        select(
+            Scholarship.id,
+            Scholarship.name,
+            short_name.label("short_name"),
+            Scholarship.fields,
+            in_name.label("in_name"),
+        )
         .where(Scholarship.id.in_(ids), or_(in_name, elsewhere))
         .order_by(Scholarship.id)
     )
-    # 名稱排前面的條件：關鍵字在名稱裡，而且名稱本身也看得出是這個領域（例如名稱寫 Artificial Intelligence）
-    matched = [(not (row.in_name and has_tags([row.name], words.tags)), row.id) for row in rows if has_tags(row.fields, words.tags)]
+    # 名稱排前面的條件：關鍵字在原名或短名裡，而且原名或短名本身也看得出是這個領域
+    matched = [
+        (not (row.in_name and has_tags([row.name, *([row.short_name] if row.short_name else [])], words.tags)), row.id)
+        for row in rows
+        if has_tags(row.fields, words.tags)
+    ]
     return [scholarship_id for _, scholarship_id in sorted(matched)]
 
 
@@ -424,6 +441,27 @@ def award_type_of(extracted: dict[str, Any]) -> AwardType | None:
     return value if value in get_args(AwardType) else None
 
 
+FUNDING_LEVELS: tuple[FundingLevel, ...] = get_args(FundingLevel)
+
+
+def short_name_of(extracted: dict[str, Any]) -> str | None:
+    """人工寫的英文短名（extracted["manual"]["short_name"]）；沒有或空白回傳 None，前端改用原名。"""
+    value = ((extracted.get("manual") or {}).get("short_name") or {}).get("value")
+    if isinstance(value, str) and (cleaned := value.strip()):
+        return cleaned
+    return None
+
+
+def funding_level_of(extracted: dict[str, Any]) -> FundingLevel:
+    """補助程度：人工值優先，沒有或不認得時由金額清單算出（docs/rebrand-plan.md 段 B）。"""
+    value = ((extracted.get("manual") or {}).get("funding_level") or {}).get("value")
+    if isinstance(value, str):
+        for level in FUNDING_LEVELS:
+            if value == level:
+                return level
+    return amounts.funding_level(amount_items(extracted))
+
+
 def tie_owner(row: Scholarship, programme_name: str | None) -> str | None:
     """卡片小字「綁在誰身上」：綁學程用學程名（來源名稱）；跟人走、綁學校用提供者；不確定不寫（計畫「介面」）。"""
     if row.tie == "programme":
@@ -452,6 +490,8 @@ def card_columns() -> list[ColumnElement[Any]]:
         case((Scholarship.no_date_reason.in_(("not_announced", "month_only")), extracted["windows"])).label("windows"),
         extracted["how_to_apply"].label("how_to_apply"),
         extracted["manual"]["award_type"]["value"].label("award_type"),
+        extracted["manual"]["short_name"]["value"].label("short_name"),
+        extracted["manual"]["funding_level"]["value"].label("funding_level"),
     ]
 
 
@@ -462,7 +502,11 @@ def card_extracted(columns: Any) -> dict[str, Any]:
         "verification": {"amounts": columns.amount_statuses or []},
         "windows": columns.windows or [],
         "how_to_apply": columns.how_to_apply,
-        "manual": {"award_type": {"value": columns.award_type}},
+        "manual": {
+            "award_type": {"value": columns.award_type},
+            "short_name": {"value": columns.short_name},
+            "funding_level": {"value": columns.funding_level},
+        },
     }
 
 
@@ -473,6 +517,7 @@ def to_row(
     workbench: bool = False,
     programme_name: str | None = None,
     extracted: dict[str, Any] | None = None,
+    listed_at: datetime | None = None,
 ) -> ScholarshipRow:
     """extracted：列表只查了需要的部分時傳進來（card_extracted）；沒傳就用整份。"""
     extracted = row.extracted if extracted is None else extracted
@@ -501,6 +546,9 @@ def to_row(
         tie=row.tie,
         tie_owner=tie_owner(row, programme_name),
         award_type=award_type_of(extracted),
+        short_name=short_name_of(extracted),
+        funding_level=funding_level_of(extracted),
+        listed_at=listed_at,
     )
 
 
@@ -650,14 +698,20 @@ def list_scholarships(
         Scholarship.status, Scholarship.no_date_reason, Scholarship.official_url, Scholarship.source_id, Scholarship.tie,
         raiseload=True,
     )
-    results = session.execute(query.add_columns(*card_columns()).options(needed, selectinload(Scholarship.cycles)))
+    results = session.execute(
+        query.join(Source, Scholarship.source_id == Source.id)
+        .add_columns(*card_columns(), Source.created_at.label("listed_at"))
+        .options(needed, selectinload(Scholarship.cycles))
+    )
     found: dict[int, Scholarship] = {}
     extracts: dict[int, dict[str, Any]] = {}
+    listed_at_by_id: dict[int, datetime] = {}
     for result in results:
         row = result.Scholarship
         if has_tags(row.fields, words.tags if words else []):
             found[row.id] = row
             extracts[row.id] = card_extracted(result)
+            listed_at_by_id[row.id] = result.listed_at
     best = best_matches(session) if is_admin else {}
     today = datetime.now(TAIPEI).date()
     now = datetime.now(UTC)
@@ -680,13 +734,15 @@ def list_scholarships(
                    seen.get(found[scholarship_id].source_id or 0),
                    scholarship_id in unseen_ids, workbench=is_admin,
                    programme_name=programmes.get(found[scholarship_id].source_id or 0),
-                   extracted=extracts[scholarship_id])
+                   extracted=extracts[scholarship_id],
+                   listed_at=listed_at_by_id[scholarship_id])
             for scholarship_id in ranked
         ]
     else:
         rows = [
             to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids,
-                   workbench=is_admin, programme_name=programmes.get(row.source_id or 0), extracted=extracts[row.id])
+                   workbench=is_admin, programme_name=programmes.get(row.source_id or 0), extracted=extracts[row.id],
+                   listed_at=listed_at_by_id[row.id])
             for row in found.values()
         ]
         if is_admin:
@@ -936,6 +992,8 @@ def read_scholarship(
         tie=row.tie,
         tie_owner=tie_owner(row, programme_names(session, [row]).get(row.source_id or 0)),
         award_type=award_type_of(extracted),
+        short_name=short_name_of(extracted),
+        funding_level=funding_level_of(extracted),
         siblings=siblings_of(session, row, hidden),
     )
 

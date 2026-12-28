@@ -48,9 +48,10 @@ function daysLeft(row: Row): number | null {
   const deadline = parseDeadline(row.deadline_line);
   return deadline?.left ? daysBetween(taipeiDate(new Date()), deadline.date) : null;
 }
+const SOON = 30; // 幾天內算快截止：分組標題與快速篩選共用
 function deadlineGroup(days: number | null): string {
   if (days === null) return "還沒有截止日";
-  if (days <= 30) return "30 天內截止";
+  if (days <= SOON) return "30 天內截止";
   return days <= 90 ? "3 個月內截止" : "之後";
 }
 
@@ -92,6 +93,7 @@ type Filters = {
   archived: boolean;
   tie: string;
   full: boolean; // 快速篩選：全額含生活費
+  soon: boolean; // 快速篩選：30 天內截止
   sort: string; // 排序的代號（SORTS）；空字串是預設
 };
 
@@ -107,6 +109,7 @@ const PARAM_NAMES: Record<keyof Filters, string> = {
   archived: "archived",
   tie: "tie",
   full: "full",
+  soon: "soon",
   sort: "sort",
 };
 
@@ -121,6 +124,7 @@ function filtersFrom(params: URLSearchParams): Filters {
     archived: params.get("archived") === "1",
     tie: params.get("tie") ?? "",
     full: params.get("full") === "1",
+    soon: params.get("soon") === "1",
     sort: params.get("sort") ?? "",
   };
 }
@@ -214,7 +218,9 @@ export default function ScholarshipList() {
     newest: (a, b) => listedDay(b).localeCompare(listedDay(a)) || compareDeadline(a, b),
   };
   // 快速篩選在前端篩，不多打 API；筆數、分組、分批顯示都用篩過的
-  const found = (list.data?.rows ?? []).filter((row) => !filters.full || row.funding_level === "full_living");
+  const found = (list.data?.rows ?? []).filter(
+    (row) => (!filters.full || row.funding_level === "full_living") && (!filters.soon || (days.get(row.id) ?? Infinity) <= SOON),
+  );
   const rows = [...found].sort(comparers[sort]);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
   // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始。
@@ -283,6 +289,9 @@ export default function ScholarshipList() {
             ))}
             <Chip pressed={filters.full} onClick={() => update({ full: !filters.full })}>
               全額含生活費
+            </Chip>
+            <Chip pressed={filters.soon} onClick={() => update({ soon: !filters.soon })}>
+              30 天內截止
             </Chip>
             {/* 手機上國家、日期、已封存、可以用在哪裡收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
             <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">

@@ -54,6 +54,15 @@ function deadlineGroup(days: number | null): string {
   return days <= 90 ? "3 個月內截止" : "之後";
 }
 
+// 排序（issue #187）：網址的 sort= 用左邊的代號
+const SORTS = { fit: "依適合度", deadline: "即將截止" } as const;
+type Sort = keyof typeof SORTS;
+
+// 目前能用的排序；第一個是預設，預設不寫進網址。「依適合度」要有評分，只有管理員有
+function sortsFor(isAdmin: boolean): Sort[] {
+  return isAdmin ? ["fit", "deadline"] : ["deadline"];
+}
+
 // 一次多顯示幾張卡（issue #113）：後端一次給全部，前端分批畫，手機頁面不會一打開就十萬像素高
 const PAGE = 20;
 
@@ -75,7 +84,7 @@ type Filters = {
   before: string;
   archived: boolean;
   tie: string;
-  sort: string; // 管理員的排序：空字串是依適合度（預設），"deadline" 是依截止日
+  sort: string; // 排序的代號（SORTS）；空字串是預設
 };
 
 
@@ -154,7 +163,11 @@ export default function ScholarshipList() {
   });
   const countryItems = [{ value: ALL, label: "所有國家" }, ...countriesOf(everything.data?.rows ?? [])];
   // replace：改篩選不多留一筆瀏覽紀錄，上一頁直接回到上一個頁面
-  const update = (change: Partial<Filters>) => setParams(paramsFrom({ ...filters, ...change }), { replace: true });
+  const update = (change: Partial<Filters>) => {
+    const next = { ...filters, ...change };
+    if (next.sort === sortsFor(isAdmin)[0]) next.sort = "";
+    setParams(paramsFrom(next), { replace: true });
+  };
   // 後端從搜尋字認出國家、學位時（#112），把它們搬到網址的篩選上，搜尋字只留剩下的字：
   // 例如 ?q=德國碩士 → ?country=DE&degree=master。篩選列就會顯示「德國」「碩士」，訪客看得到、也能自己取消。
   // 首頁的搜尋也是轉到 ?q=，所以兩邊行為一樣；以前分享出去的 ?q= 連結也照樣能用
@@ -172,22 +185,23 @@ export default function ScholarshipList() {
     update({ q: draft.trim() });
   };
   const searching = filters.q !== "";
-  const byDeadline = isAdmin && filters.sort === "deadline";
+  // 看不懂、或目前不能用的 sort 當成預設
+  const sorts = sortsFor(isAdmin);
+  const sort = sorts.find((name) => name === filters.sort) ?? sorts[0];
   // 僅管理員、未搜尋、依適合度時照分組排；搜尋時維持後端順序（sort 是穩定排序，同組裡維持後端的分數順序）
-  const showGroups = isAdmin && !searching && !byDeadline;
-  // 其他沒有搜尋的時候（訪客、管理員依截止日）依剩幾天分組，剩越少越前面；同一天再比 next_deadline
-  const byDays = !searching && !showGroups;
+  const showGroups = !searching && sort === "fit";
+  // 依截止日時依剩幾天分組
+  const byDays = !searching && sort === "deadline";
   const days = new Map((list.data?.rows ?? []).map((row) => [row.id, daysLeft(row)]));
-  const rows = showGroups
-    ? [...(list.data?.rows ?? [])].sort((a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)))
-    : byDays
-      ? [...(list.data?.rows ?? [])].sort(
-          (a, b) => (days.get(a.id) ?? Infinity) - (days.get(b.id) ?? Infinity) || (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"),
-        )
-      : byDeadline
-      ? // 截止日近的在前；沒有還能申請的截止日的排最後
-        [...(list.data?.rows ?? [])].sort((a, b) => (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"))
-      : (list.data?.rows ?? []);
+  // 剩越少越前面，沒有「剩 N 天」的在後；同一天再比 next_deadline
+  const compareDeadline = (a: Row, b: Row) =>
+    (days.get(a.id) ?? Infinity) - (days.get(b.id) ?? Infinity) || (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999");
+  const comparers: Record<Sort, (a: Row, b: Row) => number> = {
+    fit: (a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)),
+    deadline: compareDeadline,
+  };
+  const found = list.data?.rows ?? [];
+  const rows = searching ? found : [...found].sort(comparers[sort]);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
   // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始。
   // 也存進 sessionStorage：點進詳細頁時這一頁會被拆掉，按上一頁回來先把張數恢復，瀏覽器才捲得回原位
@@ -258,17 +272,14 @@ export default function ScholarshipList() {
               {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
             </Chip>
           </div>
-          {isAdmin && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="排序">
-              <span className="text-sm text-muted-foreground">排序</span>
-              <Chip pressed={!byDeadline} onClick={() => update({ sort: "" })}>
-                依適合度
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="排序">
+            <span className="text-sm text-muted-foreground">排序</span>
+            {sorts.map((name) => (
+              <Chip key={name} pressed={sort === name} onClick={() => update({ sort: name })}>
+                {SORTS[name]}
               </Chip>
-              <Chip pressed={byDeadline} onClick={() => update({ sort: "deadline" })}>
-                依截止日
-              </Chip>
-            </div>
-          )}
+            ))}
+          </div>
         </div>
         {/* 第二排：國家、截止日範圍、已封存、可以用在哪裡 */}
         <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
@@ -410,7 +421,7 @@ export default function ScholarshipList() {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-5">
         {visible.map((row, index) => (
           <div key={row.id} className="contents">
-            {/* 沒有搜尋時，分組換了就寫一個分組標題（管理員依適合度、其他依截止日）；管理員的適合度分組在其他時候改在卡片上標 */}
+            {/* 沒有搜尋時，分組換了就寫一個分組標題（管理員依適合度，或依截止日）；管理員的適合度分組在其他時候改在卡片上標 */}
             {groupOf && (index === 0 || groupOf(rows[index - 1]) !== groupOf(row)) && (
               <h2 className="col-span-full pt-3 font-heading text-lg font-bold">
                 {groupOf(row)}

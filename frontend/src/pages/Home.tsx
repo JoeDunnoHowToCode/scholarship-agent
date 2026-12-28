@@ -52,13 +52,14 @@ export default function Home() {
           </h1>
           <div className="w-full max-w-[560px] space-y-3">
             <form onSubmit={search} className="pointer-events-auto flex h-15 w-full items-center gap-2 rounded-full bg-primary-foreground pr-2 pl-6 has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-route">
+              {/* 輸入框為空（顯示提示字）時隱藏原生清除鈕，避免預留寬度切掉 360px 手機提示字；輸入文字後清除鈕照常顯示 */}
               <input
                 type="search"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 aria-label="搜尋獎學金"
                 placeholder={isPhone ? "輸入國家、科系或英文校名" : "輸入國家、科系或英文校名（例：德國、資工）"}
-                className="min-w-0 flex-1 self-stretch bg-transparent text-base text-primary outline-none placeholder:text-sm placeholder:text-primary/70 sm:placeholder:text-base"
+                className="min-w-0 flex-1 self-stretch bg-transparent text-base text-primary outline-none placeholder:text-sm placeholder:text-primary/70 sm:placeholder:text-base [&:placeholder-shown::-webkit-search-cancel-button]:hidden"
               />
               <Button type="submit" className="shrink-0 focus-visible:ring-primary">
                 找獎學金

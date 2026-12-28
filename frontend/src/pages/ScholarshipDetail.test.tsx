@@ -280,3 +280,20 @@ test("摘要卡的補助文字和卡片一樣；沒有金額時寫金額請看�
   await openDetail({ funding_level: "unknown", amount_headline: null });
   expect(summary().getByText("金額請看官網")).toBeTruthy();
 });
+
+test("有短名時 h1 與分頁標題用短名，下面列完整原名；沒有短名或和原名相同時不重複", async () => {
+  const name = "Eiffel Excellence Scholarship Programme of the French Ministry";
+  await openDetail({ name, short_name: "Eiffel Excellence" });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Eiffel Excellence");
+  expect(document.title.startsWith("Eiffel Excellence · ")).toBe(true);
+  expect(screen.getByText(name)).toBeTruthy();
+  cleanup();
+
+  for (const short_name of [name, null]) {
+    await openDetail({ name, short_name });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(name);
+    expect(document.title.startsWith(`${name} · `)).toBe(true);
+    expect(screen.getAllByText(name, { selector: "header *" })).toHaveLength(1);
+    cleanup();
+  }
+});

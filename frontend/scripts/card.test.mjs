@@ -23,11 +23,21 @@ const ROWS = [
   row({ id: 2, name: LONG_NAME, stale: true, award_type: 'after_enrolment', funding_level: 'living', amount_headline: null }),
 ]
 
+// 詳細頁的資料：和列表第 2 筆同一筆（最長的名稱），另外有短名，所以頁首會同時有短名與完整原名
+const DETAIL = {
+  ...ROWS[1], short_name: 'Verylong Grant', fields: [], coverage: null, amount: null, amounts: [], language_requirements: null, other_eligibility: null,
+  how_to_apply: 'separate', how_to_apply_evidence: null, how_to_apply_check: null, nationality_groups: [], nationality_scope: 'all', nationalities: [],
+  nationality_conditions: null, nationality_evidence: null, nationality_check: null, degrees_evidence: null, degrees_check: null,
+  official_url: 'https://www.example.org/apply', last_verified_at: null, categories: [], cycles: [], summary: [], offered: 'unclear', offered_evidence: null,
+  next_cycle_note: null, next_cycle_evidence: null, other_dates: [], requirements: [], scores: [], changes: [], siblings: [],
+}
+
 let browser, app
 before(async () => {
   app = await serveBuiltApp({
     '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
     '/api/scholarships': { rows: ROWS, scores_outdated: false, semantic: false, understood: null, alternatives: [] },
+    '/api/scholarships/2': DETAIL,
   })
   browser = await chromium.launch({ channel: 'chrome' })
 })
@@ -173,5 +183,49 @@ test('複製鈕至少 44×44px、有名稱，用鍵盤 Tab 到就能按', async 
   await page.waitForFunction(() => window.copied.length > 0, null, { timeout: 3000 })
   assert.deepEqual(await page.evaluate(() => window.copied), [`${app.url}scholarships/1`])
   assert.equal(new URL(page.url()).pathname, '/scholarships')
+  await page.close()
+})
+
+test('帶篩選的列表 → 詳細頁 → 回列表，網址與篩選都還在', async () => {
+  const page = await openList({}, 'scholarships?open=0&degree=master')
+  const listUrl = page.url()
+  const master = page.getByRole('button', { name: '碩士', exact: true })
+  assert.equal(await master.getAttribute('aria-pressed'), 'true')
+  await page.locator('main article').nth(1).getByRole('link').click()
+  await page.getByRole('heading', { level: 1, name: 'Verylong Grant' }).waitFor()
+  await page.getByRole('link', { name: /回列表/ }).click()
+  await page.locator('main article').first().waitFor()
+  assert.equal(page.url(), listUrl)
+  assert.equal(await master.getAttribute('aria-pressed'), 'true')
+  await page.close()
+})
+
+test('六種寬度、淺色與深色，列表與詳細頁都沒有水平捲軸', async () => {
+  const problems = []
+  for (const colorScheme of ['light', 'dark']) {
+    for (const path of ['scholarships', 'scholarships/2']) {
+      const page = await browser.newPage({ colorScheme })
+      await page.goto(`${app.url}${path}`, { waitUntil: 'networkidle' })
+      await page.getByRole('button', { name: /複製連結/ }).first().waitFor() // 內容出來了才量
+      for (const width of [360, 375, 430, 768, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        const { content, visible } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, visible: document.documentElement.clientWidth }))
+        if (content > visible) problems.push(`${colorScheme} ${path} ${width}px：內容寬 ${content}px`)
+      }
+      await page.close()
+    }
+  }
+  assert.deepEqual(problems, [])
+})
+
+test('詳細頁按下複製後，按鈕留在原位，不會被「已複製」推走', async () => {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
+  await page.goto(`${app.url}scholarships/2`, { waitUntil: 'networkidle' })
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } }))
+  const button = page.getByRole('button', { name: /複製連結/ })
+  const before = (await button.boundingBox()).x
+  await button.click()
+  await page.getByRole('status').filter({ hasText: '已複製' }).waitFor()
+  assert.equal((await button.boundingBox()).x, before)
   await page.close()
 })

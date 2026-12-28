@@ -197,6 +197,34 @@ test("地區按鈕由資料產生：沒有英國的資料就不出現；一次�
   expect(currentUrl()).toBe("/scholarships");
 });
 
+test("快速篩選、學位、搜尋取交集，「共 N 筆」是篩過的數字；條件都從網址讀回來，清除後全部拿掉", async () => {
+  const uk = { countries: [{ code: "GB", name: "英國" }] };
+  const calls = fakeBackend({
+    "/api/auth/me": visitor,
+    "/api/scholarships": listOf(
+      closing("Late Match", 20, { ...uk, funding_level: "full_living", listed_at: "2026-11-08T02:00:00Z" }),
+      closing("New Match", 25, { ...uk, funding_level: "full_living", listed_at: "2026-12-25T02:00:00Z" }),
+      closing("Not Full", 5, uk),
+      closing("Not Soon", 60, { ...uk, funding_level: "full_living" }),
+      closing("Not UK", 5, { funding_level: "full_living" }),
+    ),
+  });
+  // 帶著網址打開＝重新整理
+  await openApp("/scholarships?q=grant&degree=master&full=1&soon=1&region=uk&sort=newest");
+
+  await screen.findByRole("link", { name: "New Match" });
+  expect(cardNames()).toEqual(["New Match", "Late Match"]);
+  expect(screen.getByText(/共 2 筆/)).toBeTruthy();
+  expect(calls).toContain("/api/scholarships?q=grant&degree=master&open_only=true"); // 搜尋與學位由後端篩
+  for (const name of ["全額含生活費", "30 天內截止", "英國", "碩士", "最新收錄"]) {
+    expect((await screen.findByRole("button", { name })).getAttribute("aria-pressed")).toBe("true");
+  }
+
+  await userEvent.click(screen.getByRole("button", { name: /清除.*篩選/ }));
+  await waitFor(() => expect(currentUrl()).toBe("/scholarships"));
+  await waitFor(() => expect(cardNames()).toHaveLength(5));
+});
+
 test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");

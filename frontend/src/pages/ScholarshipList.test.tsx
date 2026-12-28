@@ -161,6 +161,19 @@ test("「全額含生活費」只留學費全免又有生活費的，不含只�
   expect(currentUrl()).toBe("/scholarships?full=1");
 });
 
+test("「30 天內截止」：今天與第 30 天算，第 31 天、已截止、沒有截止日的不算", async () => {
+  fakeBackend({
+    "/api/auth/me": visitor,
+    "/api/scholarships": listOf(closing("Ended", -1), closing("Today", 0), closing("Day 30", 30), closing("Day 31", 31), closing("No Date", null)),
+  });
+  await openApp("/scholarships");
+  await screen.findByRole("link", { name: "Day 31" });
+  await userEvent.click(screen.getByRole("button", { name: "30 天內截止" }));
+
+  expect(cardNames()).toEqual(["Today", "Day 30"]);
+  expect(currentUrl()).toBe("/scholarships?soon=1");
+});
+
 test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");

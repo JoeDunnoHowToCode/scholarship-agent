@@ -111,8 +111,8 @@ export default function ScholarshipDetail() {
     section?.focus({ preventScroll: true });
   }, [loaded, target, location.key]);
 
-  // 分頁標題用獎學金原名稱；還在讀或讀不到時先寫「獎學金」
-  const pageTitle = <title>{`${detail.data ? detail.data.name : "獎學金"} · Find Scholarship`}</title>;
+  // 分頁標題用短名，沒有短名就用原名；還在讀或讀不到時先寫「獎學金」
+  const pageTitle = <title>{`${detail.data ? (detail.data.short_name ?? detail.data.name) : "獎學金"} · Find Scholarship`}</title>;
   if (auth.isLoading || detail.isPending)
     return (
       <>
@@ -129,13 +129,16 @@ export default function ScholarshipDetail() {
       </Alert>
     );
   const d = detail.data;
+  const title = d.short_name ?? d.name;
   return (
     <div className="space-y-6">
       {pageTitle}
       <BackToList />
       <header className="space-y-3">
         <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>
-        <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black wrap-anywhere">{d.name}</h1>
+        <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black wrap-anywhere">{title}</h1>
+        {/* 短名是我們寫的，完整原名要列出來，才能拿去官網對照 */}
+        {title !== d.name && <p className="wrap-anywhere">{d.name}</p>}
         {d.provider && <p className="text-muted-foreground">{d.provider}</p>}
         {/* empty:hidden：一個標籤都沒有時，不留一條空白 */}
         <div className="flex flex-wrap gap-2 empty:hidden">

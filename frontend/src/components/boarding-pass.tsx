@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import type { Schemas } from "@/api/client";
 import { ScholarshipBadges } from "@/components/scholarship-badges";
 import { Badge } from "@/components/ui/badge";
+import { fundingText } from "@/lib/funding";
 import { CHECK_NAMES, nameOf } from "@/lib/labels";
 import { destination, parseDeadline } from "@/lib/trip";
 
@@ -33,6 +34,7 @@ function Stub({ row }: { row: Row }) {
 // 管理員多看到適合度、待確認或不符合的項目、有沒有未讀的變更；groupLabel 是搜尋時標出的時間分組。
 export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: boolean; groupLabel?: string }) {
   const navigate = useNavigate();
+  const funding = fundingText(row);
   const flags = [
     ...row.unclear.map((check) => `${nameOf(CHECK_NAMES, check)}待確認`),
     ...row.failed.map((check) => `${nameOf(CHECK_NAMES, check)}不符合`),
@@ -54,7 +56,10 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
           </Link>
         </h3>
         {row.provider && <p className="text-sm text-muted-foreground">{row.provider}</p>}
-        {row.amount_headline && <p className="pt-1 text-[22px] leading-tight font-bold text-brand-text">{row.amount_headline}</p>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+          <p className="text-[22px] leading-tight font-bold text-brand-text">{funding.main}</p>
+          {funding.tag && <Badge variant="secondary">{funding.tag}</Badge>}
+        </div>
         {/* empty:hidden：一個標籤都沒有時，不留一條空白 */}
         <div className="flex flex-wrap gap-2 pt-1 empty:hidden">
           {groupLabel && <Badge variant="secondary">{groupLabel}</Badge>}

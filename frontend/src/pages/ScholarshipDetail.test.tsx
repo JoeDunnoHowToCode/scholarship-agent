@@ -269,3 +269,14 @@ test("膠囊和卡片一樣：學位、適用範圍、類型、資料過舊、�
   expect(headerBadges()).toEqual(["碩士", "限該學程", "學費折扣", "最近一次截止日在兩年前，官網可能沒更新", "已封存"]);
   expect(document.body.textContent).not.toContain("Global MINDS");
 });
+
+test("摘要卡的補助文字和卡片一樣；沒有金額時寫金額請看官網", async () => {
+  await openDetail({ funding_level: "full_living", amount_headline: "每月 1,400 EUR" });
+  const summary = () => within(screen.getByRole("region", { name: "重點" }));
+  expect(summary().getByText("每月 1,400 EUR")).toBeTruthy();
+  expect(summary().getByText("全額含生活費")).toBeTruthy();
+  cleanup();
+
+  await openDetail({ funding_level: "unknown", amount_headline: null });
+  expect(summary().getByText("金額請看官網")).toBeTruthy();
+});

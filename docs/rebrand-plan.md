@@ -205,7 +205,7 @@ A、C、D 的測試用假的後端，不碰資料庫；要看真的畫面時，�
 - [ ] 頁尾有品牌名，也保留台灣時間那句 -> verify: `cd frontend && npx vitest run src/App.test.tsx`
 - [ ] 共用元件、地圖、點陣與配色的檔案沒有改 -> verify: `git diff --exit-code origin/main -- frontend/src/index.css frontend/src/components/chip.tsx frontend/src/components/ui frontend/src/components/route-map.tsx frontend/src/components/dot-grid.tsx`
 - [ ] `MASTER.md` 第 1 節的標語、第 3 節的首頁大標字級跟著改 -> verify: `grep -nE "別等存夠錢|84px" design-system/scholarship-agent/MASTER.md`
-- [ ] 六種寬度、淺色與深色的截圖 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址> && node scripts/screenshot-gallery.mjs --pr <PR編號>`
+- [ ] 1280 與 375 寬、淺色與深色的截圖（工具只拍這兩種寬度，其他四種由上面的版面測試檢查） -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址> && node scripts/screenshot-gallery.mjs --pr <PR編號>`
 - [ ] 前端全套 -> verify: `cd frontend && npm run build && npm test && npm run test:scripts`
 
 檢查變更（寫進 A 的 issue）：
@@ -253,7 +253,7 @@ A、C、D 的測試用假的後端，不碰資料庫；要看真的畫面時，�
 - [ ] 360、375、430、768、1280、1440 寬，淺色與深色，列表與內頁都沒有水平捲軸 -> verify: `cd frontend && npm run build && node --test scripts/card.test.mjs`
 - [ ] 共用元件、地圖、點陣與配色的檔案沒有改 -> verify: `git diff --exit-code origin/main -- frontend/src/index.css frontend/src/components/chip.tsx frontend/src/components/ui frontend/src/components/route-map.tsx frontend/src/components/dot-grid.tsx`
 - [ ] `MASTER.md`「登機證卡片」那一列寫到膠囊、署名、複製鈕 -> verify: `grep -nE "登機證卡片.*膠囊.*署名.*複製" design-system/scholarship-agent/MASTER.md`
-- [ ] 六種寬度、淺色與深色的截圖 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址> && node scripts/screenshot-gallery.mjs --pr <PR編號>`
+- [ ] 1280 與 375 寬、淺色與深色的截圖（工具只拍這兩種寬度，其他四種由上面的版面測試檢查） -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址> && node scripts/screenshot-gallery.mjs --pr <PR編號>`
 - [ ] 前端全套 -> verify: `cd frontend && npm run build && npm test && npm run test:scripts`
 
 檢查變更（寫進 C 的 issue）：
@@ -278,7 +278,7 @@ A、C、D 的測試用假的後端，不碰資料庫；要看真的畫面時，�
 - [ ] 360、375、430、768、1280、1440 寬，淺色與深色，列表頁都沒有水平捲軸 -> verify: `cd frontend && npm run build && node --test scripts/list-grouping.test.mjs`
 - [ ] 手機寬度時，新的按鈕至少 44px 高 -> verify: `cd frontend && npm run build && node --test scripts/list-grouping.test.mjs`
 - [ ] 首頁、共用元件、地圖、點陣與配色的檔案沒有改 -> verify: `git diff --exit-code origin/main -- frontend/src/pages/Home.tsx frontend/src/index.css frontend/src/components/chip.tsx frontend/src/components/ui frontend/src/components/route-map.tsx frontend/src/components/dot-grid.tsx`
-- [ ] 六種寬度、淺色與深色的截圖 -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址> && node scripts/screenshot-gallery.mjs --pr <PR編號>`
+- [ ] 1280 與 375 寬、淺色與深色的截圖（工具只拍這兩種寬度，其他四種由上面的版面測試檢查） -> verify: `cd frontend && node scripts/screenshot.mjs --pr <PR編號> <網址> && node scripts/screenshot-gallery.mjs --pr <PR編號>`
 - [ ] 前端全套 -> verify: `cd frontend && npm run build && npm test && npm run test:scripts`
 
 檢查變更（寫進 D 的 issue），都在 `ScholarshipList.test.tsx`：

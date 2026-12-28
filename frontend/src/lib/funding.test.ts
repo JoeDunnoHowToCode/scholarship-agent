@@ -24,3 +24,10 @@ test("沒有金額數字：一定有字，而且「100%」不和「全免」重�
   expect(show("tuition_full", "學費減免 100%")).toBe("學費全免");
   expect(show("unknown", null)).toBe("金額請看官網");
 });
+
+test("部分減免保留百分比與「第一年」；人工標成部分減免、沒有任何數字時請人看官網", () => {
+  expect(show("partial", "學費減免 50%")).toBe("部分學費減免（50%）");
+  expect(show("partial", "第一年學費減免 50%")).toBe("部分學費減免（第一年 50%）");
+  expect(show("partial", "學費減免 50–100%")).toBe("部分學費減免（50–100%）");
+  expect(show("partial", null)).toBe("部分學費減免，金額請看官網");
+});

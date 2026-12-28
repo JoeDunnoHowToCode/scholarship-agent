@@ -91,6 +91,7 @@ type Filters = {
   before: string;
   archived: boolean;
   tie: string;
+  full: boolean; // 快速篩選：全額含生活費
   sort: string; // 排序的代號（SORTS）；空字串是預設
 };
 
@@ -105,6 +106,7 @@ const PARAM_NAMES: Record<keyof Filters, string> = {
   before: "before",
   archived: "archived",
   tie: "tie",
+  full: "full",
   sort: "sort",
 };
 
@@ -118,6 +120,7 @@ function filtersFrom(params: URLSearchParams): Filters {
     before: params.get("before") ?? "",
     archived: params.get("archived") === "1",
     tie: params.get("tie") ?? "",
+    full: params.get("full") === "1",
     sort: params.get("sort") ?? "",
   };
 }
@@ -210,7 +213,8 @@ export default function ScholarshipList() {
     funding: (a, b) => FUNDING_RANK[a.funding_level] - FUNDING_RANK[b.funding_level] || compareDeadline(a, b),
     newest: (a, b) => listedDay(b).localeCompare(listedDay(a)) || compareDeadline(a, b),
   };
-  const found = list.data?.rows ?? [];
+  // 快速篩選在前端篩，不多打 API；筆數、分組、分批顯示都用篩過的
+  const found = (list.data?.rows ?? []).filter((row) => !filters.full || row.funding_level === "full_living");
   const rows = [...found].sort(comparers[sort]);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
   // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始。
@@ -277,6 +281,9 @@ export default function ScholarshipList() {
                 {label}
               </Chip>
             ))}
+            <Chip pressed={filters.full} onClick={() => update({ full: !filters.full })}>
+              全額含生活費
+            </Chip>
             {/* 手機上國家、日期、已封存、可以用在哪裡收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
             <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">
               {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
@@ -363,7 +370,7 @@ export default function ScholarshipList() {
       {list.data && (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-muted-foreground">
-            共 {list.data.rows.length} 筆
+            共 {rows.length} 筆
             {/* 搜尋字被認成領域分類（issue #134，例如 AI → 人工智慧）：沒有對應的篩選按鈕，用文字說明只列了什麼 */}
             {searching && understood && understood.tags.length > 0 && `，只列${understood.tags.map((tag) => `「${tag}」`).join("加")}領域的獎學金`}
             {sort === "relevance" && (list.data.semantic ? "，依和搜尋字的相關程度排序" : "，依關鍵字相關程度排序")}

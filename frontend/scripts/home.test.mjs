@@ -385,14 +385,36 @@ test('暫停鈕在 375、768、1440 寬都不和搜尋框、標題、導覽列�
   }
 })
 
-test('首頁大圖不再有標題下方的說明句，TPE → EUROPE、標題、搜尋框都還在', async () => {
+test('首頁只有一個 h1、大標上方有航線標示、大標下方沒有說明句、有搜尋框', async () => {
   const page = await openHome()
   const hero = await page.evaluate(() => {
     const section = document.querySelector('section')
-    return { text: section.innerText, h1: !!section.querySelector('h1'), form: !!section.querySelector('form') }
+    const headings = section.querySelectorAll('h1')
+    const h1 = headings[0]
+    const eyebrow = h1?.previousElementSibling
+    const form = section.querySelector('form')
+    const between = []
+    let node = h1?.nextElementSibling
+    while (node && node !== form && !node.contains(form)) {
+      between.push(node.tagName)
+      node = node.nextElementSibling
+    }
+    return {
+      text: section.innerText,
+      h1Count: headings.length,
+      h1Text: h1?.textContent?.trim() ?? '',
+      eyebrowTag: eyebrow?.tagName ?? '',
+      eyebrowText: eyebrow?.textContent?.trim() ?? '',
+      betweenTags: between,
+      hasForm: !!form,
+    }
   })
-  assert.ok(hero.text.includes('TPE → EUROPE'))
-  assert.ok(hero.h1 && hero.form)
+  assert.equal(hero.h1Count, 1)
+  assert.ok(hero.h1Text.length > 0)
+  assert.equal(hero.eyebrowTag, 'P')
+  assert.ok(hero.eyebrowText.length > 0)
+  assert.ok(!hero.betweenTags.includes('P'), '大標下方不該有說明句')
+  assert.ok(hero.hasForm)
   assert.ok(!hero.text.includes('整理歐洲的留學獎學金'), '大圖裡還有說明句')
   await page.close()
 })
@@ -498,5 +520,67 @@ test('360 寬時導覽列的站名、副標、連結不重疊，導覽列仍是 
     assert.deepEqual(result.clashes, [], `${label}：導覽列元素重疊`)
   }
 })
+
+test('375、1280、1440 寬，大標是兩行，在逗號後換行', async () => {
+  for (const width of [375, 1280, 1440]) {
+    const page = await openHome({ viewport: { width, height: 900 } })
+    const result = await page.evaluate(() => {
+      const h1 = document.querySelector('section h1')
+      const textNodes = [...h1.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0)
+      const linesOf = (node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return [...range.getClientRects()].map((rect) => Math.round(rect.top))
+      }
+      const perNode = textNodes.map((node) => ({ text: node.textContent.trim(), tops: [...new Set(linesOf(node))] }))
+      const allTops = [...new Set(perNode.flatMap((entry) => entry.tops))]
+      return {
+        fontSize: parseFloat(getComputedStyle(h1).fontSize),
+        perNode,
+        lineCount: allTops.length,
+      }
+    })
+    await page.close()
+    assert.equal(result.perNode.length, 2, `${width}px：大標應由兩段文字組成（中間換行），實際：${JSON.stringify(result.perNode)}`)
+    assert.ok(result.perNode[0].text.endsWith('，'), `${width}px：第一行應在逗號後換行，實際：${result.perNode[0].text}`)
+    assert.equal(result.perNode[0].tops.length, 1, `${width}px：第一段不該再自動折行`)
+    assert.equal(result.perNode[1].tops.length, 1, `${width}px：第二段不該再自動折行`)
+    assert.ok(result.perNode[1].tops[0] > result.perNode[0].tops[0], `${width}px：第二行應在第一行下方`)
+    assert.equal(result.lineCount, 2, `${width}px：大標應該是兩行，實際 ${result.lineCount} 行`)
+    if (width >= 1280) {
+      assert.equal(result.fontSize, 84, `${width}px：大標字級上限應為 84px，實際 ${result.fontSize}px`)
+    }
+  }
+})
+
+test('360、375、430、768、1024、1280、1440 寬，大標和它上方的小字不蓋住任何城市名與城市點', async () => {
+  for (const width of [360, 375, 430, 768, 1024, 1280, 1440]) {
+    const page = await openHome({ viewport: { width, height: 900 } })
+    const overlaps = await page.evaluate(() => {
+      const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      const h1 = document.querySelector('section h1')
+      const eyebrow = h1.previousElementSibling
+      const svg = [...document.querySelectorAll('section svg.route-map')].find((el) => el.checkVisibility())
+      const targets = [
+        ...[...svg.querySelectorAll('text')].map((el) => [`城市名 ${el.textContent}`, el.getBoundingClientRect()]),
+        ...[...svg.querySelectorAll('circle:not([data-route])')].map((el, idx) => [`城市點 #${idx + 1}`, el.getBoundingClientRect()]),
+      ]
+      const sources = [
+        ['大標', h1.getBoundingClientRect()],
+        ['上方小字', eyebrow.getBoundingClientRect()],
+      ]
+      const found = []
+      for (const [srcName, srcBox] of sources) {
+        for (const [dstName, dstBox] of targets) {
+          if (hits(srcBox, dstBox)) found.push(`${srcName} 蓋到 ${dstName}`)
+        }
+      }
+      return found
+    })
+    await page.close()
+    assert.deepEqual(overlaps, [], `${width}px：${overlaps.join('、')}`)
+  }
+})
+
 
 

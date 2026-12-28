@@ -43,3 +43,26 @@ test("按下後複製這一筆的完整網址，不觸發卡片換頁；提示�
   act(() => vi.advanceTimersByTime(2000));
   expect(message()).toBe("");
 });
+
+test("剪貼簿功能不能用（沒有，或被瀏覽器拒絕）時，改用舊方法複製同一個網址", async () => {
+  for (const clipboard of [undefined, () => Promise.reject(new Error("NotAllowed"))]) {
+    fakeClipboard(clipboard);
+    // 舊方法是複製「目前選取的文字」，所以記下按下當時選到什麼
+    const selected: string[] = [];
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: () => {
+        const field = document.activeElement as HTMLTextAreaElement;
+        selected.push(field.value.slice(field.selectionStart, field.selectionEnd));
+        return true;
+      },
+    });
+    await pressCopy();
+
+    expect(selected).toEqual([`${window.location.origin}/scholarships/7`]);
+    expect(message()).toBe("已複製");
+    expect(document.querySelector("textarea")).toBeNull(); // 用完要拿掉
+    expect(document.activeElement).toBe(screen.getByRole("button")); // 鍵盤焦點回到按鈕
+    cleanup();
+  }
+});

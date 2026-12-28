@@ -117,6 +117,8 @@ class ScholarshipRow(BaseModel):
     tie: Literal["portable", "school", "programme", "unclear"] | None = None  # 綁在哪（scope.py）；還沒判斷是 None
     tie_owner: str | None = None  # 綁在誰身上：跟人走＝提供者、綁學校＝學校、綁學程＝學程名
     award_type: AwardType | None = None  # 一般獎學金是 None
+    short_name: str | None = None  # 人工寫的英文短名（ADR-171）；沒有就用 name
+    funding_level: amounts.FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
 
 
 class Understood(BaseModel):
@@ -290,6 +292,8 @@ class ScholarshipDetail(BaseModel):
     tie: Literal["portable", "school", "programme", "unclear"] | None = None
     tie_owner: str | None = None
     award_type: AwardType | None = None
+    short_name: str | None = None  # 人工寫的英文短名（ADR-171）；沒有就用 name
+    funding_level: amounts.FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
     siblings: list[SiblingOut] = []  # 綁學程＝同來源、綁學校＝同網域組的其他卡；跟人走、不確定是空的
 
 
@@ -424,6 +428,27 @@ def award_type_of(extracted: dict[str, Any]) -> AwardType | None:
     return value if value in get_args(AwardType) else None
 
 
+FUNDING_LEVELS: tuple[amounts.FundingLevel, ...] = get_args(amounts.FundingLevel)
+
+
+def short_name_of(extracted: dict[str, Any]) -> str | None:
+    """人工寫的英文短名（extracted["manual"]["short_name"]）；沒有或空白回傳 None，前端改用原名。"""
+    value = ((extracted.get("manual") or {}).get("short_name") or {}).get("value")
+    if isinstance(value, str) and (cleaned := value.strip()):
+        return cleaned
+    return None
+
+
+def funding_level_of(extracted: dict[str, Any]) -> amounts.FundingLevel:
+    """補助程度：人工值優先，沒有或不認得時由金額清單算出（docs/rebrand-plan.md 段 B）。"""
+    value = ((extracted.get("manual") or {}).get("funding_level") or {}).get("value")
+    if isinstance(value, str):
+        for level in FUNDING_LEVELS:
+            if value == level:
+                return level
+    return amounts.funding_level(amount_items(extracted))
+
+
 def tie_owner(row: Scholarship, programme_name: str | None) -> str | None:
     """卡片小字「綁在誰身上」：綁學程用學程名（來源名稱）；跟人走、綁學校用提供者；不確定不寫（計畫「介面」）。"""
     if row.tie == "programme":
@@ -452,6 +477,8 @@ def card_columns() -> list[ColumnElement[Any]]:
         case((Scholarship.no_date_reason.in_(("not_announced", "month_only")), extracted["windows"])).label("windows"),
         extracted["how_to_apply"].label("how_to_apply"),
         extracted["manual"]["award_type"]["value"].label("award_type"),
+        extracted["manual"]["short_name"]["value"].label("short_name"),
+        extracted["manual"]["funding_level"]["value"].label("funding_level"),
     ]
 
 
@@ -462,7 +489,11 @@ def card_extracted(columns: Any) -> dict[str, Any]:
         "verification": {"amounts": columns.amount_statuses or []},
         "windows": columns.windows or [],
         "how_to_apply": columns.how_to_apply,
-        "manual": {"award_type": {"value": columns.award_type}},
+        "manual": {
+            "award_type": {"value": columns.award_type},
+            "short_name": {"value": columns.short_name},
+            "funding_level": {"value": columns.funding_level},
+        },
     }
 
 
@@ -501,6 +532,8 @@ def to_row(
         tie=row.tie,
         tie_owner=tie_owner(row, programme_name),
         award_type=award_type_of(extracted),
+        short_name=short_name_of(extracted),
+        funding_level=funding_level_of(extracted),
     )
 
 
@@ -936,6 +969,8 @@ def read_scholarship(
         tie=row.tie,
         tie_owner=tie_owner(row, programme_names(session, [row]).get(row.source_id or 0)),
         award_type=award_type_of(extracted),
+        short_name=short_name_of(extracted),
+        funding_level=funding_level_of(extracted),
         siblings=siblings_of(session, row, hidden),
     )
 

@@ -67,6 +67,27 @@ test("訪客預設依截止日排序，沒有截止日與已截止的在後；�
   expect(screen.queryByRole("button", { name: "依適合度" })).toBeNull();
 });
 
+test("補助額度：依等級排，兩種有生活費的同級，同級依截止日", async () => {
+  fakeBackend({
+    "/api/auth/me": visitor,
+    "/api/scholarships": listOf(
+      closing("Unknown", 1, { funding_level: "unknown" }),
+      closing("Partial", 2, { funding_level: "partial" }),
+      closing("Amount", 3, { funding_level: "amount" }),
+      closing("Tuition", 4, { funding_level: "tuition_full" }),
+      closing("Full Living No Date", null, { funding_level: "full_living" }),
+      closing("Full Living", 60, { funding_level: "full_living" }),
+      closing("Living", 50, { funding_level: "living" }),
+    ),
+  });
+  await openApp("/scholarships");
+  await screen.findByRole("link", { name: "Living" });
+  await userEvent.click(screen.getByRole("button", { name: "補助額度" }));
+
+  expect(cardNames()).toEqual(["Living", "Full Living", "Full Living No Date", "Tuition", "Amount", "Partial", "Unknown"]);
+  expect(currentUrl()).toBe("/scholarships?sort=funding");
+});
+
 test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");

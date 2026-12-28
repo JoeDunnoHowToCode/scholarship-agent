@@ -129,6 +129,25 @@ test("有搜尋字時多「相關程度」而且是預設，也可以改用別�
   expect(cardNames()).toEqual(["Soon", "Best Match"]);
 });
 
+test("網址的 sort：舊的 deadline 能用，看不懂或目前不能用的當成預設", async () => {
+  const first = closing("Fits", 60, { group: "pass", score: 90 });
+  const second = closing("Weak", 5, { group: "pass", score: 60 });
+  fakeBackend({ "/api/auth/me": owner, "/api/scholarships": listOf(first, second) });
+  await openApp("/scholarships?sort=deadline");
+  await screen.findByRole("link", { name: "Weak" });
+  expect(cardNames()).toEqual(["Weak", "Fits"]);
+
+  // 沒搜尋時沒有「相關程度」；管理員的預設是依適合度，照適合度的分組顯示
+  for (const sort of ["relevance", "toString"]) {
+    cleanup();
+    await openApp(`/scholarships?sort=${sort}`);
+    await screen.findByRole("link", { name: "Fits" });
+    expect(chosenSort()).toBe("依適合度");
+    expect(cardNames()).toEqual(["Fits", "Weak"]);
+    expect(screen.getByRole("heading", { level: 2, name: /還能申請/ })).toBeTruthy();
+  }
+});
+
 test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");

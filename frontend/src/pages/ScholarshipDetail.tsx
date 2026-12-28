@@ -13,6 +13,7 @@ import { Quote } from "@/components/quote";
 import { ScholarshipBadges } from "@/components/scholarship-badges";
 import { SectionCard } from "@/components/section-card";
 import { useAuth } from "@/lib/auth";
+import { fundingText } from "@/lib/funding";
 import {
   AMOUNT_KIND_NAMES,
   AMOUNT_MISMATCH,
@@ -389,10 +390,18 @@ function BackToList() {
 // 摘要卡（ADR-158）：左邊是金額、截止、怎麼申請；右邊（登機證的票根）是下一步「前往官方網站」
 function Summary({ detail, isAdmin }: { detail: Detail; isAdmin: boolean }) {
   const deadline = parseDeadline(detail.deadline_line);
+  const funding = fundingText(detail);
   return (
     <section aria-label="重點" className="flex flex-col gap-5 rounded-2xl bg-card p-6 sm:flex-row sm:items-center sm:gap-6">
       <dl className="grid min-w-0 flex-1 gap-5 sm:grid-cols-3">
-        <Highlight label="金額">{detail.amount_headline ?? "原文沒寫"}</Highlight>
+        <Highlight label="金額">
+          {funding.main}
+          {funding.tag && (
+            <Badge variant="secondary" className="mt-1 flex">
+              {funding.tag}
+            </Badge>
+          )}
+        </Highlight>
         <Highlight label={deadline?.label ?? "申請截止"}>
           {deadline ? (
             <>

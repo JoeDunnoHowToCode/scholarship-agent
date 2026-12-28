@@ -55,12 +55,13 @@ function deadlineGroup(days: number | null): string {
 }
 
 // 排序（issue #187）：網址的 sort= 用左邊的代號
-const SORTS = { fit: "依適合度", deadline: "即將截止", funding: "補助額度", newest: "最新收錄" } as const;
+const SORTS = { relevance: "相關程度", fit: "依適合度", deadline: "即將截止", funding: "補助額度", newest: "最新收錄" } as const;
 type Sort = keyof typeof SORTS;
 
-// 目前能用的排序；第一個是預設，預設不寫進網址。「依適合度」要有評分，只有管理員有
-function sortsFor(isAdmin: boolean): Sort[] {
-  return [...(isAdmin ? (["fit"] as const) : []), "deadline", "funding", "newest"];
+// 目前能用的排序；第一個是預設，預設不寫進網址。「相關程度」有搜尋字才有；
+// 「依適合度」要有評分，只有管理員沒搜尋時有
+function sortsFor(isAdmin: boolean, searching: boolean): Sort[] {
+  return [...(searching ? (["relevance"] as const) : isAdmin ? (["fit"] as const) : []), "deadline", "funding", "newest"];
 }
 
 // 補助額度由高到低；全額含生活費和只有生活費同級。不比金額大小：每月、總額、第一年不能直接比
@@ -171,7 +172,7 @@ export default function ScholarshipList() {
   // replace：改篩選不多留一筆瀏覽紀錄，上一頁直接回到上一個頁面
   const update = (change: Partial<Filters>) => {
     const next = { ...filters, ...change };
-    if (next.sort === sortsFor(isAdmin)[0]) next.sort = "";
+    if (next.sort === sortsFor(isAdmin, next.q !== "")[0]) next.sort = "";
     setParams(paramsFrom(next), { replace: true });
   };
   // 後端從搜尋字認出國家、學位時（#112），把它們搬到網址的篩選上，搜尋字只留剩下的字：
@@ -192,24 +193,25 @@ export default function ScholarshipList() {
   };
   const searching = filters.q !== "";
   // 看不懂、或目前不能用的 sort 當成預設
-  const sorts = sortsFor(isAdmin);
+  const sorts = sortsFor(isAdmin, searching);
   const sort = sorts.find((name) => name === filters.sort) ?? sorts[0];
-  // 僅管理員、未搜尋、依適合度時照分組排；搜尋時維持後端順序（sort 是穩定排序，同組裡維持後端的分數順序）
-  const showGroups = !searching && sort === "fit";
+  // 管理員依適合度時照分組排（sort 是穩定排序，同組裡維持後端的分數順序）
+  const showGroups = sort === "fit";
   // 依截止日時依剩幾天分組
-  const byDays = !searching && sort === "deadline";
+  const byDays = sort === "deadline";
   const days = new Map((list.data?.rows ?? []).map((row) => [row.id, daysLeft(row)]));
   // 剩越少越前面，沒有「剩 N 天」的在後；同一天再比 next_deadline
   const compareDeadline = (a: Row, b: Row) =>
     (days.get(a.id) ?? Infinity) - (days.get(b.id) ?? Infinity) || (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999");
   const comparers: Record<Sort, (a: Row, b: Row) => number> = {
+    relevance: () => 0, // 維持後端給的順序
     fit: (a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)),
     deadline: compareDeadline,
     funding: (a, b) => FUNDING_RANK[a.funding_level] - FUNDING_RANK[b.funding_level] || compareDeadline(a, b),
     newest: (a, b) => listedDay(b).localeCompare(listedDay(a)) || compareDeadline(a, b),
   };
   const found = list.data?.rows ?? [];
-  const rows = searching ? found : [...found].sort(comparers[sort]);
+  const rows = [...found].sort(comparers[sort]);
   // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
   // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始。
   // 也存進 sessionStorage：點進詳細頁時這一頁會被拆掉，按上一頁回來先把張數恢復，瀏覽器才捲得回原位
@@ -364,10 +366,8 @@ export default function ScholarshipList() {
             共 {list.data.rows.length} 筆
             {/* 搜尋字被認成領域分類（issue #134，例如 AI → 人工智慧）：沒有對應的篩選按鈕，用文字說明只列了什麼 */}
             {searching && understood && understood.tags.length > 0 && `，只列${understood.tags.map((tag) => `「${tag}」`).join("加")}領域的獎學金`}
-            {searching &&
-              (list.data.semantic
-                ? "，依和搜尋字的相關程度排序（語意搜尋最多取 30 筆）"
-                : "，依關鍵字相關程度排序")}
+            {sort === "relevance" && (list.data.semantic ? "，依和搜尋字的相關程度排序" : "，依關鍵字相關程度排序")}
+            {searching && list.data.semantic && "（語意搜尋最多取 30 筆）"}
           </p>
           {/* 有任何篩選或搜尋時，一鍵回到全部（UI 計畫 C2） */}
           {params.size > 0 && list.data.rows.length > 0 && (
@@ -429,7 +429,7 @@ export default function ScholarshipList() {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-5">
         {visible.map((row, index) => (
           <div key={row.id} className="contents">
-            {/* 沒有搜尋時，分組換了就寫一個分組標題（管理員依適合度，或依截止日）；管理員的適合度分組在其他時候改在卡片上標 */}
+            {/* 分組換了就寫一個分組標題（管理員依適合度，或依截止日）；管理員的適合度分組在其他時候改在卡片上標 */}
             {groupOf && (index === 0 || groupOf(rows[index - 1]) !== groupOf(row)) && (
               <h2 className="col-span-full pt-3 font-heading text-lg font-bold">
                 {groupOf(row)}

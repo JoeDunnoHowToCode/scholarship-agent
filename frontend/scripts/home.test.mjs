@@ -641,30 +641,51 @@ test('搜尋框下的小字在 360 寬是一行、對比至少 4.5，各寬度�
   }
 })
 
-test('360 寬時搜尋提示字完整顯示；輸入的字仍是 16px', async () => {
+test('360 寬時搜尋提示字完整顯示；輸入的字仍是 16px；有輸入時清除鈕能用', async () => {
   const phone = await openHome({ viewport: { width: 360, height: 812 } })
-  const phoneInfo = await phone.evaluate(() => {
-    const input = document.querySelector('section input[type="search"]')
-    const inputStyle = getComputedStyle(input)
-    const phStyle = getComputedStyle(input, '::placeholder')
-    const ctx = document.createElement('canvas').getContext('2d')
-    ctx.font = `${phStyle.fontWeight} ${phStyle.fontSize} ${phStyle.fontFamily}`
-    return {
-      placeholder: input.placeholder,
-      inputFontSize: inputStyle.fontSize,
-      phFontSize: phStyle.fontSize,
-      measuredWidth: ctx.measureText(input.placeholder).width,
-      clientWidth: input.clientWidth,
-    }
-  })
-  await phone.close()
-  assert.equal(phoneInfo.placeholder, '輸入國家、科系或英文校名')
-  assert.equal(phoneInfo.inputFontSize, '16px', `輸入字級應該是 16px，實際 ${phoneInfo.inputFontSize}`)
-  assert.equal(phoneInfo.phFontSize, '14px', `手機提示字級應該是 14px，實際 ${phoneInfo.phFontSize}`)
-  assert.ok(
-    phoneInfo.measuredWidth <= phoneInfo.clientWidth,
-    `360px：提示字寬 ${phoneInfo.measuredWidth.toFixed(1)}px 超過輸入框寬 ${phoneInfo.clientWidth}px`,
-  )
+  try {
+    const phoneInfo = await phone.evaluate(async () => {
+      await document.fonts.ready
+      const input = document.querySelector('section input[type="search"]')
+      const inputStyle = getComputedStyle(input)
+      const phStyle = getComputedStyle(input, '::placeholder')
+      // 用隱藏 span 照 ::placeholder 的字體與字距實際排版，避免 canvas 與瀏覽器文字寬度有誤差
+      const span = document.createElement('span')
+      span.textContent = input.placeholder
+      span.style.cssText = `position:fixed;visibility:hidden;white-space:nowrap;font:${phStyle.font};letter-spacing:${phStyle.letterSpacing}`
+      document.body.appendChild(span)
+      const measuredWidth = span.getBoundingClientRect().width
+      span.remove()
+      return {
+        placeholder: input.placeholder,
+        inputFontSize: inputStyle.fontSize,
+        phFontSize: phStyle.fontSize,
+        measuredWidth,
+        // ::placeholder 的實際排版寬度會扣掉 ::-webkit-search-cancel-button 預留空間，比 clientWidth 準
+        placeholderBoxWidth: parseFloat(phStyle.width),
+      }
+    })
+    assert.equal(phoneInfo.placeholder, '輸入國家、科系或英文校名')
+    assert.equal(phoneInfo.inputFontSize, '16px', `輸入字級應該是 16px，實際 ${phoneInfo.inputFontSize}`)
+    assert.equal(phoneInfo.phFontSize, '14px', `手機提示字級應該是 14px，實際 ${phoneInfo.phFontSize}`)
+    assert.ok(
+      Number.isFinite(phoneInfo.placeholderBoxWidth) && phoneInfo.placeholderBoxWidth > 0,
+      `360px：讀不到 ::placeholder 寬度，實際 ${phoneInfo.placeholderBoxWidth}`,
+    )
+    assert.ok(
+      phoneInfo.measuredWidth <= phoneInfo.placeholderBoxWidth,
+      `360px：提示字寬 ${phoneInfo.measuredWidth.toFixed(1)}px 超過提示字可用寬度 ${phoneInfo.placeholderBoxWidth}px`,
+    )
+
+    // 有輸入內容時，type="search" 的原生清除鈕要照常顯示並可清空
+    const searchInput = phone.locator('section input[type="search"]')
+    await searchInput.fill('德國')
+    const inputBox = await searchInput.boundingBox()
+    await phone.mouse.click(inputBox.x + inputBox.width - 8, inputBox.y + inputBox.height / 2)
+    assert.equal(await searchInput.inputValue(), '', '360px：有輸入內容時按原生清除鈕應該清空搜尋框')
+  } finally {
+    await phone.close()
+  }
 
   const desktop = await openHome({ viewport: { width: 1280, height: 900 } })
   const desktopInfo = await desktop.evaluate(() => {

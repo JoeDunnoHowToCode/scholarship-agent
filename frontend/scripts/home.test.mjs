@@ -396,3 +396,54 @@ test('首頁大圖不再有標題下方的說明句，TPE → EUROPE、標題、
   assert.ok(!hero.text.includes('整理歐洲的留學獎學金'), '大圖裡還有說明句')
   await page.close()
 })
+
+test('首頁外觀基準：搜尋按鈕、大圖底色、大標字體符合設計系統', async () => {
+  for (const scheme of ['light', 'dark']) {
+    const page = await openHome({ colorScheme: scheme, viewport: { width: 1280, height: 900 } })
+    const result = await page.evaluate(() => {
+      const readColor = (value) => {
+        const probe = document.body.appendChild(document.createElement('span'))
+        probe.style.backgroundColor = value
+        const color = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return color
+      }
+      const button = document.querySelector('section form button[type="submit"]')
+      const buttonStyle = getComputedStyle(button)
+      const buttonBox = button.getBoundingClientRect()
+      const hero = document.querySelector('section')
+      const heroStyle = getComputedStyle(hero)
+      const h1Style = getComputedStyle(document.querySelector('section h1'))
+      return {
+        button: {
+          bgMatchesCta: buttonStyle.backgroundColor === readColor('var(--cta)'),
+          colorIsWhite: buttonStyle.color === readColor('#ffffff'),
+          weight: Number(buttonStyle.fontWeight),
+          height: buttonBox.height,
+          radius: parseFloat(buttonStyle.borderTopLeftRadius),
+        },
+        hero: {
+          bgMatchesPrimary: heroStyle.backgroundColor === readColor('var(--primary)'),
+          colorMatchesFg: heroStyle.color === readColor('var(--primary-foreground)'),
+        },
+        h1: {
+          fontFamily: h1Style.fontFamily,
+          fontWeight: h1Style.fontWeight,
+          lineHeightRatio: parseFloat(h1Style.lineHeight) / parseFloat(h1Style.fontSize),
+        },
+      }
+    })
+    await page.close()
+    assert.ok(result.button.bgMatchesCta, `${scheme}：搜尋按鈕底色不是 --cta`)
+    assert.ok(result.button.colorIsWhite, `${scheme}：搜尋按鈕文字不是白色`)
+    assert.ok(result.button.weight >= 700, `${scheme}：搜尋按鈕字重只有 ${result.button.weight}`)
+    assert.ok(result.button.height >= 44, `${scheme}：搜尋按鈕高度只有 ${result.button.height}px`)
+    assert.ok(result.button.radius >= result.button.height / 2, `${scheme}：搜尋按鈕圓角 ${result.button.radius}px 不到高度一半`)
+    assert.ok(result.hero.bgMatchesPrimary, `${scheme}：大圖底色不是 --primary`)
+    assert.ok(result.hero.colorMatchesFg, `${scheme}：大圖字色不是 --primary-foreground`)
+    assert.match(result.h1.fontFamily, /^"?Noto Serif TC"?, .*serif$/, `${scheme}：大標字體不符：${result.h1.fontFamily}`)
+    assert.equal(result.h1.fontWeight, '900', `${scheme}：大標字重不是 900`)
+    assert.ok(Math.abs(result.h1.lineHeightRatio - 1.15) < 0.03, `${scheme}：大標行高比 ${result.h1.lineHeightRatio.toFixed(3)} 偏離 1.15`)
+  }
+})
+

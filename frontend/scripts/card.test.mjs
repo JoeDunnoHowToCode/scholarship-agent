@@ -38,6 +38,7 @@ after(async () => {
 
 async function openList(options = {}, path = 'scholarships') {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, ...options })
+  page.setDefaultTimeout(5000) // 找不到東西時早點失敗，不要等預設的 30 秒
   await page.goto(`${app.url}${path}`, { waitUntil: 'networkidle' })
   await page.locator('main article').first().waitFor()
   return page
@@ -99,4 +100,78 @@ test('很長的名稱完整畫出來：沒有省略號、最後一個字看得�
     assert.deepEqual(problems, [], `${width}px`)
     await page.close()
   }
+})
+
+// 量卡片裡每一段字實際畫在哪裡：超出卡片、或兩段字疊在一起，就列出來
+const layoutProblems = (card) =>
+  card.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const inside = (rect) => rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom
+    const pieces = []
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(walker.currentNode)
+      for (const rect of range.getClientRects()) pieces.push({ text: walker.currentNode.textContent, node: walker.currentNode, rect })
+    }
+    const button = element.querySelector('button')
+    if (button) pieces.push({ text: '複製鈕', node: button, rect: button.getBoundingClientRect() })
+    const found = pieces.filter(({ rect }) => !inside(rect)).map(({ text }) => `超出卡片：${text}`)
+    pieces.forEach((a, index) => {
+      for (const b of pieces.slice(index + 1)) {
+        const wide = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left)
+        const high = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top)
+        if (a.node !== b.node && wide > 1 && high > 1) found.push(`疊在一起：${a.text}｜${b.text}`)
+      }
+    })
+    return found
+  })
+
+test('路線、標題、補助、截止日、倒數、署名、複製鈕都在同一張卡裡，提示出現時也不互相蓋住', async () => {
+  for (const width of [360, 640, 1280]) {
+    const page = await openList({ viewport: { width, height: 900 } })
+    const card = page.locator('main article').first()
+    const texts = await card.innerText()
+    for (const part of ['台灣 → 法國', 'Sample Grant', '每月 1,400 EUR', taipeiDay(20), '剩 20 天']) assert.ok(texts.includes(part), `${width}px 卡片少了 ${part}`)
+    const signature = card.locator('[data-slot="signature"]')
+    assert.equal(await signature.count(), 1, '卡片沒有署名')
+    assert.ok((await signature.innerText()).trim().length > 0, '署名是空的')
+    assert.equal(await signature.evaluate((item) => getComputedStyle(item).fontSize), '12px')
+    for (const each of await page.locator('main article').all()) assert.deepEqual(await layoutProblems(each), [], `${width}px`)
+
+    // 成功與失敗的提示都要放得下
+    for (const works of [true, false]) {
+      await page.evaluate((works) => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: works ? { writeText: async () => {} } : undefined })
+        document.execCommand = () => false
+      }, works)
+      await card.getByRole('status').filter({ hasText: /^$/ }).waitFor({ state: 'attached' }) // 等上一個提示消失
+      await card.getByRole('button').click()
+      await card.getByRole('status').filter({ hasText: works ? '已複製' : '複製失敗' }).waitFor()
+      assert.deepEqual(await layoutProblems(card), [], `${width}px 提示${works ? '成功' : '失敗'}`)
+    }
+    assert.equal(new URL(page.url()).pathname, '/scholarships') // 按複製沒有換頁
+    await page.close()
+  }
+})
+
+test('複製鈕至少 44×44px、有名稱，用鍵盤 Tab 到就能按', async () => {
+  const page = await openList({ viewport: { width: 375, height: 812 } })
+  await page.evaluate(() => {
+    window.copied = []
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => window.copied.push(text) } })
+  })
+  const button = page.locator('main article').first().getByRole('button', { name: /複製.*Sample Grant/ })
+  assert.equal(await button.count(), 1, '卡片沒有複製鈕')
+  const { width, height } = await button.boundingBox()
+  assert.ok(width >= 44 && height >= 44, `複製鈕是 ${width}×${height}px`)
+  // 從卡片的標題連結往後按一次 Tab，就是同一張卡的複製鈕
+  await page.getByRole('link', { name: 'Sample Grant' }).focus()
+  await page.keyboard.press('Tab')
+  assert.ok(await button.evaluate((item) => item === document.activeElement), 'Tab 沒有停在複製鈕')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.copied.length > 0, null, { timeout: 3000 })
+  assert.deepEqual(await page.evaluate(() => window.copied), [`${app.url}scholarships/1`])
+  assert.equal(new URL(page.url()).pathname, '/scholarships')
+  await page.close()
 })

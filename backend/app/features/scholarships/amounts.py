@@ -3,7 +3,7 @@
 import math
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Literal
 
 import pycountry
 
@@ -256,3 +256,25 @@ def with_amounts(
         "verification": {**extracted["verification"], "amounts": statuses},
         "meta": {**extracted["meta"], "prompts": prompts},
     }
+
+
+# 補助程度六種分類（docs/rebrand-plan.md 段 B）
+FundingLevel = Literal["full_living", "living", "tuition_full", "amount", "partial", "unknown"]
+
+
+def funding_level(items: list[dict[str, Any]]) -> FundingLevel:
+    """由金額清單判斷補助程度；由上往下回傳第一個符合的分類。"""
+    has_living = any(item["kind"] == "living_allowance" and item.get("value") is not None for item in items)
+    tuition = [item for item in items if item["kind"] == "tuition_coverage"]
+    clear_full_tuition = any(item.get("percent") == 100 for item in tuition)
+    if has_living:
+        return "full_living" if clear_full_tuition else "living"
+    if clear_full_tuition:
+        return "tuition_full"
+    shown = best_amount(items)
+    if shown is None:
+        return "unknown"
+    if "%" in shown or "–" in shown:
+        return "partial"
+    return "amount"
+

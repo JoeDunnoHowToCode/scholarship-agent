@@ -6,6 +6,7 @@ import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { NotFound } from "@/components/not-found";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { useAuth } from "@/lib/auth";
+import { siteTitle } from "@/lib/site";
 import About from "@/pages/About";
 import Ask from "@/pages/Ask";
 import Home from "@/pages/Home";
@@ -27,12 +28,12 @@ function ScrollToTop() {
   return null;
 }
 
-// 分頁標題「<頁面名稱> · Find Scholarship」（沒給名稱就只有站名）。React 19 會把元件裡的 <title> 搬到 <head>，
+// 分頁標題由 siteTitle() 統一產生（首頁顯示完整標題，其他頁顯示「<頁面名稱> · 站名」）。React 19 會把元件裡的 <title> 搬到 <head>，
 // 而且會沿用 index.html 原本那個，不會多出第二個；換頁時舊的拿掉、新的放上
 function Titled({ name, children }: { name?: string; children: ReactNode }) {
   return (
     <>
-      <title>{name ? `${name} · Find Scholarship` : "Find Scholarship"}</title>
+      <title>{siteTitle(name)}</title>
       {children}
     </>
   );

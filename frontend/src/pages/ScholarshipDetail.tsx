@@ -33,6 +33,7 @@ import {
   taipeiTime,
   verificationNote,
 } from "@/lib/labels";
+import { siteTitle } from "@/lib/site";
 import { destination, parseDeadline, taipeiDate } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 
@@ -111,7 +112,7 @@ export default function ScholarshipDetail() {
   }, [loaded, target, location.key]);
 
   // 分頁標題用獎學金原名稱；還在讀或讀不到時先寫「獎學金」
-  const pageTitle = <title>{`${detail.data ? detail.data.name : "獎學金"} · Find Scholarship`}</title>;
+  const pageTitle = <title>{siteTitle(detail.data ? detail.data.name : "獎學金")}</title>;
   if (auth.isLoading || detail.isPending)
     return (
       <>

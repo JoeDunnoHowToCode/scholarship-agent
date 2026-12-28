@@ -3,7 +3,7 @@ import { Bell, CalendarDays, CircleUserRound, GraduationCap, MessageCircleQuesti
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
-import { ShellFooter } from "@/components/layout/VisitorShell";
+import { ShellFooter, SiteBrand } from "@/components/layout/VisitorShell";
 import { useIsPhone } from "@/lib/use-is-phone";
 
 // 工作台的主要頁面（ADR-157）。isCurrent 判斷「現在是不是在這一頁」：獎學金包含列表與每一筆的詳細頁
@@ -62,9 +62,7 @@ export function WorkspaceShell({ showLogout, onLogout, children }: { showLogout:
     <div className="min-h-screen bg-background text-foreground">
       <header className="bg-primary text-primary-foreground">
         <div className="mx-auto flex h-16 max-w-[1040px] items-center gap-6 px-6">
-          <Link to="/" className="flex h-11 items-center font-heading text-lg font-black whitespace-nowrap">
-            Find Scholarship
-          </Link>
+          <SiteBrand onPrimary />
           {!isPhone && (
             <nav aria-label="主要導覽" className="flex h-full items-stretch gap-6">
               {MAIN_LINKS.map((link) => {

@@ -119,6 +119,7 @@ class ScholarshipRow(BaseModel):
     award_type: AwardType | None = None  # 一般獎學金是 None
     short_name: str | None = None  # 人工寫的英文短名（ADR-171）；沒有就用 name
     funding_level: amounts.FundingLevel  # 補助程度（docs/rebrand-plan.md 段 B）
+    listed_at: datetime | None = None  # 收錄時間（sources.created_at）；只有列表有
 
 
 class Understood(BaseModel):
@@ -504,6 +505,7 @@ def to_row(
     workbench: bool = False,
     programme_name: str | None = None,
     extracted: dict[str, Any] | None = None,
+    listed_at: datetime | None = None,
 ) -> ScholarshipRow:
     """extracted：列表只查了需要的部分時傳進來（card_extracted）；沒傳就用整份。"""
     extracted = row.extracted if extracted is None else extracted
@@ -534,6 +536,7 @@ def to_row(
         award_type=award_type_of(extracted),
         short_name=short_name_of(extracted),
         funding_level=funding_level_of(extracted),
+        listed_at=listed_at,
     )
 
 
@@ -683,14 +686,20 @@ def list_scholarships(
         Scholarship.status, Scholarship.no_date_reason, Scholarship.official_url, Scholarship.source_id, Scholarship.tie,
         raiseload=True,
     )
-    results = session.execute(query.add_columns(*card_columns()).options(needed, selectinload(Scholarship.cycles)))
+    results = session.execute(
+        query.join(Source, Scholarship.source_id == Source.id)
+        .add_columns(*card_columns(), Source.created_at.label("listed_at"))
+        .options(needed, selectinload(Scholarship.cycles))
+    )
     found: dict[int, Scholarship] = {}
     extracts: dict[int, dict[str, Any]] = {}
+    listed_at_by_id: dict[int, datetime] = {}
     for result in results:
         row = result.Scholarship
         if has_tags(row.fields, words.tags if words else []):
             found[row.id] = row
             extracts[row.id] = card_extracted(result)
+            listed_at_by_id[row.id] = result.listed_at
     best = best_matches(session) if is_admin else {}
     today = datetime.now(TAIPEI).date()
     now = datetime.now(UTC)
@@ -713,13 +722,15 @@ def list_scholarships(
                    seen.get(found[scholarship_id].source_id or 0),
                    scholarship_id in unseen_ids, workbench=is_admin,
                    programme_name=programmes.get(found[scholarship_id].source_id or 0),
-                   extracted=extracts[scholarship_id])
+                   extracted=extracts[scholarship_id],
+                   listed_at=listed_at_by_id[scholarship_id])
             for scholarship_id in ranked
         ]
     else:
         rows = [
             to_row(row, best.get(row.id), today, nationality, now, seen.get(row.source_id or 0), row.id in unseen_ids,
-                   workbench=is_admin, programme_name=programmes.get(row.source_id or 0), extracted=extracts[row.id])
+                   workbench=is_admin, programme_name=programmes.get(row.source_id or 0), extracted=extracts[row.id],
+                   listed_at=listed_at_by_id[row.id])
             for row in found.values()
         ]
         if is_admin:

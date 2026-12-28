@@ -7,6 +7,7 @@ import { ScholarshipBadges } from "@/components/scholarship-badges";
 import { Badge } from "@/components/ui/badge";
 import { fundingText } from "@/lib/funding";
 import { CHECK_NAMES, nameOf } from "@/lib/labels";
+import { SITE_NAME } from "@/lib/site";
 import { destination, parseDeadline } from "@/lib/trip";
 
 type Row = Schemas["ScholarshipRow"];
@@ -102,7 +103,7 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
             <CopyLink id={row.id} name={row.short_name ?? row.name} />
           </div>
           <p data-slot="signature" className="shrink-0 text-right text-xs text-muted-foreground">
-            沒錢也要飛
+            {SITE_NAME}
           </p>
         </div>
       </div>

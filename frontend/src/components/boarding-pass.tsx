@@ -54,7 +54,7 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
         <p className="font-mono text-xs font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(row.countries)}</p>
         <h3 className="line-clamp-2 font-heading text-xl leading-snug font-bold">
           <Link to={`/scholarships/${row.id}`} state={{ fromList: true }} onClick={(event) => event.stopPropagation()} className="outline-none">
-            {row.name}
+            {row.short_name ?? row.name}
           </Link>
         </h3>
         <p className="text-sm text-muted-foreground">{[degrees, row.provider].filter(Boolean).join(" · ")}</p>

@@ -148,6 +148,19 @@ test("網址的 sort：舊的 deadline 能用，看不懂或目前不能用的�
   }
 });
 
+test("「全額含生活費」只留學費全免又有生活費的，不含只有生活費的", async () => {
+  fakeBackend({
+    "/api/auth/me": visitor,
+    "/api/scholarships": listOf(closing("Full", 5, { funding_level: "full_living" }), closing("Living Only", 6, { funding_level: "living" }), closing("Tuition Only", 7, { funding_level: "tuition_full" })),
+  });
+  await openApp("/scholarships");
+  await screen.findByRole("link", { name: "Living Only" });
+  await userEvent.click(screen.getByRole("button", { name: "全額含生活費" }));
+
+  expect(cardNames()).toEqual(["Full"]);
+  expect(currentUrl()).toBe("/scholarships?full=1");
+});
+
 test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");

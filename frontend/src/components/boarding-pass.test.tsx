@@ -60,6 +60,17 @@ test("卡片寫出去哪裡、名稱、學位與機構、金額、截止日與�
   expect(text()).toContain("剩 23 天");
 });
 
+test("有短名時標題用短名，沒有時用原名；兩種都連到詳細頁", () => {
+  show({ ...eiffel, short_name: "Eiffel (Master & PhD)" });
+  expect(screen.getByRole("link").textContent).toBe("Eiffel (Master & PhD)");
+  expect(screen.getByRole("link").getAttribute("href")).toBe("/scholarships/7");
+  expect(text()).not.toContain("Eiffel Excellence Scholarship");
+  cleanup();
+
+  show({ ...eiffel, short_name: null });
+  expect(screen.getByRole("link").textContent).toBe("Eiffel Excellence Scholarship");
+});
+
 test("不只一個國家時寫「歐洲多國」", () => {
   show({ ...eiffel, countries: [{ code: "FR", name: "法國" }, { code: "DE", name: "德國" }] });
 

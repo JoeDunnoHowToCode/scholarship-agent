@@ -55,13 +55,16 @@ function deadlineGroup(days: number | null): string {
 }
 
 // 排序（issue #187）：網址的 sort= 用左邊的代號
-const SORTS = { fit: "依適合度", deadline: "即將截止" } as const;
+const SORTS = { fit: "依適合度", deadline: "即將截止", funding: "補助額度" } as const;
 type Sort = keyof typeof SORTS;
 
 // 目前能用的排序；第一個是預設，預設不寫進網址。「依適合度」要有評分，只有管理員有
 function sortsFor(isAdmin: boolean): Sort[] {
-  return isAdmin ? ["fit", "deadline"] : ["deadline"];
+  return [...(isAdmin ? (["fit"] as const) : []), "deadline", "funding"];
 }
+
+// 補助額度由高到低；全額含生活費和只有生活費同級。不比金額大小：每月、總額、第一年不能直接比
+const FUNDING_RANK: Record<Row["funding_level"], number> = { full_living: 0, living: 0, tuition_full: 1, amount: 2, partial: 3, unknown: 4 };
 
 // 一次多顯示幾張卡（issue #113）：後端一次給全部，前端分批畫，手機頁面不會一打開就十萬像素高
 const PAGE = 20;
@@ -199,6 +202,7 @@ export default function ScholarshipList() {
   const comparers: Record<Sort, (a: Row, b: Row) => number> = {
     fit: (a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)),
     deadline: compareDeadline,
+    funding: (a, b) => FUNDING_RANK[a.funding_level] - FUNDING_RANK[b.funding_level] || compareDeadline(a, b),
   };
   const found = list.data?.rows ?? [];
   const rows = searching ? found : [...found].sort(comparers[sort]);

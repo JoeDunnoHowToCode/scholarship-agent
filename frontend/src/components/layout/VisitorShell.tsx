@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 
 import { DotGrid } from "@/components/dot-grid";
+import { SITE_NAME } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -47,5 +48,9 @@ export function VisitorShell({ children }: { children: ReactNode }) {
 
 // 時間一律換成台灣時間顯示；在這裡說一次，不在每個時間後面重複（docs/ui-review-2.md A4）
 export function ShellFooter() {
-  return <footer className="mx-auto max-w-[1040px] px-6 pb-8 text-xs text-muted-foreground">頁面上的時間都是台灣時間。</footer>;
+  return (
+    <footer className="mx-auto max-w-[1040px] px-6 pb-8 text-xs text-muted-foreground">
+      {SITE_NAME} · 頁面上的時間都是台灣時間。
+    </footer>
+  );
 }

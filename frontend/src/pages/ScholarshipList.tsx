@@ -403,7 +403,7 @@ export default function ScholarshipList() {
             {searching && list.data.semantic && "（語意搜尋最多取 30 筆）"}
           </p>
           {/* 有任何篩選或搜尋時，一鍵回到全部（UI 計畫 C2） */}
-          {params.size > 0 && list.data.rows.length > 0 && (
+          {params.size > 0 && rows.length > 0 && (
             <Button
               variant="outline"
               size="sm"
@@ -417,9 +417,9 @@ export default function ScholarshipList() {
           )}
         </div>
       )}
-      {list.data?.rows.length === 0 && (
+      {list.data && rows.length === 0 && (
         <div className="space-y-3 rounded-2xl bg-card p-8 text-center">
-          <h2 className="font-heading text-xl font-bold">沒有符合條件的獎學金</h2>
+          <h2 className="font-heading text-xl font-bold">這條航線暫時沒人出錢，換個關鍵字試試？</h2>
           <p className="text-sm text-muted-foreground">放寬篩選條件，或換一個搜尋字再試一次。</p>
           {/* 搜不到時的出路（#112）：好幾個條件加起來才 0 筆，列出每個條件單獨有幾筆；不然給幾個搜尋例子 */}
           {list.data.alternatives.length > 0 ? (
@@ -450,7 +450,7 @@ export default function ScholarshipList() {
                 setParams({}, { replace: true });
               }}
             >
-              清除所有篩選
+              清除篩選條件
             </Button>
           )}
         </div>

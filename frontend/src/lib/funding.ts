@@ -13,5 +13,10 @@ export function fundingText({ funding_level: level, amount_headline: headline }:
   if (money) return { main: money, tag: label };
   if (label) return { main: label, tag: null };
   if (level === "living") return { main: "有生活津貼，金額請看官網", tag: null };
+  if (level === "partial") {
+    // 「第一年學費減免 50%」→「第一年 50%」
+    const cut = headline?.replace("學費減免", "").trim().replace(/^第一年\s*/, "第一年 ");
+    return { main: cut ? `部分學費減免（${cut}）` : "部分學費減免，金額請看官網", tag: null };
+  }
   return { main: headline ?? "金額請看官網", tag: null };
 }

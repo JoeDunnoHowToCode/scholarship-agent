@@ -174,6 +174,29 @@ test("「30 天內截止」：今天與第 30 天算，第 31 天、已截止、
   expect(currentUrl()).toBe("/scholarships?soon=1");
 });
 
+test("地區按鈕由資料產生：沒有英國的資料就不出現；一次選一個、再按一次取消", async () => {
+  const uk = { code: "GB", name: "英國" };
+  const france = { code: "FR", name: "法國" };
+  fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(closing("Paris Grant", 5, { countries: [france] })) });
+  await openApp("/scholarships");
+  expect(await screen.findByRole("button", { name: "歐洲" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "英國" })).toBeNull();
+
+  cleanup();
+  fakeBackend({
+    "/api/auth/me": visitor,
+    "/api/scholarships": listOf(closing("Paris Grant", 5, { countries: [france] }), closing("London Grant", 6, { countries: [uk] }), closing("Nowhere Grant", 7, { countries: [] })),
+  });
+  await openApp("/scholarships");
+  await userEvent.click(await screen.findByRole("button", { name: "英國" }));
+  expect(cardNames()).toEqual(["London Grant"]);
+  await userEvent.click(screen.getByRole("button", { name: "歐洲" }));
+  expect(cardNames()).toEqual(["Paris Grant"]);
+  expect(currentUrl()).toBe("/scholarships?region=europe");
+  await userEvent.click(screen.getByRole("button", { name: "歐洲" }));
+  expect(currentUrl()).toBe("/scholarships");
+});
+
 test("沒有符合的獎學金時有說明", async () => {
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf() });
   await openApp("/scholarships?degree=phd");

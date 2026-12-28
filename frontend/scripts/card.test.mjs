@@ -79,3 +79,24 @@ test('卡片外觀：卡片底色、細邊框、圓角、沒有陰影；票根�
     }
   }
 })
+
+test('很長的名稱完整畫出來：沒有省略號、最後一個字看得到、不超出卡片', async () => {
+  for (const width of [360, 1280]) {
+    const page = await openList({ viewport: { width, height: 900 } })
+    const problems = await page.locator('main article', { hasText: '(END)' }).evaluate((card) => {
+      const title = card.querySelector('h3')
+      const box = card.getBoundingClientRect()
+      const found = []
+      if (title.scrollHeight > title.clientHeight + 1) found.push(`標題內容高 ${title.scrollHeight}px，只畫出 ${title.clientHeight}px`)
+      // 量每一行字實際的位置，不是量外框
+      const range = document.createRange()
+      range.selectNodeContents(title)
+      for (const line of range.getClientRects()) {
+        if (line.right > box.right || line.left < box.left) found.push(`有一行超出卡片：${line.left}～${line.right}`)
+      }
+      return found
+    })
+    assert.deepEqual(problems, [], `${width}px`)
+    await page.close()
+  }
+})

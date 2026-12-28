@@ -28,6 +28,12 @@ async function openDetail(change: Partial<Detail>, who = visitor, url = "/schola
   return calls;
 }
 
+// 名稱那一區的膠囊標籤，照畫面順序
+const headerBadges = () => {
+  const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+  return [...header.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent);
+};
+
 test("頁首寫去哪裡、名稱、機構與學位；摘要卡寫金額、截止日、怎麼申請、官方網站、上次核對日期", async () => {
   await openDetail({
     name: "Sample Excellence Scholarship",
@@ -41,7 +47,8 @@ test("頁首寫去哪裡、名稱、機構與學位；摘要卡寫金額、截�
 
   expect(screen.getByRole("heading", { level: 1, name: "Sample Excellence Scholarship" })).toBeTruthy();
   expect(screen.getByText("台灣 → 法國")).toBeTruthy();
-  expect(screen.getByText(/範例機構 · 碩士、博士/)).toBeTruthy();
+  expect(headerBadges()).toEqual(["碩士", "博士"]);
+  expect(screen.getByText("範例機構")).toBeTruthy();
 
   const summary = within(screen.getByRole("region", { name: "重點" }));
   expect(summary.getByText("每月 €1,200 起")).toBeTruthy();
@@ -255,4 +262,10 @@ test("獎學金已截止、只剩自費生的申請期時，申請時間先寫�
   });
   const time = within(screen.getByRole("region", { name: "申請時間" }));
   expect(time.getByText("這一屆已截止")).toBeTruthy();
+});
+
+test("膠囊和卡片一樣：學位、適用範圍、類型、資料過舊、已封存；不寫綁在誰身上", async () => {
+  await openDetail({ tie: "programme", tie_owner: "Global MINDS", award_type: "discount", stale: true, status: "archived" });
+  expect(headerBadges()).toEqual(["碩士", "限該學程", "學費折扣", "最近一次截止日在兩年前，官網可能沒更新", "已封存"]);
+  expect(document.body.textContent).not.toContain("Global MINDS");
 });

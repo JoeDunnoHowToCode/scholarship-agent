@@ -2,14 +2,12 @@ import { Bell } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
 import type { Schemas } from "@/api/client";
+import { ScholarshipBadges } from "@/components/scholarship-badges";
 import { Badge } from "@/components/ui/badge";
-import { AWARD_TYPE_NAMES, CHECK_NAMES, DEGREE_LABELS, nameOf } from "@/lib/labels";
+import { CHECK_NAMES, nameOf } from "@/lib/labels";
 import { destination, parseDeadline } from "@/lib/trip";
 
 type Row = Schemas["ScholarshipRow"];
-
-// 這筆獎學金可以用在哪裡（API 的 tie）；unclear 和還沒判斷的不在這裡，卡片就不顯示
-const TIE_LABELS: Record<string, string> = { portable: "可帶去多所學校", school: "只限這所學校", programme: "只限這個學程" };
 
 function Stub({ row }: { row: Row }) {
   const deadline = parseDeadline(row.deadline_line);
@@ -31,7 +29,7 @@ function Stub({ row }: { row: Row }) {
   );
 }
 
-// 登機證卡片（MASTER.md 第 5 節）：左邊是去哪裡、名稱、學位與機構、金額；右邊（票根）是截止日與剩幾天。
+// 登機證卡片（MASTER.md 第 5 節）：左邊是去哪裡、名稱、機構、金額、膠囊標籤；右邊（票根）是截止日與剩幾天。
 // 管理員多看到適合度、待確認或不符合的項目、有沒有未讀的變更；groupLabel 是搜尋時標出的時間分組。
 export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: boolean; groupLabel?: string }) {
   const navigate = useNavigate();
@@ -39,8 +37,6 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
     ...row.unclear.map((check) => `${nameOf(CHECK_NAMES, check)}待確認`),
     ...row.failed.map((check) => `${nameOf(CHECK_NAMES, check)}不符合`),
   ];
-  const tieLabel = row.tie && TIE_LABELS[row.tie];
-  const degrees = row.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、");
   return (
     // 整張卡片可點（UI 計畫 A2）：點任何地方都進詳細頁；鍵盤與螢幕閱讀器仍用標題連結，只停一次
     <article
@@ -57,23 +53,19 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
             {row.short_name ?? row.name}
           </Link>
         </h3>
-        <p className="text-sm text-muted-foreground">{[degrees, row.provider].filter(Boolean).join(" · ")}</p>
-        {tieLabel && <p className="text-xs text-muted-foreground">{[tieLabel, row.tie_owner].filter(Boolean).join("・")}</p>}
+        {row.provider && <p className="text-sm text-muted-foreground">{row.provider}</p>}
         {row.amount_headline && <p className="pt-1 text-[22px] leading-tight font-bold text-brand-text">{row.amount_headline}</p>}
-        {(row.award_type || row.stale || row.status === "archived" || groupLabel || (isAdmin && flags.length > 0)) && (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {groupLabel && <Badge variant="secondary">{groupLabel}</Badge>}
-            {row.award_type && <Badge variant="secondary">{nameOf(AWARD_TYPE_NAMES, row.award_type)}</Badge>}
-            {row.stale && <Badge variant="destructive">最近一次截止日在兩年前，官網可能沒更新</Badge>}
-            {row.status === "archived" && <Badge variant="secondary">已封存</Badge>}
-            {isAdmin &&
-              flags.map((flag) => (
-                <Badge key={flag} variant="outline">
-                  {flag}
-                </Badge>
-              ))}
-          </div>
-        )}
+        {/* empty:hidden：一個標籤都沒有時，不留一條空白 */}
+        <div className="flex flex-wrap gap-2 pt-1 empty:hidden">
+          {groupLabel && <Badge variant="secondary">{groupLabel}</Badge>}
+          <ScholarshipBadges item={row} />
+          {isAdmin &&
+            flags.map((flag) => (
+              <Badge key={flag} variant="outline">
+                {flag}
+              </Badge>
+            ))}
+        </div>
         {isAdmin && row.category && row.category !== row.name && <p className="text-sm text-muted-foreground">分數來自類別：{row.category}</p>}
       </div>
       {/* 票根：手機在下方（上邊虛線），640px 以上在右側（左邊虛線） */}

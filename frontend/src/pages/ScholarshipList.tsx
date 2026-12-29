@@ -1,3 +1,4 @@
+import { Popover } from "@base-ui/react/popover";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
@@ -161,8 +162,6 @@ export default function ScholarshipList() {
   const isAdmin = auth.isAdmin;
   const [params, setParams] = useSearchParams();
   const filters = filtersFrom(params);
-  // 手機上日期、已封存收進「更多篩選」（ADR-106）；桌機一直顯示
-  const [moreOpen, setMoreOpen] = useState(false);
   // 搜尋框打字時先存在這裡，按 Enter 或「搜尋」才送出（管理員搜尋會算向量）
   const [draft, setDraft] = useState(filters.q);
   // 沒填的條件不送（undefined 不會出現在網址上）
@@ -250,7 +249,6 @@ export default function ScholarshipList() {
       (!region || regionsOf(row.countries).includes(region)),
   );
   const rows = [...found].sort(comparers[sort]);
-  // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
   // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始。
   // 也存進 sessionStorage：點進詳細頁時這一頁會被拆掉，按上一頁回來先把張數恢復，瀏覽器才捲得回原位
   const { key } = useLocation();
@@ -275,7 +273,8 @@ export default function ScholarshipList() {
     : byDays
       ? (row: Row) => deadlineGroup(days.get(row.id) ?? null)
       : null;
-  const hiddenActive = [filters.after, filters.before, filters.archived].filter(Boolean).length;
+  // 「截止」選單裡正在套用的條件：寫在按鈕上，沒點開也看得出來
+  const deadlineChosen = [filters.openOnly && "開放中", filters.soon && "30 天內", (filters.after || filters.before) && "日期範圍", filters.archived && "含已封存"].filter(Boolean);
 
   return (
     <div className="space-y-5">
@@ -304,7 +303,7 @@ export default function ScholarshipList() {
         )}
       </form>
       <div className="space-y-3">
-        {/* 第一排：常用的篩選做成按鈕（MASTER.md 第 5 節），按一下套用，再按一下取消 */}
+        {/* 每一類篩選一個選單，排序另外放（issue #187，使用者選 B） */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex flex-wrap gap-2" role="group" aria-label="篩選">
             <FilterMenu
@@ -316,16 +315,39 @@ export default function ScholarshipList() {
             <FilterMenu name="學位" groups={DEGREE_MENU} value={filters.degree} onChange={(degree) => update({ degree })} />
             <FilterMenu name="補助" groups={FUNDING_MENU} value={filters.full ? "full" : ALL} onChange={(value) => update({ full: value === "full" })} />
             <FilterMenu name="適用範圍" groups={TIE_MENU} value={filters.tie || ALL} onChange={(value) => update({ tie: value === ALL ? "" : value })} />
-            <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
-              只看開放中
-            </Chip>
-            <Chip pressed={filters.soon} onClick={() => update({ soon: !filters.soon })}>
-              30 天內截止
-            </Chip>
-            {/* 手機上日期、已封存收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
-            <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">
-              {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
-            </Chip>
+            {/* 截止：可以同時選好幾項，所以不是單選的下拉選單，點開是一小塊面板 */}
+            <Popover.Root>
+              <Popover.Trigger className={menuStyle(deadlineChosen.length > 0)}>
+                {deadlineChosen.length === 0 ? "截止" : `截止：${deadlineChosen.length === 1 ? deadlineChosen[0] : `${deadlineChosen.length} 項`}`}
+                <ChevronDown aria-hidden className="size-4 shrink-0" />
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Positioner align="start" sideOffset={4} className="isolate z-50">
+                  <Popover.Popup aria-label="截止" className="w-72 space-y-3 rounded-2xl bg-popover p-4 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none">
+                    <div className="flex flex-wrap gap-2">
+                      <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
+                        只看開放中
+                      </Chip>
+                      <Chip pressed={filters.soon} onClick={() => update({ soon: !filters.soon })}>
+                        30 天內截止
+                      </Chip>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="after">截止日期從</Label>
+                      <Input id="after" type="date" className="h-11 rounded-full bg-card px-4" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="before">截止日期到</Label>
+                      <Input id="before" type="date" className="h-11 rounded-full bg-card px-4" value={filters.before} onChange={(event) => update({ before: event.target.value })} />
+                    </div>
+                    <Label className="flex h-11 items-center gap-2">
+                      <Switch checked={filters.archived} onCheckedChange={(checked) => update({ archived: checked })} />
+                      顯示已封存
+                    </Label>
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
           </div>
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="排序">
             <span className="text-sm text-muted-foreground">排序</span>
@@ -335,21 +357,6 @@ export default function ScholarshipList() {
               </Chip>
             ))}
           </div>
-        </div>
-        {/* 第二排：截止日範圍、已封存 */}
-        <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
-          <div className="space-y-1">
-            <Label htmlFor="after">截止日期從</Label>
-            <Input id="after" type="date" className="h-11 rounded-full bg-card px-4" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="before">截止日期到</Label>
-            <Input id="before" type="date" className="h-11 rounded-full bg-card px-4" value={filters.before} onChange={(event) => update({ before: event.target.value })} />
-          </div>
-          <Label className="flex h-11 items-center gap-2">
-            <Switch checked={filters.archived} onCheckedChange={(checked) => update({ archived: checked })} />
-            顯示已封存
-          </Label>
         </div>
       </div>
 

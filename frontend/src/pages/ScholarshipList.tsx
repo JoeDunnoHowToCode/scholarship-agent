@@ -314,7 +314,6 @@ export default function ScholarshipList() {
             />
             <FilterMenu name="學位" groups={DEGREE_MENU} value={filters.degree} onChange={(degree) => update({ degree })} />
             <FilterMenu name="補助" groups={FUNDING_MENU} value={filters.full ? "full" : ALL} onChange={(value) => update({ full: value === "full" })} />
-            <FilterMenu name="適用範圍" groups={TIE_MENU} value={filters.tie || ALL} onChange={(value) => update({ tie: value === ALL ? "" : value })} />
             {/* 截止：可以同時選好幾項，所以不是單選的下拉選單，點開是一小塊面板 */}
             <Popover.Root>
               <Popover.Trigger className={menuStyle(deadlineChosen.length > 0)}>
@@ -348,6 +347,7 @@ export default function ScholarshipList() {
                 </Popover.Positioner>
               </Popover.Portal>
             </Popover.Root>
+            <FilterMenu name="適用範圍" groups={TIE_MENU} value={filters.tie || ALL} onChange={(value) => update({ tie: value === ALL ? "" : value })} />
           </div>
           {/* 手機上另起一列、用線隔開；桌機放在同一列的右邊 */}
           <div className="w-full border-t border-border pt-3 sm:ml-auto sm:w-auto sm:border-0 sm:pt-0">

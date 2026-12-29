@@ -293,13 +293,14 @@ test("管理員開舊的首頁網址（帶篩選條件），轉到列表頁時�
   expect(currentUrl()).toBe("/scholarships?open=1&degree=master");
 });
 
-test("搜尋字被認成領域分類時，寫出只列哪個領域，搜尋字留在網址上", async () => {
-  // issue #134：搜「AI」由後端換成「人工智慧」分類；沒有分類的篩選按鈕，所以要用文字告訴訪客
+test("搜尋字被認成領域分類時，筆數那一行只寫筆數，搜尋字留在網址上", async () => {
+  // issue #192：分類與排序的說明文字看起來很奇怪，拿掉了；排序選單已經寫了目前的排序
   const understood = { country: "DE", degree: null, q: "AI", tags: ["人工智慧"] };
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": { ...listOf(sampleRow({ name: "Alpha Grant" })), understood } });
   await openApp(`/scholarships?${new URLSearchParams({ q: "AI 德國" })}`);
 
-  expect(await screen.findByText(/共 1 筆，只列「人工智慧」領域的獎學金/)).toBeTruthy();
+  // 文字要整行相同：後面多接任何說明都會找不到
+  expect(await screen.findByText("共 1 筆")).toBeTruthy();
   await waitFor(() => expect(currentUrl()).toBe("/scholarships?q=AI&country=DE"));
 });
 

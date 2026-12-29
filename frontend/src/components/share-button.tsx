@@ -1,4 +1,4 @@
-import { Check, Link2 } from "lucide-react";
+import { Check, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,9 @@ function copyOldWay(text: string, button: HTMLElement): boolean {
   }
 }
 
-// 複製這一筆獎學金的網址，卡片與詳細頁共用。按下後旁邊顯示「已複製」約 1.8 秒
+const COPIED = "已複製連結";
+
+// 分享這一筆獎學金，卡片與詳細頁共用。按下後複製網址，按鈕上的字換成「已複製」約 1.8 秒
 export function ShareButton({ id, name }: { id: number; name: string }) {
   const [message, setMessage] = useState("");
 
@@ -38,27 +40,27 @@ export function ShareButton({ id, name }: { id: number; name: string }) {
       // 網址不是 https 時沒有 navigator.clipboard；有的瀏覽器會拒絕。兩種都會丟錯誤
       await navigator.clipboard.writeText(url);
     } catch {
-      if (!copyOldWay(url, button)) return setMessage("複製失敗，請從網址列複製");
+      if (!copyOldWay(url, button)) return setMessage("複製失敗，請到詳細頁的網址列複製");
     }
-    setMessage("已複製");
+    setMessage(COPIED);
   }
 
+  const copied = message === COPIED;
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       <Button
-        variant="ghost"
-        size="icon"
-        className="size-11 text-muted-foreground"
-        aria-label={`複製連結：${name}`}
+        variant="outline"
+        aria-label={`分享：${name}`}
         onClick={(event) => {
-          event.stopPropagation(); // 卡片整張可點，按複製不要換頁
+          event.stopPropagation(); // 卡片整張可點，按分享不要換頁
           void copy(event.currentTarget);
         }}
       >
-        {message === "已複製" ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+        {copied ? <Check aria-hidden="true" /> : <Share2 aria-hidden="true" />}
+        {copied ? "已複製" : "分享"}
       </Button>
-      {/* role="status"：內容改變時，螢幕閱讀器會唸出來 */}
-      <span role="status" className="min-w-0 text-xs">
+      {/* role="status"：內容改變時，螢幕閱讀器會唸出來。成功時按鈕上已經有字，這裡就只給螢幕閱讀器 */}
+      <span role="status" className={copied ? "sr-only" : "min-w-0 text-xs"}>
         {message}
       </span>
     </div>

@@ -135,7 +135,7 @@ export default function ScholarshipDetail() {
   return (
     <div className="space-y-6">
       {pageTitle}
-      {/* 複製鈕放左邊：「已複製」出現在它右邊的空白，按鈕不會被推走 */}
+      {/* 分享鈕放左邊：字換成「已複製」時往右變寬，按鈕不會移動 */}
       <div className="-mb-2 flex items-center gap-2">
         <BackToList />
         <ShareButton id={d.id} name={title} />

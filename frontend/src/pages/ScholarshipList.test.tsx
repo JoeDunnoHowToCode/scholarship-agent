@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -23,7 +23,7 @@ const closing = (name: string, days: number | null, change: Partial<Row> = {}) =
     deadline_line: days === null ? null : `${day(-90)} → ${day(days)}（${days < 0 ? "已截止" : "開放中"}）`,
     ...change,
   });
-const chosenSort = () => within(screen.getByRole("group", { name: "排序" })).getByRole("button", { pressed: true }).textContent;
+const chosenSort = () => screen.getByRole("combobox", { name: "排序" }).textContent?.replace("排序：", "");
 
 // 篩選與排序的選單：menu 找選單，pick 選一個選項，optionsOf 列出所有選項
 const menu = (name: string) => screen.getByRole("combobox", { name });
@@ -71,7 +71,7 @@ test("管理員可以改成依截止日排序", async () => {
 
   await screen.findByRole("link", { name: "Far But Fits" });
   expect(cardNames()).toEqual(["Far But Fits", "Soon But Weak"]);
-  await userEvent.click(screen.getByRole("button", { name: "即將截止" }));
+  await pick("排序", "即將截止");
 
   expect(cardNames()).toEqual(["Soon But Weak", "Far But Fits"]);
 });
@@ -87,7 +87,7 @@ test("訪客預設依截止日排序，沒有截止日與已截止的在後；�
   expect(cardNames().slice(0, 2)).toEqual(["Soon", "Later"]);
   expect(cardNames().slice(2).sort()).toEqual(["Ended", "No Date"]);
   expect(chosenSort()).toBe("即將截止");
-  expect(screen.queryByRole("button", { name: "依適合度" })).toBeNull();
+  expect(await optionsOf("排序")).toEqual(["即將截止", "補助額度", "最新收錄"]); // 沒有「依適合度」
 });
 
 test("補助額度：依等級排，兩種有生活費的同級，同級依截止日", async () => {
@@ -105,7 +105,7 @@ test("補助額度：依等級排，兩種有生活費的同級，同級依截�
   });
   await openApp("/scholarships");
   await screen.findByRole("link", { name: "Living" });
-  await userEvent.click(screen.getByRole("button", { name: "補助額度" }));
+  await pick("排序", "補助額度");
 
   expect(cardNames()).toEqual(["Living", "Full Living", "Full Living No Date", "Tuition", "Amount", "Partial", "Unknown"]);
   expect(currentUrl()).toBe("/scholarships?sort=funding");
@@ -125,7 +125,7 @@ test("最新收錄：新到舊，同一個台灣日期依截止日，沒有收�
   });
   await openApp("/scholarships");
   await screen.findByRole("link", { name: "Newest" });
-  await userEvent.click(screen.getByRole("button", { name: "最新收錄" }));
+  await pick("排序", "最新收錄");
 
   expect(cardNames()).toEqual(["Newest", "Same Day Sooner Deadline", "Same Day Later Deadline", "Old", "No Listed Time"]);
   expect(currentUrl()).toBe("/scholarships?sort=newest");
@@ -138,16 +138,16 @@ test("有搜尋字時多「相關程度」而且是預設，也可以改用別�
   expect(chosenSort()).toBe("相關程度");
   expect(cardNames()).toEqual(["Best Match", "Soon"]); // 後端給的順序
 
-  await userEvent.click(screen.getByRole("button", { name: "即將截止" }));
+  await pick("排序", "即將截止");
   expect(cardNames()).toEqual(["Soon", "Best Match"]);
   expect(currentUrl()).toBe("/scholarships?q=grant&sort=deadline");
-  await userEvent.click(screen.getByRole("button", { name: "相關程度" }));
+  await pick("排序", "相關程度");
   expect(currentUrl()).toBe("/scholarships?q=grant");
 
   await userEvent.click(screen.getByRole("button", { name: "清除" }));
   await waitFor(() => expect(currentUrl()).toBe("/scholarships"));
   await screen.findByRole("link", { name: "Soon" });
-  expect(screen.queryByRole("button", { name: "相關程度" })).toBeNull();
+  expect(await optionsOf("排序")).not.toContain("相關程度");
   expect(chosenSort()).toBe("即將截止");
   expect(cardNames()).toEqual(["Soon", "Best Match"]);
 });

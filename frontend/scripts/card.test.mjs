@@ -188,6 +188,29 @@ test('分享鈕至少 44×44px、有看得見的字與外框，用鍵盤 Tab 到
   await page.close()
 })
 
+test('分享鈕在卡片右下角，「複製失敗」的提示出現時也留在右下角', async () => {
+  // 按鈕右緣、下緣離卡片邊緣的距離；24px 內距加 1px 邊框＝25px
+  const gaps = (card) =>
+    card.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      const button = element.querySelector('button').getBoundingClientRect()
+      return { right: Math.round(box.right - button.right), bottom: Math.round(box.bottom - button.bottom) }
+    })
+  for (const width of [360, 640, 1280]) {
+    const page = await openList({ viewport: { width, height: 900 } })
+    for (const card of await page.locator('main article').all()) assert.deepEqual(await gaps(card), { right: 25, bottom: 25 }, `${width}px`)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+      document.execCommand = () => false
+    })
+    const card = page.locator('main article').first()
+    await card.getByRole('button').click()
+    await card.getByRole('status').filter({ hasText: '複製失敗' }).waitFor()
+    assert.deepEqual(await gaps(card), { right: 25, bottom: 25 }, `${width}px 提示出現時`)
+    await page.close()
+  }
+})
+
 test('帶篩選的列表 → 詳細頁 → 回列表，網址與篩選都還在', async () => {
   const page = await openList({}, 'scholarships?open=0&degree=master')
   const listUrl = page.url()

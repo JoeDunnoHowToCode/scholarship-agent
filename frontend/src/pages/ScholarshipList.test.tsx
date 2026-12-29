@@ -40,17 +40,25 @@ async function optionsOf(name: string) {
   return options;
 }
 
+// 「截止」選單的按鈕；裡面可以選好幾項，點開後不會自己關
+const deadlineMenu = () => screen.getByRole("button", { name: /^截止/ });
+
 test("按篩選鈕會帶著條件重新查詢，選中的鈕標成已按下", async () => {
   const calls = fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(sampleRow({ name: "Alpha Grant" })) });
   await openApp("/scholarships");
 
   // issue #113：沒有參數時「只看開放中」預設是開的，按一下變成關
+  await screen.findByRole("link", { name: "Alpha Grant" });
+  expect(deadlineMenu().textContent).toBe("截止：開放中");
+  await userEvent.click(deadlineMenu());
   const openOnly = await screen.findByRole("button", { name: "只看開放中" });
   expect(openOnly.getAttribute("aria-pressed")).toBe("true");
   await userEvent.click(openOnly);
+  expect(openOnly.getAttribute("aria-pressed")).toBe("false");
+  expect(deadlineMenu().textContent).toBe("截止");
+  await userEvent.keyboard("{Escape}");
   await pick("學位", "碩士");
 
-  expect(openOnly.getAttribute("aria-pressed")).toBe("false");
   expect(menu("學位").textContent).toBe("學位：碩士");
   await waitFor(() => expect(calls).toContain("/api/scholarships?degree=master"));
 });
@@ -183,10 +191,12 @@ test("「30 天內截止」：今天與第 30 天算，第 31 天、已截止、
   });
   await openApp("/scholarships");
   await screen.findByRole("link", { name: "Day 31" });
-  await userEvent.click(screen.getByRole("button", { name: "30 天內截止" }));
+  await userEvent.click(deadlineMenu());
+  await userEvent.click(await screen.findByRole("button", { name: "30 天內截止" }));
 
   expect(cardNames()).toEqual(["Today", "Day 30"]);
   expect(currentUrl()).toBe("/scholarships?soon=1");
+  expect(deadlineMenu().textContent).toBe("截止：2 項"); // 開放中、30 天內
 });
 
 test("地點選單由資料產生：英國只列一次，沒有英國的資料就不出現；地區和國家一次選一個", async () => {
@@ -237,9 +247,8 @@ test("快速篩選、學位、搜尋取交集，「共 N 筆」是篩過的數�
   expect(cardNames()).toEqual(["New Match", "Late Match"]);
   expect(screen.getByText(/共 2 筆/)).toBeTruthy();
   expect(calls).toContain("/api/scholarships?q=grant&degree=master&open_only=true"); // 搜尋與學位由後端篩
-  for (const name of ["30 天內截止", "最新收錄"]) {
-    expect((await screen.findByRole("button", { name })).getAttribute("aria-pressed")).toBe("true");
-  }
+  expect(chosenSort()).toBe("最新收錄");
+  expect(deadlineMenu().textContent).toBe("截止：2 項");
 
   expect(["地點", "學位", "補助"].map((name) => menu(name).textContent)).toEqual(["地點：歐洲其他國家（全部）", "學位：碩士", "補助：全額含生活費"]);
 

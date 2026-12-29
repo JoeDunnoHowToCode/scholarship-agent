@@ -23,7 +23,8 @@ function copyOldWay(text: string, button: HTMLElement): boolean {
 
 const COPIED = "已複製連結";
 
-// 分享這一筆獎學金，卡片與詳細頁共用。按下後複製網址，按鈕上的字換成「已複製」約 1.8 秒
+// 分享這一筆獎學金，卡片與詳細頁共用。先開手機或電腦內建的分享選單（LINE、訊息等）；
+// 瀏覽器不支援時改成複製網址，按鈕上的字換成「已複製」約 1.8 秒
 export function ShareButton({ id, name }: { id: number; name: string }) {
   const [message, setMessage] = useState("");
 
@@ -34,8 +35,16 @@ export function ShareButton({ id, name }: { id: number; name: string }) {
     return () => clearTimeout(timer);
   }, [message]);
 
-  async function copy(button: HTMLElement) {
+  async function share(button: HTMLElement) {
     const url = `${window.location.origin}/scholarships/${id}`;
+    if (navigator.share) {
+      try {
+        return await navigator.share({ title: name, url });
+      } catch (error) {
+        // AbortError：使用者自己關掉選單，不用做事；其他錯誤代表選單打不開，往下改成複製
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
     try {
       // 網址不是 https 時沒有 navigator.clipboard；有的瀏覽器會拒絕。兩種都會丟錯誤
       await navigator.clipboard.writeText(url);
@@ -53,7 +62,7 @@ export function ShareButton({ id, name }: { id: number; name: string }) {
         aria-label={`分享：${name}`}
         onClick={(event) => {
           event.stopPropagation(); // 卡片整張可點，按分享不要換頁
-          void copy(event.currentTarget);
+          void share(event.currentTarget);
         }}
       >
         {copied ? <Check aria-hidden="true" /> : <Share2 aria-hidden="true" />}

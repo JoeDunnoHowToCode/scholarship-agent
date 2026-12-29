@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
+import * as site from "@/lib/site";
 import { currentUrl, fakeBackend, openApp, owner, sampleDetail, visitor } from "@/test/app";
 
 // 詳細頁（ADR-158：一頁捲到底，沒有頁籤）。固定在台灣時間 2026-12-16，「剩幾天」才不會每天變
@@ -301,4 +302,21 @@ test("有短名時 h1 與分頁標題用短名，下面列完整原名；沒有�
 test("詳細頁也有分享按鈕", async () => {
   await openDetail({ name: "Sample Scholarship", short_name: "Sample" });
   expect(screen.getAllByRole("button", { name: /分享.*Sample/ })).toHaveLength(1);
+});
+
+test("詳細頁的回報連結帶入這一筆的完整網址與正確編碼，開新分頁並有 rel=noreferrer", async () => {
+  await openDetail({ official_url: "https://www.example.org/apply" }, visitor, "/scholarships/7?q=germany#source");
+  const source = within(screen.getByRole("region", { name: "原文出處" }));
+  const link = source.getByRole("link", { name: "資料有錯？告訴我們" });
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toBe("noreferrer");
+
+  const pageUrl = `${window.location.origin}/scholarships/7`;
+  const href = link.getAttribute("href") ?? "";
+  const parsed = new URL(href);
+  expect(`${parsed.origin}${parsed.pathname}`).toBe(site.FEEDBACK_FORM_URL);
+  expect([...parsed.searchParams.keys()]).toEqual(["usp", site.FEEDBACK_URL_ENTRY]);
+  expect(parsed.searchParams.get("usp")).toBe("pp_url");
+  expect(parsed.searchParams.get(site.FEEDBACK_URL_ENTRY)).toBe(pageUrl);
+  expect(href).toContain(`${site.FEEDBACK_URL_ENTRY}=${encodeURIComponent(pageUrl)}`);
 });

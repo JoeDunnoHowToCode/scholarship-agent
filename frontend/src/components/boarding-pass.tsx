@@ -97,7 +97,8 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
         )}
         <Stub row={row} />
         <div className="mt-auto pt-2">
-          <ShareButton id={row.id} name={row.short_name ?? row.name} />
+          {/* 按鈕固定在右下角：提示排在左邊，放不下時換到上面一行，不會推走按鈕 */}
+          <ShareButton id={row.id} name={row.short_name ?? row.name} className="flex-row-reverse flex-wrap-reverse" />
         </div>
       </div>
     </article>

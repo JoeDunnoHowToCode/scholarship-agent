@@ -28,6 +28,12 @@ async function openDetail(change: Partial<Detail>, who = visitor, url = "/schola
   return calls;
 }
 
+// 名稱那一區的膠囊標籤，照畫面順序
+const headerBadges = () => {
+  const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+  return [...header.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent);
+};
+
 test("頁首寫去哪裡、名稱、機構與學位；摘要卡寫金額、截止日、怎麼申請、官方網站、上次核對日期", async () => {
   await openDetail({
     name: "Sample Excellence Scholarship",
@@ -41,7 +47,8 @@ test("頁首寫去哪裡、名稱、機構與學位；摘要卡寫金額、截�
 
   expect(screen.getByRole("heading", { level: 1, name: "Sample Excellence Scholarship" })).toBeTruthy();
   expect(screen.getByText("台灣 → 法國")).toBeTruthy();
-  expect(screen.getByText(/範例機構 · 碩士、博士/)).toBeTruthy();
+  expect(headerBadges()).toEqual(["碩士", "博士"]);
+  expect(screen.getByText("範例機構")).toBeTruthy();
 
   const summary = within(screen.getByRole("region", { name: "重點" }));
   expect(summary.getByText("每月 €1,200 起")).toBeTruthy();
@@ -255,4 +262,43 @@ test("獎學金已截止、只剩自費生的申請期時，申請時間先寫�
   });
   const time = within(screen.getByRole("region", { name: "申請時間" }));
   expect(time.getByText("這一屆已截止")).toBeTruthy();
+});
+
+test("膠囊和卡片一樣：學位、適用範圍、類型、資料過舊、已封存；不寫綁在誰身上", async () => {
+  await openDetail({ tie: "programme", tie_owner: "Global MINDS", award_type: "discount", stale: true, status: "archived" });
+  expect(headerBadges()).toEqual(["碩士", "限該學程", "學費折扣", "最近一次截止日在兩年前，官網可能沒更新", "已封存"]);
+  expect(document.body.textContent).not.toContain("Global MINDS");
+});
+
+test("摘要卡的補助文字和卡片一樣；沒有金額時寫金額請看官網", async () => {
+  await openDetail({ funding_level: "full_living", amount_headline: "每月 1,400 EUR" });
+  const summary = () => within(screen.getByRole("region", { name: "重點" }));
+  expect(summary().getByText("每月 1,400 EUR")).toBeTruthy();
+  expect(summary().getByText("全額含生活費")).toBeTruthy();
+  cleanup();
+
+  await openDetail({ funding_level: "unknown", amount_headline: null });
+  expect(summary().getByText("金額請看官網")).toBeTruthy();
+});
+
+test("有短名時 h1 與分頁標題用短名，下面列完整原名；沒有短名或和原名相同時不重複", async () => {
+  const name = "Eiffel Excellence Scholarship Programme of the French Ministry";
+  await openDetail({ name, short_name: "Eiffel Excellence" });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Eiffel Excellence");
+  expect(document.title.startsWith("Eiffel Excellence · ")).toBe(true);
+  expect(screen.getByText(name)).toBeTruthy();
+  cleanup();
+
+  for (const short_name of [name, null]) {
+    await openDetail({ name, short_name });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(name);
+    expect(document.title.startsWith(`${name} · `)).toBe(true);
+    expect(screen.getAllByText(name, { selector: "header *" })).toHaveLength(1);
+    cleanup();
+  }
+});
+
+test("詳細頁也有分享按鈕", async () => {
+  await openDetail({ name: "Sample Scholarship", short_name: "Sample" });
+  expect(screen.getAllByRole("button", { name: /分享.*Sample/ })).toHaveLength(1);
 });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
 import { BoardingPass } from "@/components/boarding-pass";
+import { SITE_NAME } from "@/lib/site";
 
 type Row = Schemas["ScholarshipRow"];
 
@@ -36,6 +37,8 @@ const show = (row: Row, isAdmin = false) =>
       <BoardingPass row={row} isAdmin={isAdmin} />
     </MemoryRouter>,
   );
+// 卡片上的膠囊標籤，照畫面順序
+const badges = () => [...document.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent);
 const text = () => document.body.textContent ?? "";
 
 beforeEach(() => {
@@ -48,16 +51,28 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("卡片寫出去哪裡、名稱、學位與機構、金額、截止日與剩幾天", () => {
+test("卡片寫出去哪裡、名稱、學位、機構、金額、截止日與剩幾天", () => {
   show(eiffel);
 
   expect(text()).toContain("台灣 → 法國");
   expect(screen.getByRole("link", { name: "Eiffel Excellence Scholarship" }).getAttribute("href")).toBe("/scholarships/7");
-  expect(text()).toContain("碩士、博士 · Campus France");
+  expect(badges()).toEqual(["碩士", "博士"]);
+  expect(screen.getByRole("heading", { level: 3 }).nextElementSibling?.textContent).toBe("Campus France");
   expect(text()).toContain("每月 €1,200 起");
   expect(text()).toContain("申請截止");
   expect(text()).toContain("2027-01-08");
   expect(text()).toContain("剩 23 天");
+});
+
+test("有短名時標題用短名，沒有時用原名；兩種都連到詳細頁", () => {
+  show({ ...eiffel, short_name: "Eiffel (Master & PhD)" });
+  expect(screen.getByRole("link").textContent).toBe("Eiffel (Master & PhD)");
+  expect(screen.getByRole("link").getAttribute("href")).toBe("/scholarships/7");
+  expect(text()).not.toContain("Eiffel Excellence Scholarship");
+  cleanup();
+
+  show({ ...eiffel, short_name: null });
+  expect(screen.getByRole("link").textContent).toBe("Eiffel Excellence Scholarship");
 });
 
 test("不只一個國家時寫「歐洲多國」", () => {
@@ -111,4 +126,44 @@ test("入學後才能申請的補助與學費折扣在卡片上有標籤；一�
 
   show({ ...eiffel, award_type: null });
   expect(text()).not.toMatch(/入學後才能申請|學費折扣/);
+});
+
+test("適用範圍是膠囊，不寫綁在誰身上；不確定或還沒判斷的不顯示", () => {
+  const tieBadge = (tie: Row["tie"]) => {
+    show({ ...eiffel, degrees: [], tie, tie_owner: "University of Bath" });
+    const found = badges();
+    expect(text()).not.toContain("University of Bath");
+    cleanup();
+    return found;
+  };
+
+  expect([tieBadge("school"), tieBadge("programme"), tieBadge("portable")]).toEqual([["限該校"], ["限該學程"], ["可帶去多所學校"]]);
+  expect([tieBadge("unclear"), tieBadge(null)]).toEqual([[], []]);
+});
+
+test("資料過舊、已封存、入學後才能申請的標籤和學位、適用範圍一起顯示；管理員另外看到待確認", () => {
+  const row: Row = { ...eiffel, tie: "school", stale: true, status: "archived", award_type: "after_enrolment" };
+  const everyone = ["碩士", "博士", "限該校", "入學後才能申請", "最近一次截止日在兩年前，官網可能沒更新", "已封存"];
+  show(row);
+  expect(badges()).toEqual(everyone);
+  cleanup();
+
+  show(row, true);
+  expect(badges()).toEqual([...everyone, "時間待確認"]);
+});
+
+test("補助那一行一定有字：金額旁加標籤；沒有金額時寫金額請看官網", () => {
+  show({ ...eiffel, degrees: [], funding_level: "full_living" });
+  expect(text()).toContain("每月 €1,200 起");
+  expect(badges()).toEqual(["全額含生活費"]);
+  cleanup();
+
+  show({ ...eiffel, degrees: [], funding_level: "unknown", amount_headline: null });
+  expect(screen.getByText("金額請看官網")).toBeTruthy();
+  expect(badges()).toEqual([]);
+});
+
+test("卡片上不重複寫站名（網頁左上角已經有了）", () => {
+  show(eiffel);
+  expect(text()).not.toContain(SITE_NAME);
 });

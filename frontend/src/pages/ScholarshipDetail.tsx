@@ -7,16 +7,18 @@ import { api, unwrap, type Schemas } from "@/api/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ShareButton } from "@/components/share-button";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Fold } from "@/components/fold";
 import { Quote } from "@/components/quote";
+import { ScholarshipBadges } from "@/components/scholarship-badges";
 import { SectionCard } from "@/components/section-card";
 import { useAuth } from "@/lib/auth";
+import { fundingText } from "@/lib/funding";
 import {
   AMOUNT_KIND_NAMES,
   AMOUNT_MISMATCH,
   AMOUNT_PERIOD_NAMES,
-  AWARD_TYPE_NAMES,
   AWARD_TYPE_NOTES,
   CHECK_NAMES,
   DEGREE_LABELS,
@@ -111,8 +113,8 @@ export default function ScholarshipDetail() {
     section?.focus({ preventScroll: true });
   }, [loaded, target, location.key]);
 
-  // 分頁標題用獎學金原名稱；還在讀或讀不到時先寫「獎學金」
-  const pageTitle = <title>{siteTitle(detail.data ? detail.data.name : "獎學金")}</title>;
+  // 分頁標題用短名，沒有短名就用原名；還在讀或讀不到時先寫「獎學金」
+  const pageTitle = <title>{siteTitle(detail.data ? (detail.data.short_name ?? detail.data.name) : "獎學金")}</title>;
   if (auth.isLoading || detail.isPending)
     return (
       <>
@@ -129,31 +131,33 @@ export default function ScholarshipDetail() {
       </Alert>
     );
   const d = detail.data;
+  const title = d.short_name ?? d.name;
   return (
     <div className="space-y-6">
       {pageTitle}
-      <BackToList />
+      {/* 分享鈕放左邊：字換成「已複製」時往右變寬，按鈕不會移動 */}
+      <div className="mb-4 flex items-center gap-4">
+        <BackToList />
+        <ShareButton id={d.id} name={title} />
+      </div>
       <header className="space-y-3">
         <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>
-        <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black wrap-anywhere">{d.name}</h1>
-        <p className="text-muted-foreground">
-          {[d.provider, d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、")].filter(Boolean).join(" · ")}
-        </p>
-        {(d.award_type || d.stale || d.status === "archived" || d.offered === "no" || (isAdmin && d.has_unseen_changes)) && (
-          <div className="flex flex-wrap gap-2">
-            {isAdmin && d.has_unseen_changes && (
-              <span className="flex items-center gap-1 text-sm font-bold text-highlight">
-                <Bell className="size-4" aria-hidden="true" />
-                有變更
-              </span>
-            )}
-            {d.award_type && <Badge variant="secondary">{nameOf(AWARD_TYPE_NAMES, d.award_type)}</Badge>}
-            {d.stale && <Badge variant="destructive">{STALE}</Badge>}
-            {d.status === "archived" && <Badge variant="secondary">已封存</Badge>}
-            {/* ADR-105：原文寫明這次不提供 */}
-            {d.offered === "no" && <Badge variant="destructive">這次不提供</Badge>}
-          </div>
-        )}
+        <h1 className="font-heading text-[clamp(30px,5vw,44px)] leading-tight font-black wrap-anywhere">{title}</h1>
+        {/* 短名是我們寫的，完整原名要列出來，才能拿去官網對照 */}
+        {title !== d.name && <p className="wrap-anywhere">{d.name}</p>}
+        {d.provider && <p className="text-muted-foreground">{d.provider}</p>}
+        {/* empty:hidden：一個標籤都沒有時，不留一條空白 */}
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {isAdmin && d.has_unseen_changes && (
+            <span className="flex items-center gap-1 text-sm font-bold text-highlight">
+              <Bell className="size-4" aria-hidden="true" />
+              有變更
+            </span>
+          )}
+          <ScholarshipBadges item={d} />
+          {/* ADR-105：原文寫明這次不提供 */}
+          {d.offered === "no" && <Badge variant="destructive">這次不提供</Badge>}
+        </div>
         {d.award_type && <p className="max-w-prose text-sm text-muted-foreground">{nameOf(AWARD_TYPE_NOTES, d.award_type)}</p>}
         {d.offered === "no" && d.offered_evidence && <p className="max-w-prose text-sm text-muted-foreground">「{d.offered_evidence}」</p>}
       </header>
@@ -385,7 +389,7 @@ function BackToList() {
         event.preventDefault();
         navigate(-1);
       }}
-      className="-mb-2 flex h-11 w-fit items-center text-sm font-bold hover:text-highlight"
+      className="flex h-11 w-fit shrink-0 items-center text-sm font-bold hover:text-highlight"
     >
       ← 回列表
     </Link>
@@ -395,10 +399,18 @@ function BackToList() {
 // 摘要卡（ADR-158）：左邊是金額、截止、怎麼申請；右邊（登機證的票根）是下一步「前往官方網站」
 function Summary({ detail, isAdmin }: { detail: Detail; isAdmin: boolean }) {
   const deadline = parseDeadline(detail.deadline_line);
+  const funding = fundingText(detail);
   return (
     <section aria-label="重點" className="flex flex-col gap-5 rounded-2xl bg-card p-6 sm:flex-row sm:items-center sm:gap-6">
       <dl className="grid min-w-0 flex-1 gap-5 sm:grid-cols-3">
-        <Highlight label="金額">{detail.amount_headline ?? "原文沒寫"}</Highlight>
+        <Highlight label="金額">
+          {funding.main}
+          {funding.tag && (
+            <Badge variant="secondary" className="mt-1 flex">
+              {funding.tag}
+            </Badge>
+          )}
+        </Highlight>
         <Highlight label={deadline?.label ?? "申請截止"}>
           {deadline ? (
             <>
@@ -638,8 +650,6 @@ function howToApply(detail: Detail, inEligibility = false): string {
   return nameOf(HOW_TO_APPLY_NAMES, detail.how_to_apply);
 }
 
-// 段 9：「資料過舊」看不出多舊；ADR-058 的判斷是最近一次截止日超過兩年
-const STALE = "最近一次截止日在兩年前，官網可能沒更新";
 
 // 核對沒通過、要你看原文的一句話
 function Warning({ children }: { children: ReactNode }) {

@@ -317,8 +317,8 @@ test("卡片用白話寫出獎學金可以用在哪裡；還不確定或沒判�
   await openApp("/scholarships");
 
   await screen.findByRole("link", { name: "Portable Grant" });
-  const labels = screen.getAllByRole("article").map((card) => card.textContent?.match(/(可帶去多所學校|只限這所學校|只限這個學程)・(UK Government|University of Bath|Global MINDS)/)?.[0] ?? null);
-  expect(labels).toEqual(["可帶去多所學校・UK Government", "只限這所學校・University of Bath", "只限這個學程・Global MINDS", null, null]);
+  const labels = screen.getAllByRole("article").map((card) => card.textContent?.match(/可帶去多所學校|限該校|限該學程/)?.[0] ?? null);
+  expect(labels).toEqual(["可帶去多所學校", "限該校", "限該學程", null, null]);
   expect(document.body.textContent).not.toContain("unclear");
 });
 

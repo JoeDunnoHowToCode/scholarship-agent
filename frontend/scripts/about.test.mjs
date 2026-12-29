@@ -32,3 +32,18 @@ test('手機寬度：首頁與關於頁的導覽連結都在同一排，至少 4
   }
   await page.close()
 })
+
+test('手機 360px 寬：淺色與深色都不左右捲動，回報表單連結至少 44×44px', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const page = await browser.newPage({ viewport: { width: 360, height: 812 }, colorScheme })
+    await page.goto(`${app.url}about`, { waitUntil: 'networkidle' })
+    const { content, visible } = await page.evaluate(() => ({
+      content: document.documentElement.scrollWidth,
+      visible: document.documentElement.clientWidth,
+    }))
+    assert.ok(content <= visible, `${colorScheme} 360px 出現水平捲軸：${content} > ${visible}`)
+    const box = await page.getByRole('link', { name: '這份表單' }).boundingBox()
+    assert.ok(box && box.height >= 44 && box.width >= 44, `${colorScheme} 回報連結尺寸不足 44×44px：${JSON.stringify(box)}`)
+    await page.close()
+  }
+})

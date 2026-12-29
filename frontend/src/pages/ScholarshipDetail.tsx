@@ -35,7 +35,7 @@ import {
   taipeiTime,
   verificationNote,
 } from "@/lib/labels";
-import { siteTitle } from "@/lib/site";
+import { feedbackFormUrl, siteTitle } from "@/lib/site";
 import { destination, parseDeadline, taipeiDate } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 
@@ -344,12 +344,24 @@ export default function ScholarshipDetail() {
       </div>
       <SectionCard id="source" title="原文出處">
         {d.official_url ? (
-          <p className="text-sm">
-            以上內容整理自{" "}
-            <a href={d.official_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center wrap-anywhere text-brand-text underline underline-offset-4">
-              {shortUrl(d.official_url)}
-            </a>
-          </p>
+          <>
+            <p className="text-sm">
+              以上內容整理自{" "}
+              <a href={d.official_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center wrap-anywhere text-brand-text underline underline-offset-4">
+                {shortUrl(d.official_url)}
+              </a>
+            </p>
+            <p className="text-sm">
+              <a
+                href={feedbackFormUrl(`${window.location.origin}/scholarships/${d.id}`)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center text-brand-text underline underline-offset-4"
+              >
+                資料有錯？告訴我們
+              </a>
+            </p>
+          </>
         ) : (
           <p className="text-sm text-muted-foreground">沒有記下官方網址。</p>
         )}

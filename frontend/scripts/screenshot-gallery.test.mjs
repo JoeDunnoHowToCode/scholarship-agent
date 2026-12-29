@@ -186,3 +186,25 @@ test('HTML：桌面與局部圖單欄寬版、手機圖最多 2 欄、含原生 
   assert.ok(html.includes('/repo/.screenshots/pr-194/home-mobile.png'))
 })
 
+test('HTML：預覽圖用 max-width 100% 避免將小元件裁切圖強制拉大變模糊', () => {
+  const html = renderHtml({
+    pr: 194,
+    pageIndex: 0,
+    pageCount: 1,
+    items: [
+      {
+        name: 'bell-crop-desktop.png',
+        fullPath: '/repo/.screenshots/pr-194/bell-crop-desktop.png',
+        scratchName: 'copied-bell.png',
+        group: 'desktop-light',
+      },
+    ],
+  })
+
+  const ruleMatch = /img\.preview\s*\{([^}]*)\}/.exec(html)
+  assert.ok(ruleMatch, '應定義 img.preview 樣式規則')
+  const previewCss = ruleMatch[1]
+  assert.match(previewCss, /max-width:\s*100%/)
+  assert.doesNotMatch(previewCss, /(^|[;\s])width:\s*100%/)
+})
+

@@ -51,6 +51,7 @@ async function openList(options = {}, path = 'scholarships') {
   // 有些電腦的 Chrome 有系統的分享選單，測試按了會打不開；拿掉它，固定測「改成複製」這條路
   await page.addInitScript(() => Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }))
   page.setDefaultTimeout(5000) // 找不到東西時早點失敗，不要等預設的 30 秒
+  page.setDefaultNavigationTimeout(30_000) // 開頁面用預設的 30 秒：很多測試同時開 Chrome 時，5 秒不夠
   await page.goto(`${app.url}${path}`, { waitUntil: 'networkidle' })
   await page.locator('main article').first().waitFor()
   return page
@@ -214,14 +215,14 @@ test('分享鈕在卡片右下角，「複製失敗」的提示出現時也留�
 test('帶篩選的列表 → 詳細頁 → 回列表，網址與篩選都還在', async () => {
   const page = await openList({}, 'scholarships?open=0&degree=master')
   const listUrl = page.url()
-  const master = page.getByRole('button', { name: '碩士', exact: true })
-  assert.equal(await master.getAttribute('aria-pressed'), 'true')
+  const master = page.getByRole('combobox', { name: '學位', exact: true }).filter({ hasText: '碩士' })
+  assert.equal(await master.count(), 1, '進列表時學位選單沒有選著碩士')
   await page.locator('main article').nth(1).getByRole('link').click()
   await page.getByRole('heading', { level: 1, name: 'Verylong Grant' }).waitFor()
   await page.getByRole('link', { name: /回列表/ }).click()
   await page.locator('main article').first().waitFor()
   assert.equal(page.url(), listUrl)
-  assert.equal(await master.getAttribute('aria-pressed'), 'true')
+  assert.equal(await master.count(), 1, '回列表後學位選單沒有選著碩士')
   await page.close()
 })
 

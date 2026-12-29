@@ -48,10 +48,10 @@ test("按篩選鈕會帶著條件重新查詢，選中的鈕標成已按下", as
   const openOnly = await screen.findByRole("button", { name: "只看開放中" });
   expect(openOnly.getAttribute("aria-pressed")).toBe("true");
   await userEvent.click(openOnly);
-  await userEvent.click(screen.getByRole("button", { name: "碩士" }));
+  await pick("學位", "碩士");
 
   expect(openOnly.getAttribute("aria-pressed")).toBe("false");
-  expect(screen.getByRole("button", { name: "碩士" }).getAttribute("aria-pressed")).toBe("true");
+  expect(menu("學位").textContent).toBe("學位：碩士");
   await waitFor(() => expect(calls).toContain("/api/scholarships?degree=master"));
 });
 
@@ -170,7 +170,7 @@ test("「全額含生活費」只留學費全免又有生活費的，不含只�
   });
   await openApp("/scholarships");
   await screen.findByRole("link", { name: "Living Only" });
-  await userEvent.click(screen.getByRole("button", { name: "全額含生活費" }));
+  await pick("補助", "全額含生活費");
 
   expect(cardNames()).toEqual(["Full"]);
   expect(currentUrl()).toBe("/scholarships?full=1");
@@ -237,11 +237,11 @@ test("快速篩選、學位、搜尋取交集，「共 N 筆」是篩過的數�
   expect(cardNames()).toEqual(["New Match", "Late Match"]);
   expect(screen.getByText(/共 2 筆/)).toBeTruthy();
   expect(calls).toContain("/api/scholarships?q=grant&degree=master&open_only=true"); // 搜尋與學位由後端篩
-  for (const name of ["全額含生活費", "30 天內截止", "碩士", "最新收錄"]) {
+  for (const name of ["30 天內截止", "最新收錄"]) {
     expect((await screen.findByRole("button", { name })).getAttribute("aria-pressed")).toBe("true");
   }
 
-  expect(menu("地點").textContent).toBe("地點：歐洲其他國家（全部）");
+  expect(["地點", "學位", "補助"].map((name) => menu(name).textContent)).toEqual(["地點：歐洲其他國家（全部）", "學位：碩士", "補助：全額含生活費"]);
 
   await userEvent.click(screen.getByRole("button", { name: /清除.*篩選/ }));
   await waitFor(() => expect(currentUrl()).toBe("/scholarships"));
@@ -313,12 +313,25 @@ test("卡片用白話寫出獎學金可以用在哪裡；還不確定或沒判�
   expect(document.body.textContent).not.toContain("unclear");
 });
 
-test("篩選可以用在哪裡：一次選一種、記在網址，再按一次取消", async () => {
+test("篩選可以用在哪裡：一次選一種、記在網址，選「不限」取消", async () => {
   const calls = fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(sampleRow({ name: "Alpha Grant" })) });
   await openApp("/scholarships?open=0&tie=portable");
 
-  // 網址帶著條件打開（重新整理、分享連結），按鈕是選中的，也照條件查詢
-  const portable = await screen.findByRole("button", { name: "可帶去多所學校" });
+  // 網址帶著條件打開（重新整理、分享連結），選單寫出選了什麼，也照條件查詢
+  await screen.findByRole("link", { name: "Alpha Grant" });
+  expect(menu("適用範圍").textContent).toBe("適用範圍：可帶去多所學校");
+  await waitFor(() => expect(calls).toContain("/api/scholarships?tie=portable"));
+
+  await pick("適用範圍", "只限學校");
+  expect(menu("適用範圍").textContent).toBe("適用範圍：只限學校");
+  expect(currentUrl()).toBe("/scholarships?open=0&tie=school");
+  await waitFor(() => expect(calls).toContain("/api/scholarships?tie=school"));
+
+  await pick("適用範圍", "只限學程");
+  await waitFor(() => expect(calls).toContain("/api/scholarships?tie=programme"));
+  await pick("適用範圍", "不限");
+  expect(currentUrl()).toBe("/scholarships?open=0");
+});
   const school = screen.getByRole("button", { name: "只限學校" });
   expect(portable.getAttribute("aria-pressed")).toBe("true");
   await waitFor(() => expect(calls).toContain("/api/scholarships?tie=portable"));

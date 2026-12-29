@@ -320,3 +320,16 @@ test("詳細頁的回報連結帶入這一筆的完整網址與正確編碼，�
   expect(parsed.searchParams.get(site.FEEDBACK_URL_ENTRY)).toBe(pageUrl);
   expect(href).toContain(`${site.FEEDBACK_URL_ENTRY}=${encodeURIComponent(pageUrl)}`);
 });
+
+test("沒有官方網址時，原文出處仍顯示回報連結並帶入這一筆的完整網址", async () => {
+  await openDetail({ official_url: null });
+  const source = within(screen.getByRole("region", { name: "原文出處" }));
+  const link = source.getByRole("link", { name: "資料有錯？告訴我們" });
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toBe("noreferrer");
+
+  const parsed = new URL(link.getAttribute("href") ?? "");
+  expect(`${parsed.origin}${parsed.pathname}`).toBe(site.FEEDBACK_FORM_URL);
+  expect(parsed.searchParams.get("usp")).toBe("pp_url");
+  expect(parsed.searchParams.get(site.FEEDBACK_URL_ENTRY)).toBe(`${window.location.origin}/scholarships/7`);
+});

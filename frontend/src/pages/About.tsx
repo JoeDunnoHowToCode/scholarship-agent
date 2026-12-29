@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { feedbackFormUrl } from "@/lib/site";
+
 // 一段說明：標題加內文
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -33,7 +35,18 @@ export default function About() {
           <li>再請 AI 判斷，那句話是不是真的支持這個答案。</li>
         </ol>
         <p>沒通過的不會藏起來，旁邊會寫出哪裡要再看原文。官網沒提到國籍限制時，會直接寫「官網沒寫」，不會猜你可以申請。</p>
-        <p>資料還是可能有錯或過時。申請前，請以官方網站為準。</p>
+        <p>
+          資料還是可能有錯或過時。申請前，請以官方網站為準。發現哪裡不對，可以用
+          <a
+            href={feedbackFormUrl()}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center -my-2 text-highlight underline underline-offset-4"
+          >
+            這份表單
+          </a>
+          告訴我們。
+        </p>
       </Part>
       <Link to="/scholarships" className="inline-flex h-11 items-center font-bold text-highlight underline-offset-4 hover:underline">
         看所有獎學金 →

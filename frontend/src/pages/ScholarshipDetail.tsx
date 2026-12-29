@@ -35,7 +35,7 @@ import {
   taipeiTime,
   verificationNote,
 } from "@/lib/labels";
-import { siteTitle } from "@/lib/site";
+import { feedbackFormUrl, siteTitle } from "@/lib/site";
 import { destination, parseDeadline, taipeiDate } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 
@@ -353,6 +353,16 @@ export default function ScholarshipDetail() {
         ) : (
           <p className="text-sm text-muted-foreground">沒有記下官方網址。</p>
         )}
+        <p className="text-sm">
+          <a
+            href={feedbackFormUrl(`${window.location.origin}/scholarships/${d.id}`)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center text-brand-text underline underline-offset-4"
+          >
+            資料有錯？告訴我們
+          </a>
+        </p>
         <SourceQuotes detail={d} />
         {/* issue #127：同校（同網域組）或同學程（同網站）看得到的其他卡，每張可點；跟人走的卡沒有這區（決定 3） */}
         {d.siblings.length > 0 && (d.tie === "school" || d.tie === "programme") && (

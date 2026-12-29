@@ -60,3 +60,18 @@ test('手機寬度：可以按的東西至少 44px 高；按跳轉鈕會捲到�
     })
   await page.close()
 })
+
+test('手機 360px 寬：淺色與深色都不左右捲動，回報連結至少 44×44px', async () => {
+  for (const colorScheme of ['light', 'dark']) {
+    const page = await browser.newPage({ viewport: { width: 360, height: 812 }, colorScheme })
+    await page.goto(`${app.url}scholarships/7`, { waitUntil: 'networkidle' })
+    const { content, visible } = await page.evaluate(() => ({
+      content: document.documentElement.scrollWidth,
+      visible: document.documentElement.clientWidth,
+    }))
+    assert.ok(content <= visible, `${colorScheme} 360px 出現水平捲軸：${content} > ${visible}`)
+    const box = await page.locator('#source').getByRole('link', { name: '資料有錯？告訴我們' }).boundingBox()
+    assert.ok(box && box.height >= 44 && box.width >= 44, `${colorScheme} 回報連結尺寸不足 44×44px：${JSON.stringify(box)}`)
+    await page.close()
+  }
+})

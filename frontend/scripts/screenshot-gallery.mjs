@@ -139,7 +139,8 @@ export function renderHtml({ pr, pageIndex, pageCount, items }) {
   figure { margin: 0; min-width: 0; }
   img.preview {
     display: block;
-    width: 100%;
+    /* 用 max-width 避免把小元件裁切圖強制拉大變模糊，桌機寬圖仍會等比縮放 */
+    max-width: 100%;
     height: auto;
     border: 1px solid var(--border, #ddd);
     border-radius: var(--radius, 8px);

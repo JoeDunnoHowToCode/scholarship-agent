@@ -332,18 +332,3 @@ test("篩選可以用在哪裡：一次選一種、記在網址，選「不限�
   await pick("適用範圍", "不限");
   expect(currentUrl()).toBe("/scholarships?open=0");
 });
-  const school = screen.getByRole("button", { name: "只限學校" });
-  expect(portable.getAttribute("aria-pressed")).toBe("true");
-  await waitFor(() => expect(calls).toContain("/api/scholarships?tie=portable"));
-
-  await userEvent.click(school);
-  expect(portable.getAttribute("aria-pressed")).toBe("false");
-  expect(school.getAttribute("aria-pressed")).toBe("true");
-  expect(currentUrl()).toBe("/scholarships?open=0&tie=school");
-  await waitFor(() => expect(calls).toContain("/api/scholarships?tie=school"));
-
-  await userEvent.click(screen.getByRole("button", { name: "只限學程" }));
-  await waitFor(() => expect(calls).toContain("/api/scholarships?tie=programme"));
-  await userEvent.click(screen.getByRole("button", { name: "只限學程" }));
-  expect(currentUrl()).toBe("/scholarships?open=0");
-});

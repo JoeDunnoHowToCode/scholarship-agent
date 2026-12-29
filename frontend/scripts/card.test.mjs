@@ -137,16 +137,12 @@ const layoutProblems = (card) =>
     return found
   })
 
-test('路線、標題、補助、截止日、倒數、署名、複製鈕都在同一張卡裡，提示出現時也不互相蓋住', async () => {
+test('路線、標題、補助、截止日、倒數、複製鈕都在同一張卡裡，提示出現時也不互相蓋住', async () => {
   for (const width of [360, 640, 1280]) {
     const page = await openList({ viewport: { width, height: 900 } })
     const card = page.locator('main article').first()
     const texts = await card.innerText()
     for (const part of ['台灣 → 法國', 'Sample Grant', '每月 1,400 EUR', taipeiDay(20), '剩 20 天']) assert.ok(texts.includes(part), `${width}px 卡片少了 ${part}`)
-    const signature = card.locator('[data-slot="signature"]')
-    assert.equal(await signature.count(), 1, '卡片沒有署名')
-    assert.ok((await signature.innerText()).trim().length > 0, '署名是空的')
-    assert.equal(await signature.evaluate((item) => getComputedStyle(item).fontSize), '12px')
     for (const each of await page.locator('main article').all()) assert.deepEqual(await layoutProblems(each), [], `${width}px`)
 
     // 成功與失敗的提示都要放得下

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
 import { BoardingPass } from "@/components/boarding-pass";
+import { SITE_NAME } from "@/lib/site";
 
 type Row = Schemas["ScholarshipRow"];
 
@@ -160,4 +161,9 @@ test("補助那一行一定有字：金額旁加標籤；沒有金額時寫金�
   show({ ...eiffel, degrees: [], funding_level: "unknown", amount_headline: null });
   expect(screen.getByText("金額請看官網")).toBeTruthy();
   expect(badges()).toEqual([]);
+});
+
+test("卡片上不重複寫站名（網頁左上角已經有了）", () => {
+  show(eiffel);
+  expect(text()).not.toContain(SITE_NAME);
 });

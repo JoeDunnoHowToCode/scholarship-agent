@@ -8,6 +8,7 @@ import { DotGrid } from "@/components/dot-grid";
 import { RouteMap } from "@/components/route-map";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useIsPhone } from "@/lib/use-is-phone";
 
 // 首頁最多列幾筆；完整的在列表頁
 const SHOWN = 6;
@@ -15,6 +16,7 @@ const SHOWN = 6;
 // 訪客首頁（ADR-157）：航線大圖、搜尋、最快截止的幾筆開放中獎學金
 export default function Home() {
   const navigate = useNavigate();
+  const isPhone = useIsPhone();
   const [params] = useSearchParams();
   const [draft, setDraft] = useState("");
   const open = useQuery({
@@ -42,21 +44,29 @@ export default function Home() {
         {/* 這一層蓋滿整張大圖：pointer-events-none 讓滑鼠穿過去碰到航線，只有搜尋框收得到滑鼠。
             手機的下邊距（pb-20）比較大，是把右下角留給飛機的暫停鈕，搜尋框才不會被蓋住 */}
         <div className="pointer-events-none relative mx-auto flex min-h-[656px] max-w-[1040px] flex-col justify-end gap-5 px-6 pt-24 pb-20 sm:min-h-[620px] sm:pb-16">
-          <p className="font-mono text-[13px] font-semibold tracking-[0.18em] text-route">TPE → EUROPE</p>
-          <h1 className="font-heading text-[clamp(38px,8vw,96px)] leading-[1.15] font-black tracking-wide">夢想，從這裡啟航</h1>
-          <form onSubmit={search} className="pointer-events-auto flex h-15 w-full max-w-[560px] items-center gap-2 rounded-full bg-primary-foreground pr-2 pl-6 has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-route">
-            <input
-              type="search"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              aria-label="搜尋獎學金"
-              placeholder="想去哪個國家？讀什麼？"
-              className="min-w-0 flex-1 self-stretch bg-transparent text-base text-primary outline-none placeholder:text-primary/70"
-            />
-            <Button type="submit" className="shrink-0 focus-visible:ring-primary">
-              找獎學金
-            </Button>
-          </form>
+          <p className="w-fit font-mono text-[13px] font-semibold tracking-[0.18em] text-route">TPE → WORLDWIDE</p>
+          <h1 className="w-fit font-heading text-[clamp(38px,8vw,84px)] leading-[1.15] font-black tracking-wide">
+            別等存夠錢，
+            <br />
+            才開始看世界。
+          </h1>
+          <div className="w-full max-w-[560px] space-y-3">
+            <form onSubmit={search} className="pointer-events-auto flex h-15 w-full items-center gap-2 rounded-full bg-primary-foreground pr-2 pl-6 has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-route">
+              {/* 輸入框為空（顯示提示字）時隱藏原生清除鈕，避免預留寬度切掉 360px 手機提示字；輸入文字後清除鈕照常顯示 */}
+              <input
+                type="search"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                aria-label="搜尋獎學金"
+                placeholder={isPhone ? "輸入國家、科系或英文校名" : "輸入國家、科系或英文校名（例：德國、資工）"}
+                className="min-w-0 flex-1 self-stretch bg-transparent text-base text-primary outline-none placeholder:text-sm placeholder:text-primary/70 sm:placeholder:text-base [&:placeholder-shown::-webkit-search-cancel-button]:hidden"
+              />
+              <Button type="submit" className="shrink-0 focus-visible:ring-primary">
+                找獎學金
+              </Button>
+            </form>
+            <p className="w-fit text-xs text-primary-foreground/80 sm:text-sm">收錄全額津貼與部分減免・標註截止期限與申請門檻</p>
+          </div>
         </div>
       </section>
       <section className="mx-auto max-w-[1040px] space-y-5 px-6 pt-12 pb-9">

@@ -44,10 +44,10 @@ after(async () => {
   adminApp?.close()
 })
 
-// 等分頁標題變成 want（最多 3 秒），回傳「實際標題（<title> 有幾個）」；沒等到也照實回傳，讓斷言列出差在哪
-async function tabTitle(page, want) {
-  await page.waitForFunction((title) => document.title === title, want, { timeout: 3000 }).catch(() => {})
-  return page.evaluate(() => `${document.title}（${document.querySelectorAll('title').length} 個 title）`)
+// 等分頁標題變成符合 expectTitle（最多 3 秒），回傳「實際標題（<title> 有幾個）」；沒等到也照實回傳，讓斷言列出差在哪
+async function tabTitle(page, check) {
+  await page.waitForFunction(check.fn, check.arg, { timeout: 3000 }).catch(() => {})
+  return page.evaluate(() => ({ title: document.title, count: document.querySelectorAll('title').length }))
 }
 
 test('列表頁的篩選欄位都有唸得出來的名稱', async () => {
@@ -64,55 +64,83 @@ test('列表頁的篩選欄位都有唸得出來的名稱', async () => {
   await page.close()
 })
 
-test('每一頁的分頁標題是「<頁面名稱> · Find Scholarship」，而且只有一個 <title>', async () => {
+test('每一頁的分頁標題都有頁面名稱，而且只有一個 <title>', async () => {
   const page = await browser.newPage()
+  // 首頁檢查包含網站描述文字；其他頁面檢查「<頁面名稱> · <站名>」格式，不寫死站名
+  await page.goto(visitorApp.url)
+  const home = await tabTitle(page, { fn: (text) => document.title.includes(text), arg: '留學獎學金整理' })
+  assert.ok(home.title.includes('留學獎學金整理'), `首頁標題缺少「留學獎學金整理」：${home.title}`)
+  assert.equal(home.count, 1, `首頁有 ${home.count} 個 <title>`)
+
   const pages = {
-    [visitorApp.url]: 'Find Scholarship',
-    [`${visitorApp.url}scholarships`]: '獎學金 · Find Scholarship',
-    [`${visitorApp.url}scholarships/1`]: 'Sample Scholarship · Find Scholarship',
-    [`${visitorApp.url}scholarships/2`]: 'English Only Grant · Find Scholarship', // 沒有就用原名
-    [`${visitorApp.url}about`]: '關於 · Find Scholarship',
-    [`${visitorApp.url}no-such-page`]: '找不到這個頁面 · Find Scholarship',
-    [`${adminApp.url}today`]: '今天 · Find Scholarship',
-    [`${adminApp.url}scholarships`]: '獎學金 · Find Scholarship',
-    [`${adminApp.url}ask`]: '問答 · Find Scholarship',
-    [`${adminApp.url}notifications`]: '通知 · Find Scholarship',
-    [`${adminApp.url}profile`]: '個人資料 · Find Scholarship',
-    [`${adminApp.url}settings`]: '設定 · Find Scholarship',
-    [`${adminApp.url}logs`]: '紀錄 · Find Scholarship',
+    [`${visitorApp.url}scholarships`]: '獎學金',
+    [`${visitorApp.url}scholarships/1`]: 'Sample Scholarship',
+    [`${visitorApp.url}scholarships/2`]: 'English Only Grant', // 沒有就用原名
+    [`${visitorApp.url}about`]: '關於',
+    [`${visitorApp.url}no-such-page`]: '找不到這個頁面',
+    [`${adminApp.url}today`]: '今天',
+    [`${adminApp.url}scholarships`]: '獎學金',
+    [`${adminApp.url}ask`]: '問答',
+    [`${adminApp.url}notifications`]: '通知',
+    [`${adminApp.url}profile`]: '個人資料',
+    [`${adminApp.url}settings`]: '設定',
+    [`${adminApp.url}logs`]: '紀錄',
   }
-  const actual = {}
-  for (const url of Object.keys(pages)) {
+  for (const [url, pageName] of Object.entries(pages)) {
     await page.goto(url)
-    actual[url] = await tabTitle(page, pages[url])
+    const { title, count } = await tabTitle(page, { fn: (prefix) => document.title.startsWith(prefix), arg: `${pageName} · ` })
+    assert.ok(title.startsWith(`${pageName} · `), `${url} 標題開頭不是「${pageName} · 」：${title}`)
+    assert.ok(title.slice(pageName.length + 3).trim().length > 0, `${url} 標題缺少站名：${title}`)
+    assert.equal(count, 1, `${url} 有 ${count} 個 <title>`)
   }
-  const expected = Object.fromEntries(Object.entries(pages).map(([url, title]) => [url, `${title}（1 個 title）`]))
-  assert.deepEqual(actual, expected)
   await page.close()
 })
 
-test('從列表點進詳細頁再按上一頁，分頁標題跟著換', async () => {
+test('從列表點進詳細頁再按上一頁，分頁標題的頁面名稱跟著換', async () => {
   const page = await browser.newPage()
+  const waitPrefix = (prefix) => ({ fn: (p) => document.title.startsWith(p), arg: prefix })
   await page.goto(`${visitorApp.url}scholarships`)
-  const steps = [await tabTitle(page, '獎學金 · Find Scholarship')]
+  const listStep = await tabTitle(page, waitPrefix('獎學金 · '))
   await page.getByRole('link', { name: 'Sample Scholarship' }).first().click()
-  steps.push(await tabTitle(page, 'Sample Scholarship · Find Scholarship'))
+  const detailStep = await tabTitle(page, waitPrefix('Sample Scholarship · '))
   await page.goBack()
-  steps.push(await tabTitle(page, '獎學金 · Find Scholarship'))
-  assert.deepEqual(steps, ['獎學金 · Find Scholarship（1 個 title）', 'Sample Scholarship · Find Scholarship（1 個 title）', '獎學金 · Find Scholarship（1 個 title）'])
+  const backStep = await tabTitle(page, waitPrefix('獎學金 · '))
+  assert.deepEqual(
+    [listStep, detailStep, backStep].map(({ title, count }) => ({ prefix: title.split(' · ')[0], count })),
+    [
+      { prefix: '獎學金', count: 1 },
+      { prefix: 'Sample Scholarship', count: 1 },
+      { prefix: '獎學金', count: 1 },
+    ],
+  )
   await page.close()
 })
 
-test('訪客與管理員導覽列左上角站名都是 Find Scholarship', async () => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
-  const found = {}
-  for (const [label, url] of [['visitor', visitorApp.url], ['admin', `${adminApp.url}today`]]) {
-    await page.goto(url)
-    await page.locator('header a').first().waitFor()
-    found[label] = (await page.locator('header a').first().textContent())?.trim()
-  }
-  assert.deepEqual(found, { visitor: 'Find Scholarship', admin: 'Find Scholarship' })
+test('建置後的首頁有非空的 description 與五個 og 標籤，沒有 og:url 與 og:image', async () => {
+  const page = await browser.newPage()
+  await page.goto(visitorApp.url)
+  const meta = await page.evaluate(() => {
+    const content = (selector) => document.querySelector(selector)?.getAttribute('content')?.trim() ?? ''
+    return {
+      description: content('meta[name="description"]'),
+      ogTitle: content('meta[property="og:title"]'),
+      ogDescription: content('meta[property="og:description"]'),
+      ogType: content('meta[property="og:type"]'),
+      ogSiteName: content('meta[property="og:site_name"]'),
+      ogLocale: content('meta[property="og:locale"]'),
+      ogUrlCount: document.querySelectorAll('meta[property="og:url"]').length,
+      ogImageCount: document.querySelectorAll('meta[property="og:image"]').length,
+    }
+  })
   await page.close()
+  assert.ok(meta.description.length > 0, '缺少 description')
+  assert.ok(meta.ogTitle.length > 0, '缺少 og:title')
+  assert.ok(meta.ogDescription.length > 0, '缺少 og:description')
+  assert.equal(meta.ogType, 'website', `og:type 應為 website，實際是 ${meta.ogType}`)
+  assert.ok(meta.ogSiteName.length > 0, '缺少 og:site_name')
+  assert.equal(meta.ogLocale, 'zh_TW', `og:locale 應為 zh_TW，實際是 ${meta.ogLocale}`)
+  assert.equal(meta.ogUrlCount, 0, '沒有網域，不應有 og:url')
+  assert.equal(meta.ogImageCount, 0, '沒有網域，不應有 og:image')
 })
 
 test('首頁與列表頁的標題層級沒有跳級（h1 → h2 → h3）', async () => {

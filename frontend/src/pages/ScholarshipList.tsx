@@ -1,5 +1,6 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
@@ -10,7 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
@@ -80,6 +81,8 @@ const savedCount = (key: string) => Number(sessionStorage.getItem(`list-shown:${
 
 // 下拉選單的「全部」：API 收到時當成沒有篩選
 const ALL = "all";
+
+const UK = "GB";
 
 // 搜不到、也沒有別的條件可以放寬時，給訪客直接點的搜尋例子（#112）
 const EXAMPLES = ["德國", "碩士", "資工"];
@@ -151,7 +154,7 @@ export default function ScholarshipList() {
   const isAdmin = auth.isAdmin;
   const [params, setParams] = useSearchParams();
   const filters = filtersFrom(params);
-  // 手機上國家、學位、日期、已封存、可以用在哪裡收進「更多篩選」（ADR-106）；桌機一直顯示
+  // 手機上日期、已封存、可以用在哪裡收進「更多篩選」（ADR-106）；桌機一直顯示
   const [moreOpen, setMoreOpen] = useState(false);
   // 搜尋框打字時先存在這裡，按 Enter 或「搜尋」才送出（管理員搜尋會算向量）
   const [draft, setDraft] = useState(filters.q);
@@ -179,10 +182,18 @@ export default function ScholarshipList() {
     queryFn: async () => unwrap(await api.GET("/api/scholarships")),
     enabled: !auth.isLoading,
   });
-  const countryItems = [{ value: ALL, label: "所有國家" }, ...countriesOf(everything.data?.rows ?? [])];
-  // 地區按鈕只列全部資料裡出現過的
+  const countryItems = countriesOf(everything.data?.rows ?? []);
+  // 「地點」選單只列全部資料裡出現過的；英國放在最上面，不在國家裡重複
+  const uk = countryItems.filter((item) => item.value === UK);
   const regionsInData = new Set((everything.data?.rows ?? []).flatMap((row) => regionsOf(row.countries)));
   const regions = (Object.keys(REGION_NAMES) as Region[]).filter((region) => regionsInData.has(region));
+  // 看不懂的地區當成不限
+  const region = (Object.keys(REGION_NAMES) as Region[]).find((name) => name === filters.region);
+  const places: MenuGroup[] = [
+    { items: [{ value: ALL, label: "所有地點" }] },
+    { title: "地區", items: [...uk, ...regions.map((name) => ({ value: `region:${name}`, label: REGION_NAMES[name] }))] },
+    { title: "國家", items: countryItems.filter((item) => item.value !== UK) },
+  ];
   // replace：改篩選不多留一筆瀏覽紀錄，上一頁直接回到上一個頁面
   const update = (change: Partial<Filters>) => {
     const next = { ...filters, ...change };
@@ -224,8 +235,6 @@ export default function ScholarshipList() {
     funding: (a, b) => FUNDING_RANK[a.funding_level] - FUNDING_RANK[b.funding_level] || compareDeadline(a, b),
     newest: (a, b) => listedDay(b).localeCompare(listedDay(a)) || compareDeadline(a, b),
   };
-  // 看不懂的地區當成不限
-  const region = (Object.keys(REGION_NAMES) as Region[]).find((name) => name === filters.region);
   // 快速篩選在前端篩，不多打 API；筆數、分組、分批顯示都用篩過的
   const found = (list.data?.rows ?? []).filter(
     (row) =>
@@ -259,7 +268,7 @@ export default function ScholarshipList() {
     : byDays
       ? (row: Row) => deadlineGroup(days.get(row.id) ?? null)
       : null;
-  const hiddenActive = [filters.country !== ALL, filters.after, filters.before, filters.archived, filters.tie].filter(Boolean).length;
+  const hiddenActive = [filters.after, filters.before, filters.archived, filters.tie].filter(Boolean).length;
 
   return (
     <div className="space-y-5">
@@ -291,6 +300,12 @@ export default function ScholarshipList() {
         {/* 第一排：常用的篩選做成按鈕（MASTER.md 第 5 節），按一下套用，再按一下取消 */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex flex-wrap gap-2" role="group" aria-label="篩選">
+            <FilterMenu
+              name="地點"
+              groups={places}
+              value={filters.country === ALL && region ? `region:${region}` : filters.country}
+              onChange={(value) => update(value.startsWith("region:") ? { country: ALL, region: value.slice(7) } : { country: value, region: "" })}
+            />
             <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
               只看開放中
             </Chip>
@@ -305,12 +320,7 @@ export default function ScholarshipList() {
             <Chip pressed={filters.soon} onClick={() => update({ soon: !filters.soon })}>
               30 天內截止
             </Chip>
-            {regions.map((name) => (
-              <Chip key={name} pressed={region === name} onClick={() => update({ region: region === name ? "" : name })}>
-                {REGION_NAMES[name]}
-              </Chip>
-            ))}
-            {/* 手機上國家、日期、已封存、可以用在哪裡收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
+            {/* 手機上日期、已封存、可以用在哪裡收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
             <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">
               {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
             </Chip>
@@ -324,24 +334,8 @@ export default function ScholarshipList() {
             ))}
           </div>
         </div>
-        {/* 第二排：國家、截止日範圍、已封存、可以用在哪裡 */}
+        {/* 第二排：截止日範圍、已封存、可以用在哪裡 */}
         <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
-          <div className="space-y-1">
-            <Select items={countryItems} value={filters.country} onValueChange={(value) => update({ country: value ?? ALL })}>
-              {/* Base UI 的 Select.Label 會自動讓下拉選單用這段字當名稱（aria-labelledby）；render 沿用原本 Label 的樣式 */}
-              <SelectPrimitive.Label render={<Label />}>留學國家</SelectPrimitive.Label>
-              <SelectTrigger className="h-11! w-44 rounded-full bg-card px-4">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {countryItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
           <div className="space-y-1">
             <Label htmlFor="after">截止日期從</Label>
             <Input id="after" type="date" className="h-11 rounded-full bg-card px-4" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
@@ -490,6 +484,45 @@ export default function ScholarshipList() {
     </div>
   );
 }
+
+type MenuGroup = { title?: string; items: { value: string; label: string }[] };
+
+// 一類篩選一個選單（issue #187）：沒選時只寫類別名稱，選了就寫「地點：德國」並換成選中的顏色
+function FilterMenu({ name, groups, value, onChange }: { name: string; groups: MenuGroup[]; value: string; onChange: (value: string) => void }) {
+  const items = groups.flatMap((group) => group.items);
+  const chosen = value !== ALL;
+  return (
+    <Select items={items} value={value} onValueChange={(next) => onChange(next ?? ALL)}>
+      <SelectPrimitive.Trigger aria-label={name} className={menuStyle(chosen)}>
+        {chosen ? `${name}：${items.find((item) => item.value === value)?.label ?? value}` : name}
+        <ChevronDown aria-hidden className="size-4 shrink-0" />
+      </SelectPrimitive.Trigger>
+      <SelectContent align="start" alignItemWithTrigger={false} className="w-auto min-w-(--anchor-width)">
+        {groups
+          .filter((group) => group.items.length > 0)
+          .map((group) => (
+            <SelectGroup key={group.title ?? ""}>
+              {group.title && <SelectLabel>{group.title}</SelectLabel>}
+              {group.items.map((item) => (
+                <SelectItem key={item.value} value={item.value} className="min-h-11">
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+// 選單按鈕的樣子：和 Chip 一樣是 44px 高的膠囊，選中的顏色也一樣
+const menuStyle = (chosen: boolean) =>
+  cn(
+    "flex h-11 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    chosen
+      ? "border-primary bg-primary font-bold text-primary-foreground dark:border-brand-text dark:bg-brand-text dark:text-background"
+      : "border-border bg-card hover:border-brand-text",
+  );
 
 type Alternative = Schemas["Alternative"];
 

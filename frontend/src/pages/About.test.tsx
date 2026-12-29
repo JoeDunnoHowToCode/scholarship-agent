@@ -2,6 +2,7 @@ import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { FEEDBACK_FORM_URL } from "@/lib/site";
 import { currentUrl, fakeBackend, listOf, openApp, visitor } from "@/test/app";
 
 afterEach(() => {
@@ -25,4 +26,15 @@ test("「關於」沒有登入字樣，也不呼叫需要登入的 API", async (
   await screen.findByRole("heading", { name: "關於這個網站" });
   expect(document.body.textContent).not.toMatch(/登入|管理員/);
   expect(calls).toEqual(["/api/auth/me"]);
+});
+
+test("「關於」頁的回報連結指向同一份表單，不帶預填參數", async () => {
+  fakeBackend({ "/api/auth/me": visitor });
+  await openApp("/about");
+  await screen.findByRole("heading", { name: "關於這個網站" });
+  const link = screen.getByRole("link", { name: "這份表單" });
+  expect(link.getAttribute("href")).toBe(FEEDBACK_FORM_URL);
+  expect(new URL(link.getAttribute("href") ?? "").search).toBe("");
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toBe("noreferrer");
 });

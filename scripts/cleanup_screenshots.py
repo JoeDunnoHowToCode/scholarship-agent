@@ -65,7 +65,7 @@ def _parse_iso_utc(raw: str | None) -> datetime | None:
     if not isinstance(raw, str) or not raw.strip():
         return None
     try:
-        parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(raw.strip())
     except ValueError:
         return None
     if parsed.tzinfo is None:

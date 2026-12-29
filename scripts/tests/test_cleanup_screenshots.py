@@ -3,9 +3,8 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
 import cleanup_screenshots
+import pytest
 
 
 def _make_dir_with_file(parent: Path, name: str, size: int = 1024) -> Path:

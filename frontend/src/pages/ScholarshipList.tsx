@@ -349,13 +349,9 @@ export default function ScholarshipList() {
               </Popover.Portal>
             </Popover.Root>
           </div>
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="排序">
-            <span className="text-sm text-muted-foreground">排序</span>
-            {sorts.map((name) => (
-              <Chip key={name} pressed={sort === name} onClick={() => update({ sort: name })}>
-                {SORTS[name]}
-              </Chip>
-            ))}
+          {/* 手機上另起一列、用線隔開；桌機放在同一列的右邊 */}
+          <div className="w-full border-t border-border pt-3 sm:ml-auto sm:w-auto sm:border-0 sm:pt-0">
+            <FilterMenu plain name="排序" groups={[{ items: sorts.map((name) => ({ value: name, label: SORTS[name] })) }]} value={sort} onChange={(name) => update({ sort: name })} />
           </div>
         </div>
       </div>
@@ -485,13 +481,14 @@ export default function ScholarshipList() {
 }
 
 
-// 一類篩選一個選單（issue #187）：沒選時只寫類別名稱，選了就寫「地點：德國」並換成選中的顏色
-function FilterMenu({ name, groups, value, onChange }: { name: string; groups: MenuGroup[]; value: string; onChange: (value: string) => void }) {
+// 一類篩選一個選單（issue #187）：沒選時只寫類別名稱，選了就寫「地點：德國」並換成選中的顏色。
+// plain：排序一定有選一種，不算篩選，所以不換顏色
+function FilterMenu({ plain = false, name, groups, value, onChange }: { plain?: boolean; name: string; groups: MenuGroup[]; value: string; onChange: (value: string) => void }) {
   const items = groups.flatMap((group) => group.items);
   const chosen = value !== ALL;
   return (
     <Select items={items} value={value} onValueChange={(next) => onChange(next ?? ALL)}>
-      <SelectPrimitive.Trigger aria-label={name} className={menuStyle(chosen)}>
+      <SelectPrimitive.Trigger aria-label={name} className={menuStyle(chosen && !plain)}>
         {chosen ? `${name}：${items.find((item) => item.value === value)?.label ?? value}` : name}
         <ChevronDown aria-hidden className="size-4 shrink-0" />
       </SelectPrimitive.Trigger>

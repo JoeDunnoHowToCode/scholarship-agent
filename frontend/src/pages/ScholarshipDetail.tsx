@@ -344,27 +344,25 @@ export default function ScholarshipDetail() {
       </div>
       <SectionCard id="source" title="原文出處">
         {d.official_url ? (
-          <>
-            <p className="text-sm">
-              以上內容整理自{" "}
-              <a href={d.official_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center wrap-anywhere text-brand-text underline underline-offset-4">
-                {shortUrl(d.official_url)}
-              </a>
-            </p>
-            <p className="text-sm">
-              <a
-                href={feedbackFormUrl(`${window.location.origin}/scholarships/${d.id}`)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-11 items-center text-brand-text underline underline-offset-4"
-              >
-                資料有錯？告訴我們
-              </a>
-            </p>
-          </>
+          <p className="text-sm">
+            以上內容整理自{" "}
+            <a href={d.official_url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center wrap-anywhere text-brand-text underline underline-offset-4">
+              {shortUrl(d.official_url)}
+            </a>
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">沒有記下官方網址。</p>
         )}
+        <p className="text-sm">
+          <a
+            href={feedbackFormUrl(`${window.location.origin}/scholarships/${d.id}`)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center text-brand-text underline underline-offset-4"
+          >
+            資料有錯？告訴我們
+          </a>
+        </p>
         <SourceQuotes detail={d} />
         {/* issue #127：同校（同網域組）或同學程（同網站）看得到的其他卡，每張可點；跟人走的卡沒有這區（決定 3） */}
         {d.siblings.length > 0 && (d.tie === "school" || d.tie === "programme") && (

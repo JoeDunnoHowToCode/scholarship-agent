@@ -9,9 +9,9 @@ export function siteTitle(name?: string): string {
   return name ? `${name} · ${SITE_NAME}` : HOME_TITLE;
 }
 
-// 回報資料錯誤的 Google 表單（issue #195）：只有這裡要改，拿到真實預填連結後替換 REPLACE_ME
-export const FEEDBACK_FORM_URL = "https://docs.google.com/forms/d/e/REPLACE_ME/viewform";
-export const FEEDBACK_URL_ENTRY = "entry.REPLACE_ME";
+// 回報資料錯誤的 Google 表單（issue #195）：表單網址與預填欄位代號集中放這裡
+export const FEEDBACK_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLScIXWtbXJM3vU4tGrnjXy_VuSUc4v5pd01CT_T5OoJiTUEI_Q/viewform";
+export const FEEDBACK_URL_ENTRY = "entry.686545283";
 
 // 產生回報表單連結：給了頁面網址時用 Google 表單預填格式帶入；沒給就直接連到空白表單
 export function feedbackFormUrl(pageUrl?: string): string {

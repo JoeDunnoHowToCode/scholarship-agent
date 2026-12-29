@@ -1,5 +1,7 @@
+import { Popover } from "@base-ui/react/popover";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
@@ -10,11 +12,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/lib/auth";
 import { DEGREE_NAMES } from "@/lib/labels";
+import { REGION_NAMES, regionsOf, type Region } from "@/lib/regions";
 import { daysBetween, parseDeadline, taipeiDate } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +25,7 @@ type Row = Schemas["ScholarshipRow"];
 type Degree = "bachelor" | "master" | "phd";
 type Tie = "portable" | "school" | "programme";
 
-// 篩選「可以用在哪裡」的三顆鈕（API 的 tie）
+// 「適用範圍」選單：獎學金可以用在哪裡（API 的 tie）
 const TIE_FILTERS: Record<Tie, string> = { portable: "可帶去多所學校", school: "只限學校", programme: "只限學程" };
 
 // 畫面上的分組（ADR-106）：後端的三組（ADR-059）裡，「時間待確認」再依有沒有申請日期拆成兩組，
@@ -48,11 +51,28 @@ function daysLeft(row: Row): number | null {
   const deadline = parseDeadline(row.deadline_line);
   return deadline?.left ? daysBetween(taipeiDate(new Date()), deadline.date) : null;
 }
+const SOON = 30; // 幾天內算快截止：分組標題與快速篩選共用
 function deadlineGroup(days: number | null): string {
   if (days === null) return "還沒有截止日";
-  if (days <= 30) return "30 天內截止";
+  if (days <= SOON) return "30 天內截止";
   return days <= 90 ? "3 個月內截止" : "之後";
 }
+
+// 排序（issue #187）：網址的 sort= 用左邊的代號
+const SORTS = { relevance: "相關程度", fit: "依適合度", deadline: "即將截止", funding: "補助額度", newest: "最新收錄" } as const;
+type Sort = keyof typeof SORTS;
+
+// 目前能用的排序；第一個是預設，預設不寫進網址。「相關程度」有搜尋字才有；
+// 「依適合度」要有評分，只有管理員沒搜尋時有
+function sortsFor(isAdmin: boolean, searching: boolean): Sort[] {
+  return [...(searching ? (["relevance"] as const) : isAdmin ? (["fit"] as const) : []), "deadline", "funding", "newest"];
+}
+
+// 補助額度由高到低；全額含生活費和只有生活費同級。不比金額大小：每月、總額、第一年不能直接比
+const FUNDING_RANK: Record<Row["funding_level"], number> = { full_living: 0, living: 0, tuition_full: 1, amount: 2, partial: 3, unknown: 4 };
+
+// 收錄的那一天（台灣日期）；沒有收錄時間是空字串，排在所有日期後面
+const listedDay = (row: Row) => (row.listed_at ? taipeiDate(new Date(row.listed_at)) : "");
 
 // 一次多顯示幾張卡（issue #113）：後端一次給全部，前端分批畫，手機頁面不會一打開就十萬像素高
 const PAGE = 20;
@@ -62,6 +82,15 @@ const savedCount = (key: string) => Number(sessionStorage.getItem(`list-shown:${
 
 // 下拉選單的「全部」：API 收到時當成沒有篩選
 const ALL = "all";
+
+const UK = "GB";
+
+type MenuGroup = { title?: string; items: { value: string; label: string }[] };
+// 第一項是「不限」，後面照 names 的順序
+const menuOf = (names: Record<string, string>): MenuGroup[] => [{ items: [{ value: ALL, label: "不限" }, ...Object.entries(names).map(([value, label]) => ({ value, label }))] }];
+const DEGREE_MENU = menuOf(DEGREE_NAMES);
+const FUNDING_MENU = menuOf({ full: "全額含生活費" });
+const TIE_MENU = menuOf(TIE_FILTERS);
 
 // 搜不到、也沒有別的條件可以放寬時，給訪客直接點的搜尋例子（#112）
 const EXAMPLES = ["德國", "碩士", "資工"];
@@ -75,7 +104,10 @@ type Filters = {
   before: string;
   archived: boolean;
   tie: string;
-  sort: string; // 管理員的排序：空字串是依適合度（預設），"deadline" 是依截止日
+  full: boolean; // 快速篩選：全額含生活費
+  soon: boolean; // 快速篩選：30 天內截止
+  region: string; // 快速篩選：地區的代號（REGION_NAMES）；空字串是不限
+  sort: string; // 排序的代號（SORTS）；空字串是預設
 };
 
 
@@ -89,6 +121,9 @@ const PARAM_NAMES: Record<keyof Filters, string> = {
   before: "before",
   archived: "archived",
   tie: "tie",
+  full: "full",
+  soon: "soon",
+  region: "region",
   sort: "sort",
 };
 
@@ -102,6 +137,9 @@ function filtersFrom(params: URLSearchParams): Filters {
     before: params.get("before") ?? "",
     archived: params.get("archived") === "1",
     tie: params.get("tie") ?? "",
+    full: params.get("full") === "1",
+    soon: params.get("soon") === "1",
+    region: params.get("region") ?? "",
     sort: params.get("sort") ?? "",
   };
 }
@@ -124,8 +162,6 @@ export default function ScholarshipList() {
   const isAdmin = auth.isAdmin;
   const [params, setParams] = useSearchParams();
   const filters = filtersFrom(params);
-  // 手機上國家、學位、日期、已封存、可以用在哪裡收進「更多篩選」（ADR-106）；桌機一直顯示
-  const [moreOpen, setMoreOpen] = useState(false);
   // 搜尋框打字時先存在這裡，按 Enter 或「搜尋」才送出（管理員搜尋會算向量）
   const [draft, setDraft] = useState(filters.q);
   // 沒填的條件不送（undefined 不會出現在網址上）
@@ -152,9 +188,24 @@ export default function ScholarshipList() {
     queryFn: async () => unwrap(await api.GET("/api/scholarships")),
     enabled: !auth.isLoading,
   });
-  const countryItems = [{ value: ALL, label: "所有國家" }, ...countriesOf(everything.data?.rows ?? [])];
+  const countryItems = countriesOf(everything.data?.rows ?? []);
+  // 「地點」選單只列全部資料裡出現過的；英國放在最上面，不在國家裡重複
+  const uk = countryItems.filter((item) => item.value === UK);
+  const regionsInData = new Set((everything.data?.rows ?? []).flatMap((row) => regionsOf(row.countries)));
+  const regions = (Object.keys(REGION_NAMES) as Region[]).filter((region) => regionsInData.has(region));
+  // 看不懂的地區當成不限
+  const region = (Object.keys(REGION_NAMES) as Region[]).find((name) => name === filters.region);
+  const places: MenuGroup[] = [
+    { items: [{ value: ALL, label: "所有地點" }] },
+    { title: "地區", items: [...uk, ...regions.map((name) => ({ value: `region:${name}`, label: REGION_NAMES[name] }))] },
+    { title: "國家", items: countryItems.filter((item) => item.value !== UK) },
+  ];
   // replace：改篩選不多留一筆瀏覽紀錄，上一頁直接回到上一個頁面
-  const update = (change: Partial<Filters>) => setParams(paramsFrom({ ...filters, ...change }), { replace: true });
+  const update = (change: Partial<Filters>) => {
+    const next = { ...filters, ...change };
+    if (next.sort === sortsFor(isAdmin, next.q !== "")[0]) next.sort = "";
+    setParams(paramsFrom(next), { replace: true });
+  };
   // 後端從搜尋字認出國家、學位時（#112），把它們搬到網址的篩選上，搜尋字只留剩下的字：
   // 例如 ?q=德國碩士 → ?country=DE&degree=master。篩選列就會顯示「德國」「碩士」，訪客看得到、也能自己取消。
   // 首頁的搜尋也是轉到 ?q=，所以兩邊行為一樣；以前分享出去的 ?q= 連結也照樣能用
@@ -172,23 +223,32 @@ export default function ScholarshipList() {
     update({ q: draft.trim() });
   };
   const searching = filters.q !== "";
-  const byDeadline = isAdmin && filters.sort === "deadline";
-  // 僅管理員、未搜尋、依適合度時照分組排；搜尋時維持後端順序（sort 是穩定排序，同組裡維持後端的分數順序）
-  const showGroups = isAdmin && !searching && !byDeadline;
-  // 其他沒有搜尋的時候（訪客、管理員依截止日）依剩幾天分組，剩越少越前面；同一天再比 next_deadline
-  const byDays = !searching && !showGroups;
+  // 看不懂、或目前不能用的 sort 當成預設
+  const sorts = sortsFor(isAdmin, searching);
+  const sort = sorts.find((name) => name === filters.sort) ?? sorts[0];
+  // 管理員依適合度時照分組排（sort 是穩定排序，同組裡維持後端的分數順序）
+  const showGroups = sort === "fit";
+  // 依截止日時依剩幾天分組
+  const byDays = sort === "deadline";
   const days = new Map((list.data?.rows ?? []).map((row) => [row.id, daysLeft(row)]));
-  const rows = showGroups
-    ? [...(list.data?.rows ?? [])].sort((a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)))
-    : byDays
-      ? [...(list.data?.rows ?? [])].sort(
-          (a, b) => (days.get(a.id) ?? Infinity) - (days.get(b.id) ?? Infinity) || (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"),
-        )
-      : byDeadline
-      ? // 截止日近的在前；沒有還能申請的截止日的排最後
-        [...(list.data?.rows ?? [])].sort((a, b) => (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999"))
-      : (list.data?.rows ?? []);
-  // 收起來的篩選裡，有幾個正在套用：寫在按鈕上，收起來也看得出來
+  // 剩越少越前面，沒有「剩 N 天」的在後；同一天再比 next_deadline
+  const compareDeadline = (a: Row, b: Row) =>
+    (days.get(a.id) ?? Infinity) - (days.get(b.id) ?? Infinity) || (a.next_deadline ?? "9999").localeCompare(b.next_deadline ?? "9999");
+  const comparers: Record<Sort, (a: Row, b: Row) => number> = {
+    relevance: () => 0, // 維持後端給的順序
+    fit: (a, b) => SHOWN_ORDER.indexOf(shownGroup(a)) - SHOWN_ORDER.indexOf(shownGroup(b)),
+    deadline: compareDeadline,
+    funding: (a, b) => FUNDING_RANK[a.funding_level] - FUNDING_RANK[b.funding_level] || compareDeadline(a, b),
+    newest: (a, b) => listedDay(b).localeCompare(listedDay(a)) || compareDeadline(a, b),
+  };
+  // 快速篩選在前端篩，不多打 API；筆數、分組、分批顯示都用篩過的
+  const found = (list.data?.rows ?? []).filter(
+    (row) =>
+      (!filters.full || row.funding_level === "full_living") &&
+      (!filters.soon || (days.get(row.id) ?? Infinity) <= SOON) &&
+      (!region || regionsOf(row.countries).includes(region)),
+  );
+  const rows = [...found].sort(comparers[sort]);
   // 顯示到第幾張：記在目前這一筆瀏覽紀錄（location.key）上；改篩選會換一筆紀錄，就從 20 張重新開始。
   // 也存進 sessionStorage：點進詳細頁時這一頁會被拆掉，按上一頁回來先把張數恢復，瀏覽器才捲得回原位
   const { key } = useLocation();
@@ -213,7 +273,8 @@ export default function ScholarshipList() {
     : byDays
       ? (row: Row) => deadlineGroup(days.get(row.id) ?? null)
       : null;
-  const hiddenActive = [filters.country !== ALL, filters.after, filters.before, filters.archived, filters.tie].filter(Boolean).length;
+  // 「截止」選單裡正在套用的條件：寫在按鈕上，沒點開也看得出來
+  const deadlineChosen = [filters.openOnly && "開放中", filters.soon && "30 天內", (filters.after || filters.before) && "日期範圍", filters.archived && "含已封存"].filter(Boolean);
 
   return (
     <div className="space-y-5">
@@ -242,73 +303,55 @@ export default function ScholarshipList() {
         )}
       </form>
       <div className="space-y-3">
-        {/* 第一排：常用的篩選做成按鈕（MASTER.md 第 5 節），按一下套用，再按一下取消 */}
+        {/* 每一類篩選一個選單，排序另外放（issue #187，使用者選 B） */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex flex-wrap gap-2" role="group" aria-label="篩選">
-            <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
-              只看開放中
-            </Chip>
-            {Object.entries(DEGREE_NAMES).map(([value, label]) => (
-              <Chip key={value} pressed={filters.degree === value} onClick={() => update({ degree: filters.degree === value ? ALL : value })}>
-                {label}
-              </Chip>
-            ))}
-            {/* 手機上國家、日期、已封存、可以用在哪裡收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
-            <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">
-              {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
-            </Chip>
+            <FilterMenu
+              name="地點"
+              groups={places}
+              value={filters.country === ALL && region ? `region:${region}` : filters.country}
+              onChange={(value) => update(value.startsWith("region:") ? { country: ALL, region: value.slice(7) } : { country: value, region: "" })}
+            />
+            <FilterMenu name="學位" groups={DEGREE_MENU} value={filters.degree} onChange={(degree) => update({ degree })} />
+            <FilterMenu name="補助" groups={FUNDING_MENU} value={filters.full ? "full" : ALL} onChange={(value) => update({ full: value === "full" })} />
+            {/* 截止：可以同時選好幾項，所以不是單選的下拉選單，點開是一小塊面板 */}
+            <Popover.Root>
+              <Popover.Trigger className={menuStyle(deadlineChosen.length > 0)}>
+                {deadlineChosen.length === 0 ? "截止" : `截止：${deadlineChosen.length === 1 ? deadlineChosen[0] : `${deadlineChosen.length} 項`}`}
+                <ChevronDown aria-hidden className="size-4 shrink-0" />
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Positioner align="start" sideOffset={4} className="isolate z-50">
+                  <Popover.Popup aria-label="截止" className="w-72 space-y-3 rounded-2xl bg-popover p-4 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none">
+                    <div className="flex flex-wrap gap-2">
+                      <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
+                        只看開放中
+                      </Chip>
+                      <Chip pressed={filters.soon} onClick={() => update({ soon: !filters.soon })}>
+                        30 天內截止
+                      </Chip>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="after">截止日期從</Label>
+                      <Input id="after" type="date" className="h-11 rounded-full bg-card px-4" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="before">截止日期到</Label>
+                      <Input id="before" type="date" className="h-11 rounded-full bg-card px-4" value={filters.before} onChange={(event) => update({ before: event.target.value })} />
+                    </div>
+                    <Label className="flex h-11 items-center gap-2">
+                      <Switch checked={filters.archived} onCheckedChange={(checked) => update({ archived: checked })} />
+                      顯示已封存
+                    </Label>
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
+            <FilterMenu name="適用範圍" groups={TIE_MENU} value={filters.tie || ALL} onChange={(value) => update({ tie: value === ALL ? "" : value })} />
           </div>
-          {isAdmin && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="排序">
-              <span className="text-sm text-muted-foreground">排序</span>
-              <Chip pressed={!byDeadline} onClick={() => update({ sort: "" })}>
-                依適合度
-              </Chip>
-              <Chip pressed={byDeadline} onClick={() => update({ sort: "deadline" })}>
-                依截止日
-              </Chip>
-            </div>
-          )}
-        </div>
-        {/* 第二排：國家、截止日範圍、已封存、可以用在哪裡 */}
-        <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
-          <div className="space-y-1">
-            <Select items={countryItems} value={filters.country} onValueChange={(value) => update({ country: value ?? ALL })}>
-              {/* Base UI 的 Select.Label 會自動讓下拉選單用這段字當名稱（aria-labelledby）；render 沿用原本 Label 的樣式 */}
-              <SelectPrimitive.Label render={<Label />}>留學國家</SelectPrimitive.Label>
-              <SelectTrigger className="h-11! w-44 rounded-full bg-card px-4">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {countryItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="after">截止日期從</Label>
-            <Input id="after" type="date" className="h-11 rounded-full bg-card px-4" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="before">截止日期到</Label>
-            <Input id="before" type="date" className="h-11 rounded-full bg-card px-4" value={filters.before} onChange={(event) => update({ before: event.target.value })} />
-          </div>
-          <Label className="flex h-11 items-center gap-2">
-            <Switch checked={filters.archived} onCheckedChange={(checked) => update({ archived: checked })} />
-            顯示已封存
-          </Label>
-          <div className="space-y-1" role="group" aria-labelledby="tie-label">
-            <Label id="tie-label">可以用在哪裡</Label>
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(TIE_FILTERS).map(([value, label]) => (
-                <Chip key={value} pressed={filters.tie === value} onClick={() => update({ tie: filters.tie === value ? "" : value })}>
-                  {label}
-                </Chip>
-              ))}
-            </div>
+          {/* 手機上另起一列、用線隔開；桌機放在同一列的右邊 */}
+          <div className="w-full border-t border-border pt-3 sm:ml-auto sm:w-auto sm:border-0 sm:pt-0">
+            <FilterMenu plain name="排序" groups={[{ items: sorts.map((name) => ({ value: name, label: SORTS[name] })) }]} value={sort} onChange={(name) => update({ sort: name })} />
           </div>
         </div>
       </div>
@@ -342,16 +385,14 @@ export default function ScholarshipList() {
       {list.data && (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-muted-foreground">
-            共 {list.data.rows.length} 筆
+            共 {rows.length} 筆
             {/* 搜尋字被認成領域分類（issue #134，例如 AI → 人工智慧）：沒有對應的篩選按鈕，用文字說明只列了什麼 */}
             {searching && understood && understood.tags.length > 0 && `，只列${understood.tags.map((tag) => `「${tag}」`).join("加")}領域的獎學金`}
-            {searching &&
-              (list.data.semantic
-                ? "，依和搜尋字的相關程度排序（語意搜尋最多取 30 筆）"
-                : "，依關鍵字相關程度排序")}
+            {sort === "relevance" && (list.data.semantic ? "，依和搜尋字的相關程度排序" : "，依關鍵字相關程度排序")}
+            {searching && list.data.semantic && "（語意搜尋最多取 30 筆）"}
           </p>
           {/* 有任何篩選或搜尋時，一鍵回到全部（UI 計畫 C2） */}
-          {params.size > 0 && list.data.rows.length > 0 && (
+          {params.size > 0 && rows.length > 0 && (
             <Button
               variant="outline"
               size="sm"
@@ -365,9 +406,9 @@ export default function ScholarshipList() {
           )}
         </div>
       )}
-      {list.data?.rows.length === 0 && (
+      {list.data && rows.length === 0 && (
         <div className="space-y-3 rounded-2xl bg-card p-8 text-center">
-          <h2 className="font-heading text-xl font-bold">沒有符合條件的獎學金</h2>
+          <h2 className="font-heading text-xl font-bold">這條航線暫時沒人出錢，換個關鍵字試試？</h2>
           <p className="text-sm text-muted-foreground">放寬篩選條件，或換一個搜尋字再試一次。</p>
           {/* 搜不到時的出路（#112）：好幾個條件加起來才 0 筆，列出每個條件單獨有幾筆；不然給幾個搜尋例子 */}
           {list.data.alternatives.length > 0 ? (
@@ -398,7 +439,7 @@ export default function ScholarshipList() {
                 setParams({}, { replace: true });
               }}
             >
-              清除所有篩選
+              清除篩選條件
             </Button>
           )}
         </div>
@@ -410,7 +451,7 @@ export default function ScholarshipList() {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,440px),1fr))] gap-5">
         {visible.map((row, index) => (
           <div key={row.id} className="contents">
-            {/* 沒有搜尋時，分組換了就寫一個分組標題（管理員依適合度、其他依截止日）；管理員的適合度分組在其他時候改在卡片上標 */}
+            {/* 分組換了就寫一個分組標題（管理員依適合度，或依截止日）；管理員的適合度分組在其他時候改在卡片上標 */}
             {groupOf && (index === 0 || groupOf(rows[index - 1]) !== groupOf(row)) && (
               <h2 className="col-span-full pt-3 font-heading text-lg font-bold">
                 {groupOf(row)}
@@ -438,6 +479,45 @@ export default function ScholarshipList() {
     </div>
   );
 }
+
+
+// 一類篩選一個選單（issue #187）：沒選時只寫類別名稱，選了就寫「地點：德國」並換成選中的顏色。
+// plain：排序一定有選一種，不算篩選，所以不換顏色
+function FilterMenu({ plain = false, name, groups, value, onChange }: { plain?: boolean; name: string; groups: MenuGroup[]; value: string; onChange: (value: string) => void }) {
+  const items = groups.flatMap((group) => group.items);
+  const chosen = value !== ALL;
+  return (
+    <Select items={items} value={value} onValueChange={(next) => onChange(next ?? ALL)}>
+      <SelectPrimitive.Trigger aria-label={name} className={menuStyle(chosen && !plain)}>
+        {chosen ? `${name}：${items.find((item) => item.value === value)?.label ?? value}` : name}
+        <ChevronDown aria-hidden className="size-4 shrink-0" />
+      </SelectPrimitive.Trigger>
+      <SelectContent align="start" alignItemWithTrigger={false} className="w-auto min-w-(--anchor-width)">
+        {groups
+          .filter((group) => group.items.length > 0)
+          .map((group) => (
+            <SelectGroup key={group.title ?? ""}>
+              {group.title && <SelectLabel>{group.title}</SelectLabel>}
+              {group.items.map((item) => (
+                <SelectItem key={item.value} value={item.value} className="min-h-11">
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+// 選單按鈕的樣子：和 Chip 一樣是 44px 高的膠囊，選中的顏色也一樣
+const menuStyle = (chosen: boolean) =>
+  cn(
+    "flex h-11 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    chosen
+      ? "border-primary bg-primary font-bold text-primary-foreground dark:border-brand-text dark:bg-brand-text dark:text-background"
+      : "border-border bg-card hover:border-brand-text",
+  );
 
 type Alternative = Schemas["Alternative"];
 

@@ -48,6 +48,8 @@ after(async () => {
 
 async function openList(options = {}, path = 'scholarships') {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, ...options })
+  // 有些電腦的 Chrome 有系統的分享選單，測試按了會打不開；拿掉它，固定測「改成複製」這條路
+  await page.addInitScript(() => Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }))
   page.setDefaultTimeout(5000) // 找不到東西時早點失敗，不要等預設的 30 秒
   await page.goto(`${app.url}${path}`, { waitUntil: 'networkidle' })
   await page.locator('main article').first().waitFor()
@@ -120,12 +122,14 @@ const layoutProblems = (card) =>
     const pieces = []
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
     while (walker.nextNode()) {
+      const parent = walker.currentNode.parentElement
+      if (parent.closest('.sr-only, button')) continue // 只給螢幕閱讀器的字看不見；按鈕的字由外框代表
       const range = document.createRange()
       range.selectNodeContents(walker.currentNode)
       for (const rect of range.getClientRects()) pieces.push({ text: walker.currentNode.textContent, node: walker.currentNode, rect })
     }
     const button = element.querySelector('button')
-    if (button) pieces.push({ text: '複製鈕', node: button, rect: button.getBoundingClientRect() })
+    if (button) pieces.push({ text: '分享鈕的外框', node: button, rect: button.getBoundingClientRect() })
     const found = pieces.filter(({ rect }) => !inside(rect)).map(({ text }) => `超出卡片：${text}`)
     pieces.forEach((a, index) => {
       for (const b of pieces.slice(index + 1)) {
@@ -137,7 +141,7 @@ const layoutProblems = (card) =>
     return found
   })
 
-test('路線、標題、補助、截止日、倒數、複製鈕都在同一張卡裡，提示出現時也不互相蓋住', async () => {
+test('路線、標題、補助、截止日、倒數、分享鈕都在同一張卡裡，提示出現時也不互相蓋住', async () => {
   for (const width of [360, 640, 1280]) {
     const page = await openList({ viewport: { width, height: 900 } })
     const card = page.locator('main article').first()
@@ -161,20 +165,22 @@ test('路線、標題、補助、截止日、倒數、複製鈕都在同一張�
   }
 })
 
-test('複製鈕至少 44×44px、有名稱，用鍵盤 Tab 到就能按', async () => {
+test('分享鈕至少 44×44px、有看得見的字與外框，用鍵盤 Tab 到就能按', async () => {
   const page = await openList({ viewport: { width: 375, height: 812 } })
   await page.evaluate(() => {
     window.copied = []
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => window.copied.push(text) } })
   })
-  const button = page.locator('main article').first().getByRole('button', { name: /複製.*Sample Grant/ })
-  assert.equal(await button.count(), 1, '卡片沒有複製鈕')
+  const button = page.locator('main article').first().getByRole('button', { name: /分享.*Sample Grant/ })
+  assert.equal(await button.count(), 1, '卡片沒有分享鈕')
   const { width, height } = await button.boundingBox()
-  assert.ok(width >= 44 && height >= 44, `複製鈕是 ${width}×${height}px`)
-  // 從卡片的標題連結往後按一次 Tab，就是同一張卡的複製鈕
+  assert.ok(width >= 44 && height >= 44, `分享鈕是 ${width}×${height}px`)
+  assert.equal((await button.innerText()).trim(), '分享')
+  assert.notEqual(await button.evaluate((item) => getComputedStyle(item).borderTopColor), 'rgba(0, 0, 0, 0)', '分享鈕沒有外框')
+  // 從卡片的標題連結往後按一次 Tab，就是同一張卡的分享鈕
   await page.getByRole('link', { name: 'Sample Grant' }).focus()
   await page.keyboard.press('Tab')
-  assert.ok(await button.evaluate((item) => item === document.activeElement), 'Tab 沒有停在複製鈕')
+  assert.ok(await button.evaluate((item) => item === document.activeElement), 'Tab 沒有停在分享鈕')
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.copied.length > 0, null, { timeout: 3000 })
   assert.deepEqual(await page.evaluate(() => window.copied), [`${app.url}scholarships/1`])
@@ -202,7 +208,7 @@ test('六種寬度、淺色與深色，列表與詳細頁都沒有水平捲軸',
     for (const path of ['scholarships', 'scholarships/2']) {
       const page = await browser.newPage({ colorScheme })
       await page.goto(`${app.url}${path}`, { waitUntil: 'networkidle' })
-      await page.getByRole('button', { name: /複製連結/ }).first().waitFor() // 內容出來了才量
+      await page.getByRole('button', { name: /^分享/ }).first().waitFor() // 內容出來了才量
       for (const width of [360, 375, 430, 768, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 })
         const { content, visible } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, visible: document.documentElement.clientWidth }))
@@ -216,9 +222,10 @@ test('六種寬度、淺色與深色，列表與詳細頁都沒有水平捲軸',
 
 test('詳細頁按下複製後，按鈕留在原位，不會被「已複製」推走', async () => {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
+  await page.addInitScript(() => Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }))
   await page.goto(`${app.url}scholarships/2`, { waitUntil: 'networkidle' })
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } }))
-  const button = page.getByRole('button', { name: /複製連結/ })
+  const button = page.getByRole('button', { name: /^分享/ })
   const before = (await button.boundingBox()).x
   await button.click()
   await page.getByRole('status').filter({ hasText: '已複製' }).waitFor()

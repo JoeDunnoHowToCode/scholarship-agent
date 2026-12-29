@@ -16,7 +16,7 @@ async function pressCopy() {
       <ShareButton id={7} name="Eiffel Excellence" />
     </div>,
   );
-  fireEvent.click(screen.getByRole("button", { name: /複製.*Eiffel Excellence/ }));
+  fireEvent.click(screen.getByRole("button", { name: /分享.*Eiffel Excellence/ }));
   await act(async () => {}); // 等剪貼簿回應
 }
 const message = () => screen.getByRole("status").textContent;
@@ -37,11 +37,14 @@ test("按下後複製這一筆的完整網址，不觸發卡片換頁；提示�
   fakeClipboard(async (text) => void copied.push(text));
   await pressCopy();
 
+  // 按下前後，按鈕上都有看得見的字，不是只有圖示
+  expect(screen.getByRole("button").textContent).toBe("已複製");
   expect(copied).toEqual([`${window.location.origin}/scholarships/7`]);
   expect(cardClicked).not.toHaveBeenCalled();
-  expect(message()).toBe("已複製");
+  expect(message()).toBe("已複製連結");
   act(() => vi.advanceTimersByTime(2000));
   expect(message()).toBe("");
+  expect(screen.getByRole("button").textContent).toBe("分享");
 });
 
 test("剪貼簿功能不能用（沒有，或被瀏覽器拒絕）時，改用舊方法複製同一個網址", async () => {
@@ -60,7 +63,7 @@ test("剪貼簿功能不能用（沒有，或被瀏覽器拒絕）時，改用�
     await pressCopy();
 
     expect(selected).toEqual([`${window.location.origin}/scholarships/7`]);
-    expect(message()).toBe("已複製");
+    expect(message()).toBe("已複製連結");
     expect(document.querySelector("textarea")).toBeNull(); // 用完要拿掉
     expect(document.activeElement).toBe(screen.getByRole("button")); // 鍵盤焦點回到按鈕
     cleanup();

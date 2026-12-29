@@ -298,7 +298,7 @@ test("有短名時 h1 與分頁標題用短名，下面列完整原名；沒有�
   }
 });
 
-test("詳細頁也有複製連結的按鈕", async () => {
+test("詳細頁也有分享按鈕", async () => {
   await openDetail({ name: "Sample Scholarship", short_name: "Sample" });
-  expect(screen.getAllByRole("button", { name: /複製連結.*Sample/ })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: /分享.*Sample/ })).toHaveLength(1);
 });

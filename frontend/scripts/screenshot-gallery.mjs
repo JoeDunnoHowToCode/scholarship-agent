@@ -84,7 +84,7 @@ function escapeHtml(value) {
     .replaceAll('"', '&quot;')
 }
 
-// 產出一頁 HTML：只用內嵌 CSS 與 Orca 主題變數（附一般瀏覽器的 fallback），不引用外部程式庫
+// 產出一頁 HTML：只用內嵌 CSS 與 Orca 主題變數（附一般瀏覽器的 fallback），不引用外部程式庫且不含 <script>
 export function renderHtml({ pr, pageIndex, pageCount, items }) {
   const grouped = new Map(GROUPS.map((group) => [group.id, []]))
   for (const item of items) grouped.get(item.group)?.push(item)
@@ -92,14 +92,22 @@ export function renderHtml({ pr, pageIndex, pageCount, items }) {
   const sections = GROUPS.map((group) => {
     const entries = grouped.get(group.id)
     if (entries.length === 0) return ''
+    // 手機圖最多 2 欄；桌機與其他（局部／自訂）圖改單欄寬版顯示
+    const gridClass = group.id.startsWith('mobile-') ? 'grid grid-mobile' : 'grid grid-wide'
     const cards = entries
-      .map(
-        (item) =>
-          `<figure><img src="${escapeHtml(item.scratchName)}" alt="${escapeHtml(item.name)}" loading="lazy">` +
-          `<figcaption>${escapeHtml(item.name)}</figcaption></figure>`,
-      )
+      .map((item) => {
+        const displayPath = item.fullPath || item.name
+        return (
+          `<figure><img src="${escapeHtml(item.scratchName)}" class="preview" alt="${escapeHtml(item.name)}" loading="lazy">` +
+          `<figcaption>${escapeHtml(item.name)}</figcaption>` +
+          `<details class="original"><summary>展開 1:1 原始像素</summary>` +
+          `<p class="path">${escapeHtml(displayPath)}</p>` +
+          `<div class="original-scroll"><img src="${escapeHtml(item.scratchName)}" alt="${escapeHtml(item.name)}（1:1 原圖）" loading="lazy"></div>` +
+          `</details></figure>`
+        )
+      })
       .join('\n')
-    return `<section><h2>${escapeHtml(group.title)}（${entries.length}）</h2><div class="grid">\n${cards}\n</div></section>`
+    return `<section><h2>${escapeHtml(group.title)}（${entries.length}）</h2><div class="${gridClass}">\n${cards}\n</div></section>`
   })
     .filter(Boolean)
     .join('\n')
@@ -122,17 +130,38 @@ export function renderHtml({ pr, pageIndex, pageCount, items }) {
   .summary { margin: 0 0 16px; color: var(--muted-foreground, #666); font-size: 14px; }
   section { margin: 0 0 20px; }
   h2 { font-size: 16px; margin: 0 0 8px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-  figure { margin: 0; }
-  img {
+  .grid { display: grid; gap: 16px; }
+  .grid-wide { grid-template-columns: minmax(0, 1fr); }
+  .grid-mobile { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 640px) {
+    .grid-mobile { grid-template-columns: minmax(0, 1fr); }
+  }
+  figure { margin: 0; min-width: 0; }
+  img.preview {
     display: block;
-    width: 100%;
+    /* 用 max-width 避免把小元件裁切圖強制拉大變模糊，桌機寬圖仍會等比縮放 */
+    max-width: 100%;
     height: auto;
     border: 1px solid var(--border, #ddd);
     border-radius: var(--radius, 8px);
     background: var(--card, #fff);
   }
   figcaption { margin-top: 4px; font-size: 12px; color: var(--muted-foreground, #666); word-break: break-all; }
+  details.original { margin-top: 6px; font-size: 12px; color: var(--muted-foreground, #666); }
+  details.original summary { cursor: pointer; }
+  details.original .path { margin: 6px 0; font-family: ui-monospace, monospace; word-break: break-all; }
+  .original-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--border, #ddd);
+    border-radius: var(--radius, 8px);
+    background: var(--card, #fff);
+  }
+  .original-scroll img {
+    display: block;
+    width: auto;
+    max-width: none;
+    height: auto;
+  }
 </style>
 </head>
 <body>

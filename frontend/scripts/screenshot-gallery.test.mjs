@@ -130,3 +130,81 @@ test('CLI：沒有設定 ORCA_CHAT_SCRATCH_DIR 時回傳錯誤與備援說明', 
     rmSync(tempRoot, { recursive: true, force: true })
   }
 })
+
+test('HTML：桌面與局部圖單欄寬版、手機圖最多 2 欄、含原生 details 1:1 原圖與路徑、無 script 且隱藏空分組', () => {
+  const html = renderHtml({
+    pr: 194,
+    pageIndex: 0,
+    pageCount: 1,
+    items: [
+      {
+        name: 'home-header-desktop.png',
+        fullPath: '/repo/.screenshots/pr-194/home-header-desktop.png',
+        scratchName: 'copied-header.png',
+        group: 'desktop-light',
+      },
+      {
+        name: 'card-crop.png',
+        fullPath: '/repo/.screenshots/pr-194/card-crop.png',
+        scratchName: 'copied-crop.png',
+        group: 'other',
+      },
+      {
+        name: 'home-mobile.png',
+        fullPath: '/repo/.screenshots/pr-194/home-mobile.png',
+        scratchName: 'copied-mobile.png',
+        group: 'mobile-light',
+      },
+    ],
+  })
+
+  // 不得包含 script 或內嵌 base64 圖片
+  assert.ok(!/<script\b/i.test(html), 'Orca 本機圖片內嵌頁不得包含 <script>')
+  assert.ok(!html.includes('data:image'))
+  assert.ok(!html.includes('base64'))
+
+  // 空分組標題不應出現（此例沒有 desktop-dark、mobile-dark）
+  assert.ok(html.includes('桌機／淺色（1）'))
+  assert.ok(html.includes('手機／淺色（1）'))
+  assert.ok(html.includes('其他（1）'))
+  assert.ok(!html.includes('桌機／深色'))
+  assert.ok(!html.includes('手機／深色'))
+
+  // 桌面／局部圖單欄寬版、手機圖最多 2 欄
+  assert.match(html, /\.grid-wide\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  assert.match(html, /\.grid-mobile\s*\{[^}]*grid-template-columns:\s*repeat\(2,/)
+  assert.match(html, /桌機／淺色（1）<\/h2><div class="grid grid-wide">/)
+  assert.match(html, /其他（1）<\/h2><div class="grid grid-wide">/)
+  assert.match(html, /手機／淺色（1）<\/h2><div class="grid grid-mobile">/)
+
+  // 每張圖都附原生 <details> 展開 1:1 原始像素（橫向可捲動、max-width: none）並顯示圖檔路徑
+  assert.match(html, /overflow-x:\s*auto/)
+  assert.match(html, /max-width:\s*none/)
+  assert.equal((html.match(/<details\b/g) || []).length, 3)
+  assert.ok(html.includes('/repo/.screenshots/pr-194/home-header-desktop.png'))
+  assert.ok(html.includes('/repo/.screenshots/pr-194/card-crop.png'))
+  assert.ok(html.includes('/repo/.screenshots/pr-194/home-mobile.png'))
+})
+
+test('HTML：預覽圖用 max-width 100% 避免將小元件裁切圖強制拉大變模糊', () => {
+  const html = renderHtml({
+    pr: 194,
+    pageIndex: 0,
+    pageCount: 1,
+    items: [
+      {
+        name: 'bell-crop-desktop.png',
+        fullPath: '/repo/.screenshots/pr-194/bell-crop-desktop.png',
+        scratchName: 'copied-bell.png',
+        group: 'desktop-light',
+      },
+    ],
+  })
+
+  const ruleMatch = /img\.preview\s*\{([^}]*)\}/.exec(html)
+  assert.ok(ruleMatch, '應定義 img.preview 樣式規則')
+  const previewCss = ruleMatch[1]
+  assert.match(previewCss, /max-width:\s*100%/)
+  assert.doesNotMatch(previewCss, /(^|[;\s])width:\s*100%/)
+})
+

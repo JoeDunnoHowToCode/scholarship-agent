@@ -16,5 +16,5 @@ Closes #
 <!-- 有改 UI 才需要（frontend/src/pages、components、.css）。沒有就刪掉這段。固定三個欄位：
 - 在哪裡看：Orca 對照頁（回覆內 `::orca-visual`，標題「PR #<編號> 截圖」）；非 Orca 環境寫「對話貼圖（N 張）」
 - 檔案位置：/Users/joe/Develop/scholarship-agent/.screenshots/pr-<編號>/
-- 內容：<Before / After 與關鍵狀態說明>
+- 內容：<第 1/2/3 級截圖（見 AGENTS.md）｜Before / After 與關鍵狀態說明>
 -->

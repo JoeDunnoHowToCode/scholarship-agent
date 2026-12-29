@@ -29,6 +29,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   Reflect.deleteProperty(navigator, "clipboard");
+  Reflect.deleteProperty(navigator, "share");
   Reflect.deleteProperty(document, "execCommand");
 });
 
@@ -80,4 +81,31 @@ test("兩種方法都失敗時提示複製失敗，不會說已複製", async ()
     expect(document.querySelector("textarea")).toBeNull();
     cleanup();
   }
+});
+
+// 系統的分享選單也是瀏覽器的功能；回傳「分享了什麼」與「複製了什麼」
+async function pressWithShareMenu(result: () => Promise<void>) {
+  const shared: ShareData[] = [];
+  const copied: string[] = [];
+  Object.defineProperty(navigator, "share", { configurable: true, value: (data: ShareData) => (shared.push(data), result()) });
+  fakeClipboard(async (text) => void copied.push(text));
+  await pressCopy();
+  return { shared, copied };
+}
+
+test("瀏覽器有分享選單時打開它，帶名稱與網址，不另外複製；使用者自己關掉選單時不出現提示", async () => {
+  for (const result of [() => Promise.resolve(), () => Promise.reject(new DOMException("closed", "AbortError"))]) {
+    const { shared, copied } = await pressWithShareMenu(result);
+    expect(shared).toEqual([{ title: "Eiffel Excellence", url: `${window.location.origin}/scholarships/7` }]);
+    expect(copied).toEqual([]);
+    expect(message()).toBe("");
+    expect(cardClicked).not.toHaveBeenCalled();
+    cleanup();
+  }
+});
+
+test("分享選單打不開（被瀏覽器拒絕）時改成複製網址", async () => {
+  const { copied } = await pressWithShareMenu(() => Promise.reject(new DOMException("denied", "NotAllowedError")));
+  expect(copied).toEqual([`${window.location.origin}/scholarships/7`]);
+  expect(message()).toBe("已複製連結");
 });

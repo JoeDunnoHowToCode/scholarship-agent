@@ -25,6 +25,21 @@ const closing = (name: string, days: number | null, change: Partial<Row> = {}) =
   });
 const chosenSort = () => within(screen.getByRole("group", { name: "排序" })).getByRole("button", { pressed: true }).textContent;
 
+// 篩選與排序的選單：menu 找選單，pick 選一個選項，optionsOf 列出所有選項
+const menu = (name: string) => screen.getByRole("combobox", { name });
+async function pick(name: string, option: string) {
+  await userEvent.click(menu(name));
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+}
+async function optionsOf(name: string) {
+  await userEvent.click(menu(name));
+  const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  return options;
+}
+
 test("按篩選鈕會帶著條件重新查詢，選中的鈕標成已按下", async () => {
   const calls = fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(sampleRow({ name: "Alpha Grant" })) });
   await openApp("/scholarships");
@@ -174,51 +189,59 @@ test("「30 天內截止」：今天與第 30 天算，第 31 天、已截止、
   expect(currentUrl()).toBe("/scholarships?soon=1");
 });
 
-test("地區按鈕由資料產生：沒有英國的資料就不出現；一次選一個、再按一次取消", async () => {
+test("地點選單由資料產生：英國只列一次，沒有英國的資料就不出現；地區和國家一次選一個", async () => {
   const uk = { code: "GB", name: "英國" };
   const france = { code: "FR", name: "法國" };
   fakeBackend({ "/api/auth/me": visitor, "/api/scholarships": listOf(closing("Paris Grant", 5, { countries: [france] })) });
   await openApp("/scholarships");
-  expect(await screen.findByRole("button", { name: "歐洲" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "英國" })).toBeNull();
+  await screen.findByRole("link", { name: "Paris Grant" });
+  expect(await optionsOf("地點")).toEqual(["所有地點", "歐洲其他國家（全部）", "法國"]);
 
   cleanup();
-  fakeBackend({
+  const calls = fakeBackend({
     "/api/auth/me": visitor,
     "/api/scholarships": listOf(closing("Paris Grant", 5, { countries: [france] }), closing("London Grant", 6, { countries: [uk] }), closing("Nowhere Grant", 7, { countries: [] })),
   });
   await openApp("/scholarships");
-  await userEvent.click(await screen.findByRole("button", { name: "英國" }));
-  expect(cardNames()).toEqual(["London Grant"]);
-  await userEvent.click(screen.getByRole("button", { name: "歐洲" }));
+  await screen.findByRole("link", { name: "London Grant" });
+  expect(await optionsOf("地點")).toEqual(["所有地點", "英國", "歐洲其他國家（全部）", "法國"]);
+  await pick("地點", "歐洲其他國家（全部）");
   expect(cardNames()).toEqual(["Paris Grant"]);
   expect(currentUrl()).toBe("/scholarships?region=europe");
-  await userEvent.click(screen.getByRole("button", { name: "歐洲" }));
+  // 英國就是國家篩選，由後端篩
+  await pick("地點", "英國");
+  expect(currentUrl()).toBe("/scholarships?country=GB");
+  expect(menu("地點").textContent).toBe("地點：英國");
+  await waitFor(() => expect(calls).toContain("/api/scholarships?country=GB&open_only=true"));
+  await pick("地點", "所有地點");
   expect(currentUrl()).toBe("/scholarships");
 });
 
 test("快速篩選、學位、搜尋取交集，「共 N 筆」是篩過的數字；條件都從網址讀回來，清除後全部拿掉", async () => {
+  const spain = { countries: [{ code: "ES", name: "西班牙" }] };
   const uk = { countries: [{ code: "GB", name: "英國" }] };
   const calls = fakeBackend({
     "/api/auth/me": visitor,
     "/api/scholarships": listOf(
-      closing("Late Match", 20, { ...uk, funding_level: "full_living", listed_at: "2026-11-08T02:00:00Z" }),
-      closing("New Match", 25, { ...uk, funding_level: "full_living", listed_at: "2026-12-25T02:00:00Z" }),
-      closing("Not Full", 5, uk),
-      closing("Not Soon", 60, { ...uk, funding_level: "full_living" }),
-      closing("Not UK", 5, { funding_level: "full_living" }),
+      closing("Late Match", 20, { ...spain, funding_level: "full_living", listed_at: "2026-11-08T02:00:00Z" }),
+      closing("New Match", 25, { ...spain, funding_level: "full_living", listed_at: "2026-12-25T02:00:00Z" }),
+      closing("Not Full", 5, spain),
+      closing("Not Soon", 60, { ...spain, funding_level: "full_living" }),
+      closing("Not Region", 5, { ...uk, funding_level: "full_living" }),
     ),
   });
   // 帶著網址打開＝重新整理
-  await openApp("/scholarships?q=grant&degree=master&full=1&soon=1&region=uk&sort=newest");
+  await openApp("/scholarships?q=grant&degree=master&full=1&soon=1&region=europe&sort=newest");
 
   await screen.findByRole("link", { name: "New Match" });
   expect(cardNames()).toEqual(["New Match", "Late Match"]);
   expect(screen.getByText(/共 2 筆/)).toBeTruthy();
   expect(calls).toContain("/api/scholarships?q=grant&degree=master&open_only=true"); // 搜尋與學位由後端篩
-  for (const name of ["全額含生活費", "30 天內截止", "英國", "碩士", "最新收錄"]) {
+  for (const name of ["全額含生活費", "30 天內截止", "碩士", "最新收錄"]) {
     expect((await screen.findByRole("button", { name })).getAttribute("aria-pressed")).toBe("true");
   }
+
+  expect(menu("地點").textContent).toBe("地點：歐洲其他國家（全部）");
 
   await userEvent.click(screen.getByRole("button", { name: /清除.*篩選/ }));
   await waitFor(() => expect(currentUrl()).toBe("/scholarships"));

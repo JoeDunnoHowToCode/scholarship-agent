@@ -24,7 +24,7 @@ type Row = Schemas["ScholarshipRow"];
 type Degree = "bachelor" | "master" | "phd";
 type Tie = "portable" | "school" | "programme";
 
-// 篩選「可以用在哪裡」的三顆鈕（API 的 tie）
+// 「適用範圍」選單：獎學金可以用在哪裡（API 的 tie）
 const TIE_FILTERS: Record<Tie, string> = { portable: "可帶去多所學校", school: "只限學校", programme: "只限學程" };
 
 // 畫面上的分組（ADR-106）：後端的三組（ADR-059）裡，「時間待確認」再依有沒有申請日期拆成兩組，
@@ -83,6 +83,13 @@ const savedCount = (key: string) => Number(sessionStorage.getItem(`list-shown:${
 const ALL = "all";
 
 const UK = "GB";
+
+type MenuGroup = { title?: string; items: { value: string; label: string }[] };
+// 第一項是「不限」，後面照 names 的順序
+const menuOf = (names: Record<string, string>): MenuGroup[] => [{ items: [{ value: ALL, label: "不限" }, ...Object.entries(names).map(([value, label]) => ({ value, label }))] }];
+const DEGREE_MENU = menuOf(DEGREE_NAMES);
+const FUNDING_MENU = menuOf({ full: "全額含生活費" });
+const TIE_MENU = menuOf(TIE_FILTERS);
 
 // 搜不到、也沒有別的條件可以放寬時，給訪客直接點的搜尋例子（#112）
 const EXAMPLES = ["德國", "碩士", "資工"];
@@ -154,7 +161,7 @@ export default function ScholarshipList() {
   const isAdmin = auth.isAdmin;
   const [params, setParams] = useSearchParams();
   const filters = filtersFrom(params);
-  // 手機上日期、已封存、可以用在哪裡收進「更多篩選」（ADR-106）；桌機一直顯示
+  // 手機上日期、已封存收進「更多篩選」（ADR-106）；桌機一直顯示
   const [moreOpen, setMoreOpen] = useState(false);
   // 搜尋框打字時先存在這裡，按 Enter 或「搜尋」才送出（管理員搜尋會算向量）
   const [draft, setDraft] = useState(filters.q);
@@ -268,7 +275,7 @@ export default function ScholarshipList() {
     : byDays
       ? (row: Row) => deadlineGroup(days.get(row.id) ?? null)
       : null;
-  const hiddenActive = [filters.after, filters.before, filters.archived, filters.tie].filter(Boolean).length;
+  const hiddenActive = [filters.after, filters.before, filters.archived].filter(Boolean).length;
 
   return (
     <div className="space-y-5">
@@ -306,21 +313,16 @@ export default function ScholarshipList() {
               value={filters.country === ALL && region ? `region:${region}` : filters.country}
               onChange={(value) => update(value.startsWith("region:") ? { country: ALL, region: value.slice(7) } : { country: value, region: "" })}
             />
+            <FilterMenu name="學位" groups={DEGREE_MENU} value={filters.degree} onChange={(degree) => update({ degree })} />
+            <FilterMenu name="補助" groups={FUNDING_MENU} value={filters.full ? "full" : ALL} onChange={(value) => update({ full: value === "full" })} />
+            <FilterMenu name="適用範圍" groups={TIE_MENU} value={filters.tie || ALL} onChange={(value) => update({ tie: value === ALL ? "" : value })} />
             <Chip pressed={filters.openOnly} onClick={() => update({ openOnly: !filters.openOnly })}>
               只看開放中
-            </Chip>
-            {Object.entries(DEGREE_NAMES).map(([value, label]) => (
-              <Chip key={value} pressed={filters.degree === value} onClick={() => update({ degree: filters.degree === value ? ALL : value })}>
-                {label}
-              </Chip>
-            ))}
-            <Chip pressed={filters.full} onClick={() => update({ full: !filters.full })}>
-              全額含生活費
             </Chip>
             <Chip pressed={filters.soon} onClick={() => update({ soon: !filters.soon })}>
               30 天內截止
             </Chip>
-            {/* 手機上日期、已封存、可以用在哪裡收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
+            {/* 手機上日期、已封存收起來（ADR-106），按這顆才展開；桌機一直顯示所以不需要這顆 */}
             <Chip pressed={moreOpen} expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="sm:hidden">
               {moreOpen ? "收起篩選" : `更多篩選${hiddenActive ? `（${hiddenActive}）` : ""}`}
             </Chip>
@@ -334,7 +336,7 @@ export default function ScholarshipList() {
             ))}
           </div>
         </div>
-        {/* 第二排：截止日範圍、已封存、可以用在哪裡 */}
+        {/* 第二排：截止日範圍、已封存 */}
         <div className={cn("flex-wrap items-end gap-x-4 gap-y-3", moreOpen ? "flex" : "hidden sm:flex")}>
           <div className="space-y-1">
             <Label htmlFor="after">截止日期從</Label>
@@ -348,16 +350,6 @@ export default function ScholarshipList() {
             <Switch checked={filters.archived} onCheckedChange={(checked) => update({ archived: checked })} />
             顯示已封存
           </Label>
-          <div className="space-y-1" role="group" aria-labelledby="tie-label">
-            <Label id="tie-label">可以用在哪裡</Label>
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(TIE_FILTERS).map(([value, label]) => (
-                <Chip key={value} pressed={filters.tie === value} onClick={() => update({ tie: filters.tie === value ? "" : value })}>
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
 
@@ -485,7 +477,6 @@ export default function ScholarshipList() {
   );
 }
 
-type MenuGroup = { title?: string; items: { value: string; label: string }[] };
 
 // 一類篩選一個選單（issue #187）：沒選時只寫類別名稱，選了就寫「地點：德國」並換成選中的顏色
 function FilterMenu({ name, groups, value, onChange }: { name: string; groups: MenuGroup[]; value: string; onChange: (value: string) => void }) {

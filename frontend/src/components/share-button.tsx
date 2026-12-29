@@ -22,7 +22,7 @@ function copyOldWay(text: string, button: HTMLElement): boolean {
 }
 
 // 複製這一筆獎學金的網址，卡片與詳細頁共用。按下後旁邊顯示「已複製」約 1.8 秒
-export function CopyLink({ id, name }: { id: number; name: string }) {
+export function ShareButton({ id, name }: { id: number; name: string }) {
   const [message, setMessage] = useState("");
 
   // 一段時間後清掉提示；元件消失時也取消計時

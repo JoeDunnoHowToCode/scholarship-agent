@@ -2,7 +2,7 @@ import { Bell } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 
 import type { Schemas } from "@/api/client";
-import { CopyLink } from "@/components/copy-link";
+import { ShareButton } from "@/components/share-button";
 import { ScholarshipBadges } from "@/components/scholarship-badges";
 import { Badge } from "@/components/ui/badge";
 import { fundingText } from "@/lib/funding";
@@ -97,7 +97,7 @@ export function BoardingPass({ row, isAdmin, groupLabel }: { row: Row; isAdmin: 
         )}
         <Stub row={row} />
         <div className="mt-auto pt-2">
-          <CopyLink id={row.id} name={row.short_name ?? row.name} />
+          <ShareButton id={row.id} name={row.short_name ?? row.name} />
         </div>
       </div>
     </article>

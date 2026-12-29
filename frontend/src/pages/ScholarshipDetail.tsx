@@ -7,7 +7,7 @@ import { api, unwrap, type Schemas } from "@/api/client";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { CopyLink } from "@/components/copy-link";
+import { ShareButton } from "@/components/share-button";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { Fold } from "@/components/fold";
 import { Quote } from "@/components/quote";
@@ -138,7 +138,7 @@ export default function ScholarshipDetail() {
       {/* 複製鈕放左邊：「已複製」出現在它右邊的空白，按鈕不會被推走 */}
       <div className="-mb-2 flex items-center gap-2">
         <BackToList />
-        <CopyLink id={d.id} name={title} />
+        <ShareButton id={d.id} name={title} />
       </div>
       <header className="space-y-3">
         <p className="font-mono text-[13px] font-semibold tracking-[0.12em] text-brand-text">台灣 → {destination(d.countries)}</p>

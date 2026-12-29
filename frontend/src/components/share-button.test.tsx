@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { CopyLink } from "@/components/copy-link";
+import { ShareButton } from "@/components/share-button";
 
 const cardClicked = vi.fn();
 
@@ -13,7 +13,7 @@ async function pressCopy() {
   render(
     // 卡片整張可點：外面這層代表卡片
     <div onClick={cardClicked}>
-      <CopyLink id={7} name="Eiffel Excellence" />
+      <ShareButton id={7} name="Eiffel Excellence" />
     </div>,
   );
   fireEvent.click(screen.getByRole("button", { name: /複製.*Eiffel Excellence/ }));

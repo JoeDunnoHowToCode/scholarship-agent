@@ -48,11 +48,11 @@ const open = async (path) => {
 }
 const search = (page) => new URL(page.url()).searchParams
 
-test('列表頁搜「德國」：網址換成國家篩選，篩選列顯示德國', async () => {
+test('列表頁搜「德國」：網址換成國家篩選，地點選單顯示德國', async () => {
   const page = await open(`scholarships?${new URLSearchParams({ q: '德國' })}`)
   await page.waitForURL((url) => url.searchParams.get('country') === 'DE')
   assert.equal(search(page).get('q'), null)
-  const country = page.getByRole('combobox', { name: '留學國家', exact: true })
+  const country = page.getByRole('combobox', { name: '地點', exact: true })
   await page.waitForFunction(() => document.querySelector('[role="combobox"]')?.textContent?.includes('德國'))
   assert.match(await country.textContent(), /德國/)
   await page.close()
@@ -65,7 +65,7 @@ test('首頁搜「德國碩士」：和列表頁一樣變成國家＋學位篩�
   await page.waitForURL((url) => url.searchParams.get('country') === 'DE')
   assert.deepEqual([search(page).get('degree'), search(page).get('q')], ['master', null])
   // 網址先變、按鈕下一次畫面更新才亮：先等它出現再數（CI 比較慢，直接數會數到 0）
-  const master = page.getByRole('button', { name: '碩士', pressed: true })
+  const master = page.getByRole('combobox', { name: '學位', exact: true }).filter({ hasText: '碩士' })
   await master.waitFor()
   assert.equal(await master.count(), 1)
   await page.close()

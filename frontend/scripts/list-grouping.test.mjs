@@ -14,7 +14,7 @@ const row = (id, days) => ({
   id, name: `Grant ${String(id).padStart(2, '0')}`, provider: '範例機構', countries: [{ code: 'FR', name: '法國' }], degrees: ['master'],
   status: 'active', stale: false, next_deadline: days === null ? null : `${taipeiDay(days)}T09:59:00Z`,
   deadline_line: days === null ? null : `${taipeiDay(-30)} → ${taipeiDay(days)}（開放中）`, no_date_text: days === null ? '官網沒寫申請日期' : null,
-  score: null, category: null, group: null, time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,000', official_url: null, has_unseen_changes: false,
+  score: null, category: null, group: null, time_reason: null, unclear: [], failed: [], amount_headline: '每月 €1,000', official_url: null, funding_level: 'full_living', has_unseen_changes: false,
 })
 
 // 100 筆，剩 1～100 天：用來測分批顯示與上一頁
@@ -24,7 +24,8 @@ let browser, app, bigApp
 before(async () => {
   bigApp = await serveBuiltApp({
     '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
-    '/api/scholarships': { rows: MANY, scores_outdated: false, semantic: false },
+    // 搜 zzz 時什麼都找不到
+    '/api/scholarships': (params) => ({ rows: params.get('q') === 'zzz' ? [] : MANY, scores_outdated: false, semantic: false, understood: null, alternatives: [] }),
   })
   app = await serveBuiltApp({
     '/api/auth/me': { authenticated: false, user: null, auth_mode: 'google' },
@@ -47,7 +48,10 @@ test('沒有參數打開列表時「只看開放中」是開的；關掉後網�
     if (url.pathname === '/api/scholarships') requests.push(url.search)
   })
   await page.goto(`${app.url}scholarships`, { waitUntil: 'networkidle' })
+  // 「只看開放中」在截止選單裡，要先點開
+  const deadline = page.getByRole('button', { name: /^截止/ })
   const chip = page.getByRole('button', { name: '只看開放中' })
+  await deadline.click()
   const first = { pressed: await chip.getAttribute('aria-pressed'), askedOpenOnly: requests.some((search) => search.includes('open_only=true')) }
 
   await chip.click()
@@ -55,6 +59,7 @@ test('沒有參數打開列表時「只看開放中」是開的；關掉後網�
   const url = new URL(page.url())
   requests.length = 0
   await page.reload({ waitUntil: 'networkidle' })
+  await deadline.click()
   const reloaded = { pressed: await chip.getAttribute('aria-pressed'), askedOpenOnly: requests.some((search) => search.includes('open_only=true')) }
 
   assert.deepEqual(first, { pressed: 'true', askedOpenOnly: true })
@@ -134,17 +139,87 @@ test('捲到第 30 張、點進詳細頁、按上一頁後，第 30 張還在畫
   await page.close()
 })
 
-test('375、768、1440 寬，淺色與深色，有分組標題與「再顯示」按鈕時都沒有水平捲軸', async () => {
+test('分組標題只在依截止日時出現：補助額度、最新收錄沒有；搜尋時改依截止日會有', async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const groups = page.locator('main h2', { hasText: /30 天內截止|3 個月內截止|之後|還沒有截止日/ })
+  const seen = {}
+  for (const query of ['', '?sort=funding', '?sort=newest', '?q=Grant&sort=deadline']) {
+    await page.goto(`${app.url}scholarships${query}`)
+    await page.getByRole('link', { name: 'Grant 01' }).waitFor()
+    seen[query] = await groups.count()
+  }
+  assert.deepEqual(seen, { '': 3, '?sort=funding': 0, '?sort=newest': 0, '?q=Grant&sort=deadline': 3 })
+  await page.close()
+})
+
+// 三種畫面：一般列表、每個選單都選了最長的字、篩到 0 筆。同一種配色的六種寬度同時開，省時間
+const WIDTHS = [360, 375, 430, 768, 1280, 1440]
+const VIEWS = ['', '?q=Grant&sort=deadline&region=europe&degree=master&full=1&tie=portable&open=1&soon=1', '?tie=school&q=zzz']
+async function eachView(check) {
   const problems = []
   for (const colorScheme of ['light', 'dark']) {
-    for (const width of [375, 768, 1440]) {
+    await Promise.all(WIDTHS.map(async (width) => {
       const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme })
-      await page.goto(`${bigApp.url}scholarships`, { waitUntil: 'networkidle' })
-      await page.getByRole('button', { name: '再顯示 20 筆' }).waitFor()
-      const { content, visible } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, visible: document.documentElement.clientWidth }))
-      if (content > visible) problems.push(`${colorScheme} ${width}px：內容寬 ${content}px`)
+      page.setDefaultTimeout(10_000)
+      for (const view of VIEWS) {
+        await page.goto(`${bigApp.url}scholarships${view}`, { waitUntil: 'networkidle' })
+        await page.getByRole('combobox', { name: '地點' }).waitFor()
+        await page.getByRole(...(view === '?tie=school&q=zzz' ? ['link', { name: '資工' }] : ['button', { name: '再顯示 20 筆' }])).waitFor()
+        for (const problem of await check(page, width)) problems.push(`${colorScheme} ${width}px ${view}：${problem}`)
+      }
       await page.close()
-    }
+    }))
+  }
+  return problems
+}
+
+test('360、375、430、768、1280、1440 寬，淺色與深色，列表、搜尋中、0 筆時都沒有水平捲軸', async () => {
+  const problems = await eachView(async (page) => {
+    const { content, visible } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, visible: document.documentElement.clientWidth }))
+    return content > visible ? [`內容寬 ${content}px`] : []
+  })
+  assert.deepEqual(problems, [])
+})
+
+test('篩選與排序的按鈕：至少 44px 高、整顆在畫面內、字沒有被切掉', async () => {
+  const problems = await eachView((page, width) => page.evaluate((width) => {
+    const buttons = [...document.querySelectorAll('[role="group"] button, [role="combobox"]')].filter((button) => button.offsetParent)
+    if (buttons.length < 6) return [`只找到 ${buttons.length} 顆按鈕`]
+    return buttons.flatMap((button) => {
+      const box = button.getBoundingClientRect()
+      // 量實際畫出來的字，不是估字數：字的左右要在按鈕的內距裡面
+      const range = document.createRange()
+      range.selectNodeContents(button)
+      const text = range.getBoundingClientRect()
+      const { paddingLeft, paddingRight } = getComputedStyle(button)
+      const fits = text.left >= box.left + parseFloat(paddingLeft) - 1 && text.right <= box.right - parseFloat(paddingRight) + 1
+      return box.height >= 44 && box.left >= 0 && box.right <= width && fits ? [] : [`${button.textContent} 高 ${box.height}、右邊 ${box.right}、字放得下 ${fits}`]
+    })
+  }, width))
+  assert.deepEqual(problems, [])
+})
+
+test('360px 寬：打開的選單整塊在畫面內，裡面能按的至少 44px 高', async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 } })
+  page.setDefaultTimeout(10_000)
+  await page.goto(`${bigApp.url}scholarships`, { waitUntil: 'networkidle' })
+  const problems = []
+  for (const name of ['地點', '學位', '補助', '截止', '適用範圍', '排序']) {
+    const trigger = name === '截止' ? page.getByRole('button', { name: /^截止/ }) : page.getByRole('combobox', { name })
+    const panel = page.getByRole(name === '截止' ? 'dialog' : 'listbox')
+    await trigger.click()
+    await panel.waitFor()
+    // 等展開的動畫停下來再量
+    await panel.evaluate((element) => Promise.all(element.ownerDocument.getAnimations().map((animation) => animation.finished.catch(() => {}))))
+    problems.push(...(await panel.evaluate((element, name) => {
+      const box = element.getBoundingClientRect()
+      const inside = box.left >= 0 && box.right <= innerWidth && element.scrollWidth <= element.clientWidth
+      const small = [...element.querySelectorAll('[role="option"], button, input[type="date"]')].filter((item) => item.getBoundingClientRect().height < 44)
+      return [...(inside ? [] : [`${name}：左 ${box.left}、右 ${box.right}`]), ...small.map((item) => `${name}：${item.textContent || item.id} 太矮`)]
+    }, name)))
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
   }
   assert.deepEqual(problems, [])
+  await page.close()
 })

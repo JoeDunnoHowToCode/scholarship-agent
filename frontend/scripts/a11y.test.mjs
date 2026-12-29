@@ -54,13 +54,16 @@ test('列表頁的篩選欄位都有唸得出來的名稱', async () => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.goto(`${visitorApp.url}scholarships`, { waitUntil: 'networkidle' })
   await page.getByRole('link', { name: 'Sample Scholarship' }).waitFor()
+  const menus = await Promise.all(['地點', '學位', '補助', '適用範圍', '排序'].map((name) => page.getByRole('combobox', { name, exact: true }).count()))
+  assert.deepEqual(menus, [1, 1, 1, 1, 1])
+  await page.getByRole('button', { name: /^截止/ }).click() // 截止的條件要點開才看得到
+  await page.getByRole('switch', { name: '顯示已封存', exact: true }).waitFor()
   const found = {
-    留學國家: await page.getByRole('combobox', { name: '留學國家', exact: true }).count(),
     截止日期從: await page.getByLabel('截止日期從', { exact: true }).count(),
     截止日期到: await page.getByLabel('截止日期到', { exact: true }).count(),
     顯示已封存: await page.getByRole('switch', { name: '顯示已封存', exact: true }).count(),
   }
-  assert.deepEqual(found, { 留學國家: 1, 截止日期從: 1, 截止日期到: 1, 顯示已封存: 1 })
+  assert.deepEqual(found, { 截止日期從: 1, 截止日期到: 1, 顯示已封存: 1 })
   await page.close()
 })
 

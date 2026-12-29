@@ -232,3 +232,17 @@ test('詳細頁按下複製後，按鈕留在原位，不會被「已複製」�
   assert.equal((await button.boundingBox()).x, before)
   await page.close()
 })
+
+test('詳細頁的分享鈕不壓到下面的「台灣 → 國家」，也不貼著「回列表」', async () => {
+  const page = await browser.newPage()
+  await page.goto(`${app.url}scholarships/2`, { waitUntil: 'networkidle' })
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    const button = await page.getByRole('button', { name: /^分享/ }).boundingBox()
+    const back = await page.getByRole('link', { name: /回列表/ }).boundingBox()
+    const header = await page.locator('main header').boundingBox()
+    assert.ok(header.y - (button.y + button.height) >= 8, `${width}px 按鈕下緣離標題區只有 ${header.y - (button.y + button.height)}px`)
+    assert.ok(button.x - (back.x + back.width) >= 8, `${width}px 按鈕離「回列表」只有 ${button.x - (back.x + back.width)}px`)
+  }
+  await page.close()
+})

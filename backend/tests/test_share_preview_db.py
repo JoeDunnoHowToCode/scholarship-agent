@@ -171,3 +171,77 @@ def test_sitemap_xml_returns_503_when_database_fails(monkeypatch: pytest.MonkeyP
 
     assert res.status_code == 503
     assert res.headers["cache-control"] == "no-store"
+
+
+def run_app_with_index(tmp_path: Path, paths: list[tuple[str, str]]) -> list[tuple[int, str, str, str]]:
+    """複製 app/、prompts/ 與真實 frontend/index.html 到暫存目錄，另開程序測 main.py 的公開頁。"""
+    import json
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    backend_src = ROOT / "backend"
+    backend = tmp_path / "backend"
+    shutil.copytree(backend_src / "app", backend / "app", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(backend_src / "prompts", backend / "prompts")
+    dist = tmp_path / "frontend" / "dist"
+    dist.mkdir(parents=True)
+    shutil.copy2(ROOT / "frontend" / "index.html", dist / "index.html")
+    program = """
+import json, sys
+from fastapi.testclient import TestClient
+from app.main import app
+client = TestClient(app, follow_redirects=False)
+out = []
+for method, path in json.loads(sys.argv[1]):
+    res = client.request(method, path)
+    out.append([res.status_code, res.headers.get("content-type", ""), res.headers.get("cache-control", ""), res.text])
+print(json.dumps(out))
+"""
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": os.environ["HOME"],
+        "PYTHONPATH": str(backend),
+        # 1 號埠沒有人在聽：靜態公開頁不該依賴資料庫
+        "DATABASE_URL": "postgresql://someone:secret@127.0.0.1:1/nothing",
+        "REDIS_URL": "redis://127.0.0.1:1/0",
+    }
+    done = subprocess.run([sys.executable, "-c", program, json.dumps(paths)], cwd=backend, env=env, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    return [(status, kind, cache, body) for status, kind, cache, body in json.loads(done.stdout)]
+
+
+def test_public_static_pages_have_own_meta_and_cache_headers(tmp_path: Path) -> None:
+    reqs = [("GET", "/"), ("GET", "/scholarships"), ("GET", "/about"), ("HEAD", "/scholarships")]
+    answers = run_app_with_index(tmp_path, reqs)
+
+    home, listing, about, listing_head = answers
+    for status, kind, cache, _ in answers:
+        assert status == 200
+        assert kind == "text/html; charset=utf-8"
+        assert cache.startswith("public, max-age=0, s-maxage=")
+    assert listing_head[3] == ""
+
+    # 首頁保留原本的標題與說明，並補上 og:url、canonical、og:image、twitter:card
+    assert "<title>沒錢也要飛｜Find Scholarship 留學獎學金整理</title>" in home[3]
+    assert '<meta property="og:url" content="https://nomoneyfly.vercel.app/" />' in home[3]
+    assert '<link rel="canonical" href="https://nomoneyfly.vercel.app/" />' in home[3]
+    assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png" />' in home[3]
+    assert '<meta property="og:image:width" content="1200" />' in home[3]
+    assert '<meta property="og:image:height" content="630" />' in home[3]
+    assert '<meta name="twitter:card" content="summary_large_image" />' in home[3]
+
+    # 列表頁與關於頁有各自標題、說明、og:url、canonical、og:image
+    for html_body, expected_title, expected_path in (
+        (listing[3], "獎學金 · 沒錢也要飛", "/scholarships"),
+        (about[3], "關於 · 沒錢也要飛", "/about"),
+    ):
+        assert f"<title>{expected_title}</title>" in html_body
+        assert f'<meta property="og:title" content="{expected_title}" />' in html_body
+        assert '<meta name="description" content="留學獎學金整理：' not in html_body
+        assert '<meta property="og:description" content="留學獎學金整理：' not in html_body
+        assert f'<meta property="og:url" content="https://nomoneyfly.vercel.app{expected_path}" />' in html_body
+        assert f'<link rel="canonical" href="https://nomoneyfly.vercel.app{expected_path}" />' in html_body
+        assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png" />' in html_body
+        assert '<meta name="twitter:card" content="summary_large_image" />' in html_body

@@ -552,6 +552,11 @@ def to_row(
     )
 
 
+def is_hidden_from_visitor(nationality_scope: str, nationalities: list[str], marked: Any) -> bool:
+    """單筆獎學金對訪客是否隱藏：沿用 closed_to_taiwan 規則（issue #174）。"""
+    return closed_to_taiwan(nationality_scope, nationalities, {"not_for_taiwan": {"value": marked}})
+
+
 def hidden_from_visitors(session: Session) -> list[int]:
     """台灣學生不能申請的獎學金 id（issue #174）：訪客一律看不到。
     直接看資料、不看封存狀態：重抽會把狀態改回使用中，要等每日 refresh 才再封存。"""
@@ -560,10 +565,27 @@ def hidden_from_visitors(session: Session) -> list[int]:
         # 整份抽取結果很大，只拿這一個人工標記的值
         Scholarship.extracted["manual"]["not_for_taiwan"]["value"].label("marked"),
     ))
-    return [
-        row.id for row in rows
-        if closed_to_taiwan(row.nationality_scope, row.nationalities, {"not_for_taiwan": {"value": row.marked}})
-    ]
+    return [row.id for row in rows if is_hidden_from_visitor(row.nationality_scope, row.nationalities, row.marked)]
+
+
+def visitor_visible_ids(session: Session) -> list[int]:
+    """訪客看得到的獎學金 id（給 sitemap 用）：與列表相同規則，只讀必要欄位。"""
+    rows = session.execute(
+        select(
+            Scholarship.id,
+            Scholarship.nationality_scope,
+            Scholarship.nationalities,
+            Scholarship.extracted["manual"]["not_for_taiwan"]["value"].label("marked"),
+        )
+        .where(
+            Scholarship.duplicate_of.is_(None),
+            Scholarship.source_id.is_not(None),
+            Scholarship.status != ScholarshipStatus.ARCHIVED,
+            Scholarship.off_site.is_(False),
+        )
+        .order_by(Scholarship.id)
+    )
+    return [row.id for row in rows if not is_hidden_from_visitor(row.nationality_scope, row.nationalities, row.marked)]
 
 
 def listed_countries(session: Session, hidden: list[int]) -> list[str]:

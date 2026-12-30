@@ -1,10 +1,13 @@
 """公開頁面的分享預覽、robots.txt 與 sitemap.xml（issue #203）。"""
 
+import html
 import logging
+import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-from fastapi import APIRouter, Request, Response
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.features.scholarships.api import DbSession, set_cache_header, visitor_visible_ids
@@ -15,10 +18,55 @@ logger = logging.getLogger(__name__)
 SITE_URL = "https://nomoneyfly.vercel.app"
 SITE_NAME = "沒錢也要飛"
 OG_IMAGE_URL = f"{SITE_URL}/og-image.png"
+OG_IMAGE_WIDTH = 1200
+OG_IMAGE_HEIGHT = 630
 SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
 STATIC_SITEMAP_PATHS = ("/", "/scholarships", "/about")
 
+_TITLE_RE = re.compile(r"<title>.*?</title>", re.DOTALL | re.IGNORECASE)
+_OG_TITLE_RE = re.compile(r'<meta\s+property="og:title"\s+content="[^"]*"\s*/?>', re.IGNORECASE)
+_DESC_RE = re.compile(r'<meta\s+name="description"\s+content="[^"]*"\s*/?>', re.IGNORECASE)
+_OG_DESC_RE = re.compile(r'<meta\s+property="og:description"\s+content="[^"]*"\s*/?>', re.IGNORECASE)
+_HEAD_CLOSE_RE = re.compile(r"</head>", re.IGNORECASE)
+
 seo_router = APIRouter(include_in_schema=False)
+
+
+def page_title(name: str) -> str:
+    """分頁標題格式與前端 frontend/src/lib/site.ts 的 siteTitle() 相同。"""
+    return f"{name} · {SITE_NAME}"
+
+
+def render_page_html(base_html: str, *, title: str | None, description: str | None, url: str) -> str:
+    """替換 HTML 的標題與說明，並在 </head> 前補上 og:url、canonical、og:image、twitter:card。"""
+    rendered = base_html
+    if title is not None:
+        safe_title = html.escape(title, quote=True)
+        # 用 lambda 替換，避免標題含有 \1 或反斜線時被 regex 當成反向參照
+        rendered = _TITLE_RE.sub(lambda _: f"<title>{safe_title}</title>", rendered, count=1)
+        rendered = _OG_TITLE_RE.sub(
+            lambda _: f'<meta property="og:title" content="{safe_title}" />', rendered, count=1
+        )
+    if description is not None:
+        safe_desc = html.escape(description, quote=True)
+        rendered = _DESC_RE.sub(lambda _: f'<meta name="description" content="{safe_desc}" />', rendered, count=1)
+        rendered = _OG_DESC_RE.sub(
+            lambda _: f'<meta property="og:description" content="{safe_desc}" />', rendered, count=1
+        )
+    if _HEAD_CLOSE_RE.search(rendered):
+        safe_url = html.escape(url, quote=True)
+        safe_image = html.escape(OG_IMAGE_URL, quote=True)
+        extra_tags = (
+            f'    <meta property="og:url" content="{safe_url}" />\n'
+            f'    <link rel="canonical" href="{safe_url}" />\n'
+            f'    <meta property="og:image" content="{safe_image}" />\n'
+            f'    <meta property="og:image:width" content="{OG_IMAGE_WIDTH}" />\n'
+            f'    <meta property="og:image:height" content="{OG_IMAGE_HEIGHT}" />\n'
+            '    <meta name="twitter:card" content="summary_large_image" />\n'
+            "  </head>"
+        )
+        rendered = _HEAD_CLOSE_RE.sub(lambda _: extra_tags, rendered, count=1)
+    return rendered
 
 
 def build_sitemap_xml(scholarship_ids: list[int]) -> bytes:
@@ -53,3 +101,43 @@ def sitemap_xml(request: Request, session: DbSession) -> Response:
     response = Response(content=build_sitemap_xml(ids), media_type="application/xml")
     set_cache_header(request, response)
     return response
+
+
+def register_pages(target: FastAPI, dist: Path) -> None:
+    """在 app.frontend() 之前註冊公開頁面，確保社群爬蟲與 Vercel 都進到這裡。"""
+    index_path = dist / "index.html"
+
+    def html_response(request: Request, body: str) -> HTMLResponse:
+        response = HTMLResponse(body)
+        set_cache_header(request, response)
+        return response
+
+    @target.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    def home_page(request: Request) -> HTMLResponse:
+        body = render_page_html(index_path.read_text(encoding="utf-8"), title=None, description=None, url=f"{SITE_URL}/")
+        return html_response(request, body)
+
+    @target.api_route("/scholarships", methods=["GET", "HEAD"], include_in_schema=False)
+    def list_page(request: Request) -> HTMLResponse:
+        body = render_page_html(
+            index_path.read_text(encoding="utf-8"),
+            title=page_title("獎學金"),
+            description="瀏覽所有歐洲留學獎學金，依國家、學位、補助額度與申請截止日篩選。",
+            url=f"{SITE_URL}/scholarships",
+        )
+        return html_response(request, body)
+
+    @target.api_route("/about", methods=["GET", "HEAD"], include_in_schema=False)
+    def about_page(request: Request) -> HTMLResponse:
+        body = render_page_html(
+            index_path.read_text(encoding="utf-8"),
+            title=page_title("關於"),
+            description="說明「沒錢也要飛」如何整理歐洲留學獎學金、資料來源與三關核對流程。",
+            url=f"{SITE_URL}/about",
+        )
+        return html_response(request, body)
+
+    @target.api_route("/scholarships/{scholarship_id:int}", methods=["GET", "HEAD"], include_in_schema=False)
+    def detail_page(scholarship_id: int, request: Request) -> HTMLResponse:
+        _ = scholarship_id
+        return html_response(request, index_path.read_text(encoding="utf-8"))

@@ -177,7 +177,7 @@ def build_sitemap_xml(scholarship_ids: list[int]) -> bytes:
     for loc in locs:
         url_el = ET.SubElement(urlset, "url")
         ET.SubElement(url_el, "loc").text = loc
-    return ET.tostring(urlset, encoding="utf-8", xml_declaration=True)
+    return bytes(ET.tostring(urlset, encoding="utf-8", xml_declaration=True))
 
 
 @seo_router.api_route("/robots.txt", methods=["GET", "HEAD"])

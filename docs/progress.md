@@ -158,4 +158,6 @@
 
 - 訪客回報資料錯誤的 Google 表單連結（2026-12-29，issue #195）：詳細頁「原文出處」官方網址下方加入「資料有錯？告訴我們」（開新分頁、`rel="noreferrer"`，自動預填 `<origin>/scholarships/<id>`，沒有官方網址時仍在）；關於頁「怎麼核對」末段加入「這份表單」連結（不帶預填值）。表單網址與欄位代號集中放 `frontend/src/lib/site.ts`。
 
-下一步：公開網站的段 2（雲端資料庫）；確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。
+- 網站正式公開（2026-12-30，issue #204，ADR-162、170）：公開唯讀網站「沒錢也要飛」（https://nomoneyfly.vercel.app ）上線，部署於 Vercel（新加坡）＋ Neon PostgreSQL，每日檢查、個人資料與工作台留在 Mac，每日檢查收尾後單向同步公開資料；同步更新 README、`AGENTS.md`、`docs/spec.md`、`docs/public-launch-plan.md` 與架構大地圖。
+
+下一步：確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

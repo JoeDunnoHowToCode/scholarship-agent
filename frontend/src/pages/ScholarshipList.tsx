@@ -331,14 +331,17 @@ export default function ScholarshipList() {
                         30 天內截止
                       </Chip>
                     </div>
+                    {/* appearance-none：iPhone Safari 對保留原生外觀的日期框會改用 content-box，框會超出面板（#201） */}
                     <div className="space-y-1">
                       <Label htmlFor="after">截止日期從</Label>
-                      <Input id="after" type="date" className="h-11 rounded-full bg-card px-4" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
+                      <Input id="after" type="date" className="h-11 appearance-none rounded-full bg-card px-4" value={filters.after} onChange={(event) => update({ after: event.target.value })} />
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="before">截止日期到</Label>
-                      <Input id="before" type="date" className="h-11 rounded-full bg-card px-4" value={filters.before} onChange={(event) => update({ before: event.target.value })} />
+                      <Input id="before" type="date" className="h-11 appearance-none rounded-full bg-card px-4" value={filters.before} onChange={(event) => update({ before: event.target.value })} />
                     </div>
+                    {/* iPhone 沒選日期時框裡是空白，靠這行說明要做什麼 */}
+                    <p className="text-sm text-muted-foreground">點框選日期，不選就是不限。</p>
                     <Label className="flex h-11 items-center gap-2">
                       <Switch checked={filters.archived} onCheckedChange={(checked) => update({ archived: checked })} />
                       顯示已封存

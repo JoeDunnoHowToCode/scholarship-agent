@@ -158,4 +158,6 @@
 
 - 訪客回報資料錯誤的 Google 表單連結（2026-12-29，issue #195）：詳細頁「原文出處」官方網址下方加入「資料有錯？告訴我們」（開新分頁、`rel="noreferrer"`，自動預填 `<origin>/scholarships/<id>`，沒有官方網址時仍在）；關於頁「怎麼核對」末段加入「這份表單」連結（不帶預填值）。表單網址與欄位代號集中放 `frontend/src/lib/site.ts`。
 
+- 分享預覽、robots.txt 與 sitemap.xml（2026-12-30，issue #203）：新增 `backend/app/features/scholarships/pages.py` 與全站靜態預覽圖 `frontend/public/og-image.png`（1200×630 PNG，照 C1「航線圖」配色與字體），正式網址 `https://nomoneyfly.vercel.app` 集中放 `SITE_URL`；`/scholarships/{id}` 改寫 `<title>`、description、`og:title`、`og:description`（短名優先、現有核對通過金額與截止日、缺欄省略不猜）並補上 `og:url`、canonical、`og:image`、`twitter:card`，只讀必要欄位、HTML 跳脫、沿用訪客可見規則（含線索卡轉向代表），資料庫失敗時回 200 原網頁且不快取；`/`、`/scholarships`、`/about` 也各自輸出標題、說明與分享標籤；新增 `/robots.txt`（不封鎖 `/api/`）與 `/sitemap.xml`（僅列公開頁與訪客可見獎學金，資料庫失敗回 503 且不快取），全部沿用訪客 CDN 快取標頭且不加全站 middleware。
+
 下一步：公開網站的段 2（雲端資料庫）；確認段 4（更新鈴鐺）在無段 3 欄位合併下要監控的欄位範圍（或暫緩先觀察瘦身實測 7 天花費）；Google AI Studio 429 上限解除／重置後量測瘦身後真實日花費；段 10 清理（刪除要你同意）；ADR-118 每日檢查／雲端部署剩下項目待定；offered 檢查者與標準 v2 的 9 題（`docs/definitions-decisions-v2.md`）待你決定；第 11 天段 4（README 的評估一節）。

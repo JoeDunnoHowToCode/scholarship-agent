@@ -245,3 +245,185 @@ def test_public_static_pages_have_own_meta_and_cache_headers(tmp_path: Path) -> 
         assert f'<link rel="canonical" href="https://nomoneyfly.vercel.app{expected_path}" />' in html_body
         assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png" />' in html_body
         assert '<meta name="twitter:card" content="summary_large_image" />' in html_body
+
+
+def make_detail_client(tmp_path: Path, session_override: Any, *, cookies: dict[str, str] | None = None) -> tuple[TestClient, str]:
+    import shutil
+
+    from fastapi import FastAPI
+
+    from app.features.scholarships.pages import register_pages
+
+    dist = tmp_path / "dist"
+    dist.mkdir(parents=True, exist_ok=True)
+    index_html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    shutil.copy2(ROOT / "frontend" / "index.html", dist / "index.html")
+    test_app = FastAPI()
+    register_pages(test_app, dist)
+    test_app.dependency_overrides[get_session] = lambda: session_override
+    return TestClient(test_app, cookies=cookies), index_html
+
+
+def test_scholarship_page_uses_short_name_amount_deadline_and_cache(
+    db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.features.scholarships.models import Cycle
+
+    now = datetime.now(UTC)
+    row = add_scholarship(
+        db,
+        name="Long Official Scholarship Name",
+        extracted={
+            "manual": {"short_name": {"value": "Short Grant"}},
+            "amounts": [{"kind": "living_allowance", "value": 1400, "currency": "EUR", "period": "month", "evidence": "EUR 1,400"}],
+            "verification": {"amounts": ["supported"]},
+        },
+    )
+    db.add(Cycle(scholarship_id=row.id, opens_at=now - timedelta(days=5), closes_at=now + timedelta(days=30), status="open", funding="scholarship", verification="supported"))
+    db.flush()
+
+    client, _ = make_detail_client(tmp_path, NoCommit(db))
+    res = client.get(f"/scholarships/{row.id}")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "text/html; charset=utf-8"
+    assert res.headers["cache-control"].startswith("public, max-age=0, s-maxage=")
+    assert "<title>Short Grant · 沒錢也要飛</title>" in res.text
+    assert '<meta property="og:title" content="Short Grant · 沒錢也要飛" />' in res.text
+    assert "補助：每月 1,400 EUR" in res.text
+    assert "申請時間：" in res.text
+    assert "開放中" in res.text
+    assert f'<meta property="og:url" content="https://nomoneyfly.vercel.app/scholarships/{row.id}" />' in res.text
+    assert f'<link rel="canonical" href="https://nomoneyfly.vercel.app/scholarships/{row.id}" />' in res.text
+    assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png" />' in res.text
+    assert '<meta name="twitter:card" content="summary_large_image" />' in res.text
+
+    head = client.head(f"/scholarships/{row.id}")
+    assert head.status_code == 200
+    assert head.text == ""
+
+    signed_in, _ = make_detail_client(tmp_path, NoCommit(db), cookies={SESSION_COOKIE: "anything"})
+    assert signed_in.get(f"/scholarships/{row.id}").headers["cache-control"] == "private, no-store"
+    monkeypatch.setattr(settings, "auth_mode", "local_owner")
+    assert client.get(f"/scholarships/{row.id}").headers["cache-control"] == "private, no-store"
+
+
+def test_scholarship_page_falls_back_to_name_and_omits_missing_fields(db: Session, tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.features.scholarships.models import Cycle
+
+    now = datetime.now(UTC)
+    no_amount = add_scholarship(db, name="Deadline Only Award", extracted={"amounts": None})
+    db.add(Cycle(scholarship_id=no_amount.id, closes_at=now + timedelta(days=20), status="open", funding="scholarship", verification="supported"))
+    only_amount = add_scholarship(
+        db,
+        name="Amount Only Award",
+        extracted={
+            "amounts": [{"kind": "living_allowance", "value": 900, "currency": "EUR", "period": "month", "evidence": "EUR 900"}],
+            "verification": {"amounts": ["supported"]},
+        },
+    )
+    neither = add_scholarship(db, name="Plain Award", extracted={})
+    db.flush()
+
+    client, _ = make_detail_client(tmp_path, NoCommit(db))
+
+    body_a = client.get(f"/scholarships/{no_amount.id}").text
+    assert "<title>Deadline Only Award · 沒錢也要飛</title>" in body_a
+    assert "補助：" not in body_a
+    assert "申請時間：" in body_a
+
+    body_b = client.get(f"/scholarships/{only_amount.id}").text
+    assert "<title>Amount Only Award · 沒錢也要飛</title>" in body_b
+    assert '<meta name="description" content="補助：每月 900 EUR" />' in body_b
+    assert "申請時間：" not in body_b
+
+    body_c = client.get(f"/scholarships/{neither.id}").text
+    assert "<title>Plain Award · 沒錢也要飛</title>" in body_c
+    assert '<meta name="description" content="留學獎學金整理：收錄全額津貼與部分學費減免，寫清楚金額、申請門檻與截止日。" />' in body_c
+
+
+def test_scholarship_page_escapes_html_and_backslashes(db: Session, tmp_path: Path) -> None:
+    tricky = '<script>alert("x")</script> & \'y\' \\1'
+    row = add_scholarship(db, name=tricky, extracted={})
+    client, _ = make_detail_client(tmp_path, NoCommit(db))
+
+    body = client.get(f"/scholarships/{row.id}").text
+    assert "<script>alert" not in body
+    expected = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#x27;y&#x27; \\1 · 沒錢也要飛"
+    assert f"<title>{expected}</title>" in body
+    assert f'<meta property="og:title" content="{expected}" />' in body
+
+
+def test_scholarship_page_hides_ineligible_unlinked_and_missing_records(db: Session, tmp_path: Path) -> None:
+    only_kz = add_scholarship(db, name="Secret KZ Only", nationality_scope="listed", nationalities=["KZ"])
+    exclude_tw = add_scholarship(db, name="Secret No TW", nationality_scope="excluded", nationalities=["TW"])
+    marked = add_scholarship(db, name="Secret Marked", extracted={"manual": {"not_for_taiwan": {"value": True}}})
+    unlinked = add_scholarship(db, name="Secret Offsite", off_site=True)
+    db.flush()
+
+    client, base_html = make_detail_client(tmp_path, NoCommit(db))
+    for hidden_id in (only_kz.id, exclude_tw.id, marked.id, unlinked.id, 999_999_999):
+        res = client.get(f"/scholarships/{hidden_id}")
+        assert res.status_code == 200
+        assert res.text == base_html
+        assert f"/scholarships/{hidden_id}" not in res.text
+        assert "Secret " not in res.text
+
+
+def test_scholarship_page_resolves_off_site_lead_to_visible_representative(db: Session, tmp_path: Path) -> None:
+    rep = add_scholarship(db, name="Official Representative")
+    lead = add_scholarship(db, name="Lead Card Name", off_site=True, duplicate_of=rep.id)
+    hidden_rep = add_scholarship(db, name="Hidden Rep", nationality_scope="excluded", nationalities=["TW"])
+    hidden_lead = add_scholarship(db, name="Hidden Lead", off_site=True, duplicate_of=hidden_rep.id)
+    db.flush()
+
+    client, base_html = make_detail_client(tmp_path, NoCommit(db))
+    res = client.get(f"/scholarships/{lead.id}")
+    assert res.status_code == 200
+    assert "<title>Official Representative · 沒錢也要飛</title>" in res.text
+    assert f'<link rel="canonical" href="https://nomoneyfly.vercel.app/scholarships/{rep.id}" />' in res.text
+    assert "Lead Card Name" not in res.text
+
+    hidden_res = client.get(f"/scholarships/{hidden_lead.id}")
+    assert hidden_res.status_code == 200
+    assert hidden_res.text == base_html
+
+
+def test_scholarship_page_reads_only_needed_columns(db: Session, received: list[int], tmp_path: Path) -> None:
+    row = add_scholarship(
+        db,
+        name="Slim Detail",
+        extracted={
+            "requirements": NOISE,
+            "summary": [{"text": NOISE}],
+            "amounts": [{"kind": "living_allowance", "value": 1200, "currency": "EUR", "period": "month", "evidence": NOISE}],
+            "verification": {"amounts": ["supported"]},
+        },
+        embedding=[0.123456789] * 1536,
+    )
+    row_id = row.id
+    db.expire_all()
+    received.clear()
+
+    client, _ = make_detail_client(tmp_path, NoCommit(db))
+    res = client.get(f"/scholarships/{row_id}")
+    assert res.status_code == 200
+    assert "補助：每月 1,200 EUR" in res.text
+    assert max(received) < len(NOISE) / 2
+
+
+def test_scholarship_page_returns_base_html_when_database_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "auth_mode", "google")
+
+    class BrokenSession:
+        def execute(self, *_args: Any, **_kwargs: Any) -> Any:
+            raise OperationalError("SELECT 1", {}, RuntimeError("db down"))
+
+    client, base_html = make_detail_client(tmp_path, BrokenSession())
+    res = client.get("/scholarships/70")
+    assert res.status_code == 200
+    assert res.text == base_html
+    assert res.headers["cache-control"] == "no-store"

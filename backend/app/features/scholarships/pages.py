@@ -4,13 +4,30 @@ import html
 import logging
 import re
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse
+from sqlalchemy import case, column, func, select
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, load_only, selectinload
 
-from app.features.scholarships.api import DbSession, set_cache_header, visitor_visible_ids
+from app.features.matching.score import describe_cycle
+from app.features.scholarships import amounts
+from app.features.scholarships.api import (
+    DbSession,
+    amount_items,
+    is_hidden_from_visitor,
+    set_cache_header,
+    short_name_of,
+    visitor_visible_ids,
+)
+from app.features.scholarships.listing import card_cycle
+from app.features.scholarships.models import Scholarship
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +47,15 @@ _OG_DESC_RE = re.compile(r'<meta\s+property="og:description"\s+content="[^"]*"\s
 _HEAD_CLOSE_RE = re.compile(r"</head>", re.IGNORECASE)
 
 seo_router = APIRouter(include_in_schema=False)
+
+
+@dataclass(frozen=True)
+class ScholarshipPreview:
+    """單筆獎學金頁面的分享預覽資料。"""
+
+    title: str
+    description: str | None
+    url: str
 
 
 def page_title(name: str) -> str:
@@ -67,6 +93,79 @@ def render_page_html(base_html: str, *, title: str | None, description: str | No
         )
         rendered = _HEAD_CLOSE_RE.sub(lambda _: extra_tags, rendered, count=1)
     return rendered
+
+
+def _preview_row(session: Session, scholarship_id: int, *, require_on_site: bool = False) -> Any | None:
+    """只讀預覽需要的欄位與去除原文引用的金額陣列，避免下載整份 extracted 與向量。"""
+    extracted = Scholarship.extracted
+    item = (
+        func.jsonb_array_elements(extracted["amounts"])
+        .table_valued(column("value", JSONB), with_ordinality="position", name="item")
+        .render_derived()
+    )
+    amounts_only = select(func.jsonb_agg(aggregate_order_by(item.c.value.op("-")("evidence"), item.c.position)))
+    # amounts 為 null 或非陣列時略過 jsonb_array_elements，避免資料庫錯誤
+    safe_amounts = case((func.jsonb_typeof(extracted["amounts"]) == "array", amounts_only.scalar_subquery()))
+    query = (
+        select(
+            Scholarship,
+            safe_amounts.label("amounts"),
+            extracted["verification"]["amounts"].label("amount_statuses"),
+            extracted["manual"]["short_name"]["value"].label("short_name"),
+            extracted["manual"]["not_for_taiwan"]["value"].label("not_for_taiwan"),
+        )
+        .where(Scholarship.id == scholarship_id)
+        .options(
+            load_only(
+                Scholarship.id,
+                Scholarship.name,
+                Scholarship.off_site,
+                Scholarship.duplicate_of,
+                Scholarship.nationality_scope,
+                Scholarship.nationalities,
+                raiseload=True,
+            ),
+            selectinload(Scholarship.cycles),
+        )
+    )
+    if require_on_site:
+        query = query.where(Scholarship.off_site.is_(False))
+    return session.execute(query).first()
+
+
+def scholarship_preview(session: Session, scholarship_id: int, now: datetime) -> ScholarshipPreview | None:
+    """查詢訪客看得到的單筆獎學金預覽資訊；不存在或不可見回傳 None。"""
+    result = _preview_row(session, scholarship_id)
+    if result is None:
+        return None
+    row: Scholarship = result.Scholarship
+    if row.off_site:
+        if row.duplicate_of is None:
+            return None
+        result = _preview_row(session, row.duplicate_of, require_on_site=True)
+        if result is None:
+            return None
+        row = result.Scholarship
+    if is_hidden_from_visitor(row.nationality_scope, row.nationalities, result.not_for_taiwan):
+        return None
+
+    short = short_name_of({"manual": {"short_name": {"value": result.short_name}}})
+    title = page_title(short or row.name)
+    amount_headline = amounts.headline(
+        amount_items({"amounts": result.amounts or [], "verification": {"amounts": result.amount_statuses or []}})
+    )
+    shown = card_cycle(list(row.cycles), None)
+    deadline_line = describe_cycle(shown, now, label=False, inferred_note=False) if shown else None
+    parts: list[str] = []
+    if amount_headline:
+        parts.append(f"補助：{amount_headline}")
+    if deadline_line:
+        parts.append(f"申請時間：{deadline_line}")
+    return ScholarshipPreview(
+        title=title,
+        description="｜".join(parts) or None,
+        url=f"{SITE_URL}/scholarships/{row.id}",
+    )
 
 
 def build_sitemap_xml(scholarship_ids: list[int]) -> bytes:
@@ -138,6 +237,14 @@ def register_pages(target: FastAPI, dist: Path) -> None:
         return html_response(request, body)
 
     @target.api_route("/scholarships/{scholarship_id:int}", methods=["GET", "HEAD"], include_in_schema=False)
-    def detail_page(scholarship_id: int, request: Request) -> HTMLResponse:
-        _ = scholarship_id
-        return html_response(request, index_path.read_text(encoding="utf-8"))
+    def detail_page(scholarship_id: int, request: Request, session: DbSession) -> HTMLResponse:
+        base_html = index_path.read_text(encoding="utf-8")
+        try:
+            preview = scholarship_preview(session, scholarship_id, datetime.now(UTC))
+        except SQLAlchemyError:
+            logger.warning("讀取獎學金 %s 的分享預覽失敗，改回原始網頁", scholarship_id, exc_info=True)
+            return HTMLResponse(base_html, headers={"Cache-Control": "no-store"})
+        if preview is None:
+            return html_response(request, base_html)
+        body = render_page_html(base_html, title=preview.title, description=preview.description, url=preview.url)
+        return html_response(request, body)

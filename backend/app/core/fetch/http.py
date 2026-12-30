@@ -12,8 +12,12 @@ from app.core.fetch.etiquette import detect_block, is_challenge, robots_allows
 
 # 官網擋通用工具名稱時改報的名字（ADR-169）：寫明是我們自己，不冒充瀏覽器或其他服務
 OWN_NAME = "Mozilla/5.0 (compatible; scholarship-agent/1.0)"
-# 只收別種寫法的網站（不含 www.）：cambridgetrust.org 會切斷上面那種寫法的連線（issue #176 實測）
-OWN_NAME_BY_SITE = {"cambridgetrust.org": "scholarship-agent/1.0"}
+# 只收別種寫法的網站（不含 www.）：上面那種寫法，cambridgetrust.org 會切斷連線（issue #176 實測）、
+# tilburguniversity.edu 會回 403（issue #199 實測）
+OWN_NAME_BY_SITE = {
+    "cambridgetrust.org": "scholarship-agent/1.0",
+    "tilburguniversity.edu": "scholarship-agent/1.0",
+}
 # 比對 robots.txt 只用這一段：整串裡的 Mozilla 會誤配到寫給別人的規則
 OWN_TOKEN = "scholarship-agent"
 

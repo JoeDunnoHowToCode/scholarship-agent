@@ -9,7 +9,11 @@ CODES = ["DE", "FR", "NL"]
 
 @pytest.mark.parametrize(
     ("typed", "tag"),
-    [("AI", "人工智慧"), ("ml", "人工智慧"), ("CS", "資訊工程"), ("資工", "資訊工程"), ("商管", "商管"), ("MBA", "商管"), ("LLM", "法律")],
+    [
+        ("AI", "人工智慧"), ("ml", "人工智慧"), ("CS", "資訊工程"), ("資工", "資訊工程"), ("商管", "商管"), ("MBA", "商管"), ("LLM", "法律"),
+        ("商業", "商管"), ("商學", "商管"), ("商科", "商管"), ("商學院", "商管"), ("國際商務", "商管"),
+        ("商業法", "法律"),  # 不能因為開頭是「商業」就當成商管（issue #199）
+    ],
 )
 def test_field_words_and_abbreviations_become_a_tag(typed: str, tag: str) -> None:
     understood = understand(typed, CODES)

@@ -550,3 +550,30 @@ def test_refresh_is_not_fooled_by_the_old_date_reused_for_another_round(
 
     assert refresh_with(session, tmp_path, (row, {})) == 1
     assert f"windows：引用在新網頁找不到了，要重新給值：{quote}" in capsys.readouterr().out
+
+
+def test_refresh_needs_every_live_scholarship_of_the_source(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, row = updated_page(session, tmp_path)
+
+    def sibling(key: str, **changes: Any) -> Scholarship:
+        extracted = {**row.extracted, "windows": [], **changes.pop("extracted", {})}
+        other = Scholarship(name=f"Test {key}", source_id=row.source_id, key=key, extracted=extracted, **changes)
+        session.add(other)
+        session.flush()
+        return other
+
+    live = sibling("live")
+    gone = sibling("gone", extracted={"gone": True})
+    archived = sibling("archived", status=ScholarshipStatus.ARCHIVED)
+
+    # 只給主要那一筆：之後整個來源會被當成讀過，漏掉的那筆就永遠不會更新
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS)) == 1
+    report = capsys.readouterr().out
+    assert f"同一個來源還有其他獎學金沒放進修正檔：{live.id}\n" in report
+    assert str(gone.id) not in report and str(archived.id) not in report
+    assert closing_dates(session, row) == ["2099-06-15"]
+
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS), (live, {})) == 0
+    assert live.extracted["meta"]["snapshots"] == ["b" * 64]

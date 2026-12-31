@@ -511,3 +511,42 @@ def test_refresh_records_a_deadline_change_once(session: Session, tmp_path: Path
     assert (records[0].old_value[0]["closes_month"], records[0].new_value[0]["closes_month"]) == (6, 2)
     newest = session.scalars(select(Snapshot).where(Snapshot.content_hash == "b" * 64)).one()
     assert records[0].snapshot_id == newest.id
+
+
+def test_refresh_stops_when_a_vanished_quote_is_not_handled(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, row = corrected(session, tmp_path, {
+        "funding_level": {"value": "living", "evidence": [GRANT], "at": "2026-12-28"},
+    })
+    # 本來就不在原文的引用（例如 EACEA 目錄那句）：不是這次改版弄丟的，不用處理
+    row.extracted = {**row.extracted, "degrees_evidence": "Not on this page at all."}
+    page = PAGE.replace(DEADLINE, NEW_DEADLINE).replace(GRANT, "Scholars receive a stipend.")
+    add_page(session, tmp_path, source, page, "b")
+
+    # 截止日有重新給值；補助程度（人工欄位）的引用也不見了，卻沒處理
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS)) == 1
+    report = capsys.readouterr().out
+    assert f"funding_level：引用在新網頁找不到了，要重新給值：{GRANT}" in report
+    assert "windows：" not in report and "degrees：" not in report
+    assert closing_dates(session, row) == ["2099-06-15"]
+
+    handled = {"funding_level": {"value": "living", "evidence": [], "at": "2026-12-31"}}
+    assert refresh_with(session, tmp_path, (row, {**NEW_WINDOWS, **handled})) == 0
+
+
+def test_refresh_is_not_fooled_by_the_old_date_reused_for_another_round(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # 第一輪改期，舊日期變成第二輪：表格用的寬鬆找法會把「Round 1 … 15 January」拼起來當成還在
+    quote = "Round 1 closes 15 January 2099"
+    source, row = corrected(session, tmp_path, {})
+    before = PAGE.replace(DEADLINE, quote)
+    add_page(session, tmp_path, source, before, "b")
+    row.extracted = {**row.extracted, "windows": [window(1, 15, quote)],
+                     "meta": {**row.extracted["meta"], "snapshots": ["b" * 64]}}
+    after = before.replace(quote, "Round 1 closes 31 March 2099, Round 2 closes 15 January 2099")
+    add_page(session, tmp_path, source, after, "c")
+
+    assert refresh_with(session, tmp_path, (row, {})) == 1
+    assert f"windows：引用在新網頁找不到了，要重新給值：{quote}" in capsys.readouterr().out

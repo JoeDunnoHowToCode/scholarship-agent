@@ -333,3 +333,18 @@ test("沒有官方網址時，原文出處仍顯示回報連結並帶入這一�
   expect(parsed.searchParams.get("usp")).toBe("pp_url");
   expect(parsed.searchParams.get(site.FEEDBACK_URL_ENTRY)).toBe(`${window.location.origin}/scholarships/7`);
 });
+
+// jsdom 不會真的排版，所以這裡檢查「保留換行」的樣式有沒有套在文字上（issue #207）
+test("語言、其他資格、包含的文字有換行時，照換行分行顯示", async () => {
+  await openDetail({
+    language_requirements: "IELTS 6.5\nTOEFL 90",
+    other_eligibility: "大學畢業\n工作兩年",
+    coverage: "學費全免\n每月生活費",
+  });
+
+  for (const text of ["IELTS 6.5\nTOEFL 90", "大學畢業\n工作兩年", "學費全免\n每月生活費"]) {
+    // 預設會把換行併成空白再比對，這裡要原樣比對
+    const element = screen.getByText(text, { normalizer: (raw) => raw });
+    expect(element.classList.contains("whitespace-pre-line"), `「${text}」沒有保留換行`).toBe(true);
+  }
+});

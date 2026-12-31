@@ -30,6 +30,7 @@ from app.features.scholarships import manual
 from app.features.scholarships.extract import (
     clean_country_codes,
     documents,
+    record_changes,
     relevance_fingerprint,
     snapshot_text,
     write_children,
@@ -74,6 +75,7 @@ class Page:
     hashes: list[str]  # 每一頁的內容雜湊，和 extract_source 存進 meta.snapshots 的一樣
     text: str
     relevance: str
+    snapshot_id: int  # 最新的一份快照，變更紀錄會指向它
 
 
 def newest_page(session: Session, source_id: int) -> Page | None:
@@ -82,7 +84,12 @@ def newest_page(session: Session, source_id: int) -> Page | None:
     if not snapshots:
         return None
     hashes = sorted(s.content_hash for s in snapshots)
-    return Page(hashes, snapshot_text(session, source_id, hashes), relevance_fingerprint(session, source_id, hashes))
+    return Page(
+        hashes,
+        snapshot_text(session, source_id, hashes),
+        relevance_fingerprint(session, source_id, hashes),
+        max(snapshots, key=lambda snapshot: snapshot.fetched_at).id,
+    )
 
 
 def mark_read(extracted: dict[str, Any], page: Page) -> dict[str, Any]:
@@ -228,7 +235,10 @@ def run(session: Session, argv: list[str]) -> int:
         saved.append({"scholarship": dump(row), **{name: [dump(c) for c in rows] for name, rows in children.items()}})
     backup.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     for (row, draft, extracted), entries in changed:
+        old = row.extracted
         write_columns(row, draft, extracted)
+        if row.source_id is not None and (page := pages.get(row.source_id)):
+            record_changes(session, row, old, extracted, page.snapshot_id)
         write_children(session, row, draft, extracted)
         if "duplicate_of" in entries:
             row.duplicate_of = entries["duplicate_of"]["value"]  # 之後每天的去重也照用（dedup.follow_manual）

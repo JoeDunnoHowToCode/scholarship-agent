@@ -387,6 +387,35 @@ def write_children(session: Session, row: Scholarship, draft: ScholarshipDraft, 
         )
 
 
+def record_changes(
+    session: Session, row: Scholarship, old: dict[str, Any], extracted: dict[str, Any], snapshot_id: int | None
+) -> list[Change]:
+    """寫變更紀錄（ADR-020），回傳新增的那幾筆；重抽和人工修正（scripts/apply_manual.py --refresh）共用。"""
+    assert row.source_id is not None
+    # 原文真的變了才寫；只因提示詞或模型改版而重抽的不寫（「Claude 自行決定」第 12 點）
+    if old.get("meta", {}).get("snapshots") == extracted["meta"]["snapshots"]:
+        return []
+    # ADR-064：會推播的欄位（截止日、國籍、學位）要核對新舊兩版原文，官網真的改了才寫
+    old_text = snapshot_text(session, row.source_id, old.get("meta", {}).get("snapshots") or [])
+    new_text = snapshot_text(session, row.source_id, extracted["meta"]["snapshots"])
+    records = [
+        Change(
+            scholarship_id=row.id,
+            field=change.field,
+            old_value=change.old,
+            new_value=change.new,
+            changed_at=datetime.now(UTC),
+            snapshot_id=snapshot_id,
+        )
+        for change in changes.diff_important(old, extracted)
+        # 引用在新舊兩版一樣找得到：只是這次挑了不同的句子，官網這部分沒改
+        if change.field not in changes.QUOTE_KEYS
+        or changes.website_changed(change.field, old, extracted, old_text, new_text)
+    ]
+    session.add_all(records)
+    return records
+
+
 def save(
     session: Session,
     source: Source,
@@ -407,26 +436,8 @@ def save(
     write_columns(row, draft, extracted)
     session.flush()  # 先拿到 id，類別與文件才能指向它
 
-    # 變更紀錄（ADR-020）：原文真的變了才寫；只因提示詞或模型改版而重抽的不寫（「Claude 自行決定」第 12 點）
-    if old is not None and old.get("meta", {}).get("snapshots") != extracted["meta"]["snapshots"]:
-        # ADR-064：會推播的欄位（截止日、國籍、學位）要核對新舊兩版原文，官網真的改了才寫
-        old_text = snapshot_text(session, source.id, old.get("meta", {}).get("snapshots") or [])
-        new_text = snapshot_text(session, source.id, extracted["meta"]["snapshots"])
-        for change in changes.diff_important(old, extracted):
-            if change.field in changes.QUOTE_KEYS and not changes.website_changed(
-                change.field, old, extracted, old_text, new_text
-            ):
-                continue  # 只是 AI 這次挑了不同的句子，官網這部分沒改
-            session.add(
-                Change(
-                    scholarship_id=row.id,
-                    field=change.field,
-                    old_value=change.old,
-                    new_value=change.new,
-                    changed_at=datetime.now(UTC),
-                    snapshot_id=snapshot_id,
-                )
-            )
+    if old is not None:
+        record_changes(session, row, old, extracted, snapshot_id)
     write_children(session, row, draft, extracted)
     scope.fill_one(session, row, source)  # 新卡判斷「綁在哪」（issue #108）；已判過的不動
     return row

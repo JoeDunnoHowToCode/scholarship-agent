@@ -33,6 +33,7 @@ from app.features.scholarships.extract import (
     record_changes,
     relevance_fingerprint,
     snapshot_text,
+    vanished_quotes,
     write_children,
     write_columns,
 )
@@ -112,6 +113,12 @@ def check(session: Session, row: Scholarship | None, entries: dict[str, Any], pa
         problems += [f"{field}：引用不在原文：{quote}" for quote in manual.missing_quotes(entry, text)]
         if field == "duplicate_of" and value is not None and (value == row.id or session.get(Scholarship, value) is None):
             problems.append(f"duplicate_of：不能指向 {value}")
+    if page:
+        old_text = snapshot_text(session, row.source_id, row.extracted["meta"]["snapshots"])
+        problems += [
+            f"{field}：引用在新網頁找不到了，要重新給值：{quote}"
+            for field, quote in vanished_quotes(row.extracted, old_text, page.text) if field not in entries
+        ]
     return problems
 
 

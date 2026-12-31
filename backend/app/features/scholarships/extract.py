@@ -151,11 +151,23 @@ def relevance_fingerprint(session: Session, source_id: int, hashes: list[str]) -
     return relevance.fingerprint(chunks)
 
 
-def stored_quotes(extracted: dict[str, Any]) -> list[str]:
-    """已存的原文引用：截止日、國籍、學位（核對變更用的同一批），加上金額與人工欄位附的。"""
-    quotes = [q for field in ("nationality_scope", "degrees", "windows") for q in changes._quotes(field, extracted)]
-    quotes += [a["evidence"] for a in extracted.get("amounts") or [] if a.get("evidence")]
+def stored_quotes(extracted: dict[str, Any]) -> list[tuple[str, str]]:
+    """已存的原文引用：截止日、國籍、學位（核對變更用的同一批），加上金額與人工欄位附的。
+    每一句附上它屬於哪個欄位，欄位名和人工修正用的一樣（manual.py）。"""
+    fields = {"nationality": "nationality_scope", "degrees": "degrees", "windows": "windows"}
+    quotes = [(field, q) for field, key in fields.items() for q in changes._quotes(key, extracted)]
+    quotes += [("amounts", a["evidence"]) for a in extracted.get("amounts") or [] if a.get("evidence")]
     return quotes + manual.quotes(extracted)
+
+
+def vanished_quotes(extracted: dict[str, Any], old_text: str, new_text: str) -> list[tuple[str, str]]:
+    """網頁改版後不見的（欄位, 引用）。本來就不在舊原文的不算；原本逐字找得到、
+    新版只剩寬鬆找法拼得出來的也算不見（例如舊日期被拿去當第二輪的截止日）。"""
+    lost = [
+        (field, quote) for field, quote in stored_quotes(extracted)
+        if changes._found(quote, new_text) < changes._found(quote, old_text)
+    ]
+    return list(dict.fromkeys(lost))  # 人工欄位的引用在抽取結果裡也有一份，只列一次
 
 
 def extract_web(
@@ -626,7 +638,7 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
         decision = relevance.decide(
             old_fingerprint,
             new_fingerprint,
-            stored_quotes(existing.extracted),
+            [quote for _, quote in stored_quotes(existing.extracted)],
             new_text,
         )
         if decision == "skip":

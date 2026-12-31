@@ -172,10 +172,10 @@ def carry_over(
     return draft, extracted
 
 
-def quotes(extracted: dict[str, Any]) -> list[str]:
-    """人工欄位要在官網找得到的引用；有一句不見了就要重抽（relevance.decide）。"""
-    entries = [e for e in (extracted.get("manual") or {}).values() if e["evidence"]]
-    return [q for e in entries for q in [*e["evidence"], *nested_quotes(e["value"])]]
+def quotes(extracted: dict[str, Any]) -> list[tuple[str, str]]:
+    """人工欄位要在官網找得到的（欄位, 引用）；有一句不見了就要重抽（relevance.decide）。"""
+    entries = [(field, e) for field, e in (extracted.get("manual") or {}).items() if e["evidence"]]
+    return [(field, q) for field, e in entries for q in [*e["evidence"], *nested_quotes(e["value"])]]
 
 
 # 每日報告用的欄位名稱

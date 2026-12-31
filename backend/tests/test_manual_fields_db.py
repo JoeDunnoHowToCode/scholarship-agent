@@ -459,3 +459,40 @@ def test_apply_manual_reports_before_after_and_restores_short_name_and_funding_l
     assert apply_manual.run(session, ["--restore", str(backup)]) == 0
     session.expire_all()
     assert row.extracted["manual"] == first
+
+
+# ---- --refresh：官網改版後，用最新一版原文寫入（issue #212） ----
+NEW_DEADLINE = "Scholarship applications close on 20 February 2099."
+NEW_WINDOWS = {"windows": {"value": [window(2, 20, NEW_DEADLINE)], "evidence": [NEW_DEADLINE], "at": "2026-12-31"}}
+
+
+def updated_page(session: Session, tmp_path: Path) -> tuple[Source, Scholarship]:
+    """抽過一次之後，官網把截止日那一句改成 2 月 20 日；新網頁已下載、還沒讀。"""
+    source, row = corrected(session, tmp_path, {})
+    add_page(session, tmp_path, source, PAGE.replace(DEADLINE, NEW_DEADLINE), "b")
+    return source, row
+
+
+def refresh_with(session: Session, tmp_path: Path, *fixes: tuple[Scholarship, dict[str, Any]]) -> int:
+    from scripts import apply_manual
+
+    backup = str(tmp_path / "refresh-backup.json")
+    return apply_manual.run(session, [fixes_file(tmp_path, *fixes), "--refresh", "--apply", "--backup", backup])
+
+
+def test_refresh_checks_quotes_against_the_newest_page(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, row = updated_page(session, tmp_path)
+
+    # 只在舊網頁的句子：擋下，什麼都不寫
+    assert refresh_with(session, tmp_path, (row, {"windows": MANUAL["windows"]})) == 1
+    assert f"windows：引用不在原文：{DEADLINE}" in capsys.readouterr().out
+    assert closing_dates(session, row) == ["2099-06-15"]
+
+    # 只在新網頁的句子：寫入，而且這一版算讀過了，之後不用再請 AI 讀
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS)) == 0
+    assert closing_dates(session, row) == ["2099-02-20"]
+    assert row.extracted["meta"]["snapshots"] == ["b" * 64]
+    llm = FakeLLM(WRONG)
+    assert (extract_source(session, llm, source), llm.calls) == ("unchanged", 0)

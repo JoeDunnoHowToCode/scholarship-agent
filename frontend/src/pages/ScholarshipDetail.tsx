@@ -236,7 +236,7 @@ export default function ScholarshipDetail() {
             )}
           </SectionCard>
           <SectionCard id="money" title={d.offered === "no" ? "補助內容（過去的資訊）" : "補助內容"}>
-            <Fact label="包含">{d.coverage ?? "—"}</Fact>
+            <Fact label="包含"><span className="whitespace-pre-line">{d.coverage ?? "—"}</span></Fact>
             {d.amounts.length > 0 ? (
               // 11-07：原本是表格，手機上要左右捲動；改成一筆一塊，和申請期一樣
               <ul className="divide-y">
@@ -268,8 +268,8 @@ export default function ScholarshipDetail() {
               <Fact label="可讀學位" check={d.degrees_check} quote={d.degrees_evidence}>
                 {d.degrees.map((degree) => nameOf(DEGREE_LABELS, degree)).join("、") || "原文沒寫"}
               </Fact>
-              <Fact label="語言">{d.language_requirements ?? "—"}</Fact>
-              <Fact label="其他資格">{d.other_eligibility ?? "—"}</Fact>
+              <Fact label="語言"><span className="whitespace-pre-line">{d.language_requirements ?? "—"}</span></Fact>
+              <Fact label="其他資格"><span className="whitespace-pre-line">{d.other_eligibility ?? "—"}</span></Fact>
               {(isAdmin || !unsureHowToApply(d)) && (
                 <Fact label="申請方式" check={d.how_to_apply_check} quote={d.how_to_apply_evidence}>
                   {howToApply(d, true)}

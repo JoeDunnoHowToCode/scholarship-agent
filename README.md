@@ -1,4 +1,4 @@
-# 留學獎學金 Agent
+# 沒錢也要飛｜留學獎學金 Agent
 
 [![CI](https://github.com/JoeDunnoHowToCode/scholarship-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/JoeDunnoHowToCode/scholarship-agent/actions/workflows/ci.yml)
 
@@ -6,11 +6,11 @@
 
 自動收集歐洲碩士獎學金的 AI agent：自己去官方網站找來源，抽出截止日、國籍資格、學位、金額，**用程式核對每一項在原文裡找得到依據**，依你的條件評分並說明理由，有新的、要截止的就用 Telegram 通知你。
 
-目前是第一版：只有使用者本人，跑在本機（Mac）。
+公開唯讀網站「**[沒錢也要飛](https://nomoneyfly.vercel.app)**」（Find Scholarship）部署在 Vercel（新加坡）＋ Neon PostgreSQL，免登入就能查詢歐洲留學獎學金；每日檢查、個人資料、評分與工作台留在 Mac 本機，每天檢查收尾後把公開資料單向同步到雲端（ADR-162、170）。
 
 ## 它做什麼
 
-- **定期檢查**：約 250 個官方來源（Erasmus Mundus 學程、各國政府、大學），網頁和 PDF 都抓，內容沒變就不重抽。使用中的每週檢查一次；還沒抽出獎學金的新來源與目錄頁每天；封存的每週、資料過舊的每月（ADR-148、058）。排程器每天跑一輪，挑出到期的來源
+- **定期檢查**：約 450 個啟用中的官方來源（2026-12-30 查資料庫為 452 個，含 Erasmus Mundus 學程、各國政府、大學），網頁和 PDF 都抓，內容沒變就不重抽。使用中的每週檢查一次；還沒抽出獎學金的新來源與目錄頁每天；封存的每週、資料過舊的每月（ADR-148、058）。排程器每天跑一輪，挑出到期的來源
 - **抽取＋核對**：Gemini 照 schema 抽取，每個關鍵欄位附逐字引用，程式確認引用真的在原文裡（ADR-008）
 - **評分**：國籍、學位由程式判斷；領域契合由 AI 評，附一句理由（ADR-055、059）
 - **發掘 agent**：
@@ -38,21 +38,24 @@ flowchart LR
   F --> E[Gemini 抽取]
   E --> V[程式核對原文引用]
   V --> R{候選：四條規則＋去重}
-  R -->|加入| DB[(PostgreSQL＋pgvector)]
+  R -->|加入| DB[("本機 PostgreSQL＋pgvector")]
   V --> DB
   DB --> M[依你的條件評分]
   M --> TG[Telegram]
-  DB --> WEB[網頁]
+  DB --> WEB["本機工作台網頁"]
+  DB -->|每日檢查後單向同步公開資料| NEON[("Neon PostgreSQL")]
+  NEON --> VERCEL["Vercel 公開唯讀網站（沒錢也要飛）"]
 ```
 
 - 固定流程用一般 Python 函式，由 RQ 背景工作串接；只有「發掘」用 agent（ADR-002、007、082）
 - agent 迴圈自己寫（不用框架）：Gemini 函式呼叫，工具只有搜尋、讀網頁、提交三種，而且只能打開或提交這次看過的網址（ADR-082、084）
 - 每次 AI 呼叫都記錄費用，達到每月上限（NT$7,000）就自動暫停（ADR-049、089）
 - 個人資料只把科系與想讀的領域送給 AI；國籍等其他欄位只在本機用（ADR-055、087）
+- 公開唯讀網站部署在 Vercel（新加坡）＋ Neon PostgreSQL，每日檢查收尾後由 Mac 單向同步公開資料，僅把訪客搜不到的關鍵字帶回 Mac 紀錄頁（ADR-162、170）
 
 ## 重要的設計決定
 
-所有決定都記在 [docs/adr.md](docs/adr.md)（ADR-001 到 099），每一條寫了「決定、理由、後果」。幾個代表性的：
+所有決定都記在 [docs/adr.md](docs/adr.md)（ADR-001 到 172），每一條寫了「決定、理由、後果」。幾個代表性的：
 
 | 問題 | 做法 | ADR |
 | --- | --- | --- |
@@ -72,7 +75,7 @@ flowchart LR
 | 搜尋 | Tavily |
 | 前端 | React、TypeScript、Vite、TanStack Query、shadcn/ui |
 | 通知 | Telegram Bot API |
-| 檢查 | pytest（300 多個測試）、ruff、mypy、gitleaks（commit 前掃金鑰）、GitHub Actions |
+| 檢查 | pytest（849 個後端測試、106 個規則腳本測試）、ruff、mypy、gitleaks（commit 前掃金鑰）、GitHub Actions |
 
 ## 在本機跑
 
@@ -110,7 +113,11 @@ cd frontend && npm run build
 
 ## 模型評估
 
-（評估進行中，結果完成後補上）
+2026-11-10 用 57 個來源的同一份快照，比較 `gemini-3.5-flash-lite` 與 `gemini-3.1-flash-lite`（各抽 2 次、共花約 NT$57.71、0 失敗，完整數據見 [docs/eval/2026-11-10.md](docs/eval/2026-11-10.md)）：
+
+- **有根據率與費用接近**：兩者在國籍、學位、截止日、金額的有根據率各有高低（82%/82%/69%/90% 對 83%/85%/64%/89%），單一來源成本幾乎相同（NT$0.26 對 NT$0.25）
+- **穩定度**：同一份原文抽兩次四欄全同，3.5 為 70%、高於 3.1 的 54%
+- **限制與結論（ADR-147）**：人工抽查不一致的 10 筆（3.5 對 3、3.1 對 5、都錯 2），樣本太小分不出高下；綜合穩定度較高且不需全部重抽，維持使用 **Gemini 3.5 Flash-Lite**
 
 ## 費用
 
@@ -126,6 +133,6 @@ cd frontend && npm run build
 
 ## 資料與授權
 
-- 抓下來的網頁、抽取結果與個人資料都只在本機的資料庫，不在這個 repo 裡
+- 公開網站的雲端資料庫（Neon）只透過允許清單（`backend/app/features/publish/cloud.py`）單向同步獎學金公開欄位、申請期、文件要求、可通知的變更紀錄，以及官網抓不到時的最後看到時間；個人資料（`profiles`、`matches`、`events`、`users` 等內部表）與抓下來的原始網頁不會送到公開網站的資料庫，也不在這個 repo 裡（ADR-170）
 - 抓取遵守 robots.txt、每個網站限速、被擋就停（回 403 時會改報自己的名字再試一次），不偽裝成瀏覽器、不破解驗證碼（ADR-028、169）
 - 來源的內容依各自的授權，例如 EACEA 為 CC BY 4.0、教育部為政府資料開放授權條款

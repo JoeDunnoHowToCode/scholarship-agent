@@ -42,6 +42,7 @@ from app.features.scholarships.models import (
     Requirement,
     Scholarship,
     ScholarshipCategory,
+    ScholarshipStatus,
 )
 from app.features.scholarships.schemas import ScholarshipDraft
 from app.features.sources.models import Source
@@ -91,6 +92,21 @@ def newest_page(session: Session, source_id: int) -> Page | None:
         relevance_fingerprint(session, source_id, hashes),
         max(snapshots, key=lambda snapshot: snapshot.fetched_at).id,
     )
+
+
+def left_out(session: Session, source_id: int, ids: set[int]) -> list[int]:
+    """同一個來源還在網站上、但不在修正檔裡的獎學金。extract_source 只看主要那一筆決定要不要重讀，
+    所以漏掉的不會再被讀到；頁面上已消失（gone）或已封存的不算。"""
+    rows = session.scalars(
+        select(Scholarship)
+        .where(
+            Scholarship.source_id == source_id,
+            Scholarship.status != ScholarshipStatus.ARCHIVED,
+            Scholarship.id.not_in(ids),
+        )
+        .order_by(Scholarship.id)
+    )
+    return [row.id for row in rows if not row.extracted.get("gone")]
 
 
 def mark_read(extracted: dict[str, Any], page: Page) -> dict[str, Any]:
@@ -216,6 +232,10 @@ def run(session: Session, argv: list[str]) -> int:
                 extracted = mark_read(extracted, page)
             plans.append(((row, draft, extracted), entries))
         problems += [f"#{fix.id} {problem}" for problem in found]
+    for source_id in pages:
+        if missing := left_out(session, source_id, seen):
+            ids = "、".join(map(str, missing))
+            problems.append(f"來源 {source_id}：同一個來源還有其他獎學金沒放進修正檔：{ids}")
     if problems:
         print("\n".join(problems))
         print(f"有 {len(problems)} 個問題，整批都不寫入")

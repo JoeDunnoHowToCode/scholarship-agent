@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
 
 from app.features.auth.api import router as auth_router
 from app.features.costs.api import router as costs_router
@@ -16,6 +15,7 @@ from app.features.notifications.api import router as event_router
 from app.features.profiles.api import router as profile_router
 from app.features.scholarships.api import router as scholarship_router
 from app.features.scholarships.field_tags_api import router as field_tag_router
+from app.features.scholarships.pages import register_pages, seo_router
 from app.features.search.api import router as ask_router
 from app.features.search_misses.api import router as search_miss_router
 from app.features.settings.api import router as settings_router
@@ -38,6 +38,7 @@ app.include_router(settings_router)
 app.include_router(costs_router)
 app.include_router(search_miss_router)
 app.include_router(field_tag_router)
+app.include_router(seo_router)
 
 
 @app.get("/health")
@@ -53,12 +54,6 @@ BACKEND = Path(__file__).resolve().parents[1]
 FRONTEND_DIST = BACKEND / "dist" if os.environ.get("VERCEL") else BACKEND.parent / "frontend" / "dist"
 # 還沒建置 dist 時不掛靜態檔，避免未命中的路徑（含 Vercel 上已關閉的 /docs）回 500
 if FRONTEND_DIST.is_dir():
-    # 分享得出去的頁面（issue #192）：社群平台的抓取程式送 Accept: */*，app.frontend 只對 text/html 回網頁，
-    # 所以明確列出來。新增公開頁面時，這裡和 frontend/src/App.tsx 的路由要一起加
-    @app.api_route("/scholarships", methods=["GET", "HEAD"], include_in_schema=False)
-    @app.api_route("/scholarships/{scholarship_id:int}", methods=["GET", "HEAD"], include_in_schema=False)
-    @app.api_route("/about", methods=["GET", "HEAD"], include_in_schema=False)
-    def page() -> FileResponse:
-        return FileResponse(FRONTEND_DIST / "index.html")
-
+    # 分享得出去的頁面（issue #192、#203）：明確註冊在 app.frontend 之前，社群爬蟲與搜尋引擎都會拿到各自標題與預覽標籤
+    register_pages(app, FRONTEND_DIST)
     app.frontend("/", directory=FRONTEND_DIST, check_dir=False)

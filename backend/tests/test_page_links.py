@@ -59,7 +59,13 @@ def test_page_links_give_the_page_whatever_the_accept_header(tmp_path: Path, ver
     answers = ask(tmp_path, *gets, *heads, vercel=vercel)
 
     html = "text/html; charset=utf-8"
-    assert answers == [(200, html, PAGE)] * len(gets) + [(200, html, "")] * len(heads)
+    # issue #203：/scholarships 與 /about 會換成各自標題；/scholarships/70 連不到資料庫時維持原 PAGE
+    expected = {
+        "/scholarships": "<title>獎學金 · 沒錢也要飛</title>",
+        "/scholarships/70": PAGE,
+        "/about": "<title>關於 · 沒錢也要飛</title>",
+    }
+    assert answers == [(200, html, expected[page]) for method, page, _ in gets] + [(200, html, "")] * len(heads)
 
 
 def test_everything_else_is_still_404(tmp_path: Path) -> None:

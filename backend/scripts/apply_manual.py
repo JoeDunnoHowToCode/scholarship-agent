@@ -222,6 +222,9 @@ def run(session: Session, argv: list[str]) -> int:
         found = check(session, row, entries, page) + (["同一個 id 出現兩次"] if fix.id in seen else [])
         seen.add(fix.id)
         if row is not None and not found:
+            if page and not entries:  # 讀過、沒有要改的：只標記已讀，欄位原封不動
+                plans.append(((row, ScholarshipDraft.model_validate(row.extracted), mark_read(row.extracted, page)), entries))
+                continue
             merged = {**(row.extracted.get("manual") or {}), **entries}
             draft, extracted = manual.overlay(ScholarshipDraft.model_validate(row.extracted), row.extracted, merged)
             found = [f"國碼不存在：{code}" for code in clean_country_codes(draft)[1]]
@@ -242,7 +245,7 @@ def run(session: Session, argv: list[str]) -> int:
     before = [{field: current(plan[0], field) for field in entries} for plan, entries in changed]
     print(f"修正檔 {len(fixes)} 筆：要改 {len(changed)} 筆，已經是這樣的 {len(fixes) - len(changed)} 筆")
     for (plan, entries), old in zip(changed, before, strict=True):
-        print(f"\n#{plan[0].id} {plan[0].name}")
+        print(f"\n#{plan[0].id} {plan[0].name}{'' if entries else '：只標記已讀，欄位不變'}")
         for field, entry in entries.items():
             print(f"  {manual.LABELS.get(field, field)}\n    改前：{shown(old[field])}\n    改後：{shown(entry['value'])}")
     if not args.apply:
@@ -262,6 +265,9 @@ def run(session: Session, argv: list[str]) -> int:
         saved.append({"scholarship": dump(row), **{name: [dump(c) for c in rows] for name, rows in children.items()}})
     backup.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     for (row, draft, extracted), entries in changed:
+        if not entries:
+            row.extracted = extracted  # JSONB 整個重新指定
+            continue
         old = row.extracted
         write_columns(row, draft, extracted)
         if row.source_id is not None and (page := pages.get(row.source_id)):

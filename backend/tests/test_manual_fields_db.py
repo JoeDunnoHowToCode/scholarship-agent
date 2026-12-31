@@ -577,3 +577,23 @@ def test_refresh_needs_every_live_scholarship_of_the_source(
 
     assert refresh_with(session, tmp_path, (row, NEW_WINDOWS), (live, {})) == 0
     assert live.extracted["meta"]["snapshots"] == ["b" * 64]
+
+
+def test_refresh_can_only_mark_a_page_as_read(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, row = corrected(session, tmp_path, {})
+    # 官網改了和獎學金有關、但不影響任何欄位的一句
+    add_page(session, tmp_path, source, PAGE.replace("</body>", "<p>Apply online.</p></body>"), "b")
+    before = {key: value for key, value in row.extracted.items() if key not in ("meta", "relevance")}
+    children = [c.id for c in session.scalars(select(Cycle).where(Cycle.scholarship_id == row.id))]
+
+    assert refresh_with(session, tmp_path, (row, {})) == 0
+
+    assert "只標記已讀，欄位不變" in capsys.readouterr().out
+    assert {key: value for key, value in row.extracted.items() if key not in ("meta", "relevance")} == before
+    # 申請期連重寫都沒有：推估的下一屆才不會不見
+    assert [c.id for c in session.scalars(select(Cycle).where(Cycle.scholarship_id == row.id))] == children
+    assert session.scalars(select(Change).where(Change.scholarship_id == row.id)).all() == []
+    llm = FakeLLM(WRONG)
+    assert (extract_source(session, llm, source), llm.calls) == ("unchanged", 0)

@@ -15,6 +15,7 @@ import argparse
 import enum
 import json
 import sys
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # 讓 python scrip
 from app.features.scholarships import manual
 from app.features.scholarships.extract import (
     clean_country_codes,
+    documents,
+    relevance_fingerprint,
     snapshot_text,
     write_children,
     write_columns,
@@ -39,6 +42,7 @@ from app.features.scholarships.models import (
     ScholarshipCategory,
 )
 from app.features.scholarships.schemas import ScholarshipDraft
+from app.features.sources.models import Source
 from app.shared.db import SessionLocal
 
 BACKUP_DIR = Path(__file__).resolve().parents[1] / "data" / "backups"  # 不進 git
@@ -63,12 +67,35 @@ class Fix(BaseModel):
 Plan = tuple[Scholarship, ScholarshipDraft, dict[str, Any]]
 
 
-def check(session: Session, row: Scholarship | None, entries: dict[str, Any]) -> list[str]:
-    """這一筆修正的問題；沒有問題就是空清單。"""
+@dataclass(frozen=True)
+class Page:
+    """一個來源最新一版的網頁（--refresh 用）。"""
+
+    hashes: list[str]  # 每一頁的內容雜湊，和 extract_source 存進 meta.snapshots 的一樣
+    text: str
+    relevance: str
+
+
+def newest_page(session: Session, source_id: int) -> Page | None:
+    """來源最新一版的網頁；一份快照都沒有就是 None。"""
+    snapshots = documents(session, session.get_one(Source, source_id))
+    if not snapshots:
+        return None
+    hashes = sorted(s.content_hash for s in snapshots)
+    return Page(hashes, snapshot_text(session, source_id, hashes), relevance_fingerprint(session, source_id, hashes))
+
+
+def mark_read(extracted: dict[str, Any], page: Page) -> dict[str, Any]:
+    """記下讀的是這一版網頁，之後 extract_source 就不會再當成有變動。"""
+    return {**extracted, "meta": {**extracted["meta"], "snapshots": page.hashes}, "relevance": page.relevance}
+
+
+def check(session: Session, row: Scholarship | None, entries: dict[str, Any], page: Page | None = None) -> list[str]:
+    """這一筆修正的問題；沒有問題就是空清單。有給 page（--refresh）就用最新一版原文核對引用。"""
     if row is None or row.source_id is None:
         return ["找不到這筆獎學金，或它沒有來源"]
     problems = []
-    text = snapshot_text(session, row.source_id, row.extracted["meta"]["snapshots"])
+    text = page.text if page else snapshot_text(session, row.source_id, row.extracted["meta"]["snapshots"])
     for field, entry in entries.items():
         try:
             value = manual.parse(field, entry["value"])
@@ -136,6 +163,7 @@ def run(session: Session, argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="把人工修正寫進資料庫")
     parser.add_argument("file", type=Path, nargs="?", help="修正檔")
     parser.add_argument("--apply", action="store_true", help="真的寫入（預設只印改前改後）")
+    parser.add_argument("--refresh", action="store_true", help="官網改版後用：引用和最新一版網頁核對，並標記為已讀")
     parser.add_argument("--backup", type=Path, help="--apply 的備份檔路徑；不給就存到 data/backups/")
     parser.add_argument("--restore", type=Path, help="用備份檔還原")
     args = parser.parse_args(argv)
@@ -148,16 +176,27 @@ def run(session: Session, argv: list[str]) -> int:
     problems: list[str] = []
     plans: list[tuple[Plan, dict[str, Any]]] = []
     seen: set[int] = set()
+    pages: dict[int, Page | None] = {}  # 來源 id → 最新一版網頁；同一個來源只讀一次
     for fix in fixes:
         entries = {field: entry.model_dump(mode="json") for field, entry in fix.manual.items()}
         # 寫入時鎖住那一列，避免和背景工作同時改同一筆
         row = session.get(Scholarship, fix.id, with_for_update=True if args.apply else None)
-        found = check(session, row, entries) + (["同一個 id 出現兩次"] if fix.id in seen else [])
+        page = None
+        if args.refresh and row is not None and row.source_id is not None:
+            if row.source_id not in pages:
+                pages[row.source_id] = newest_page(session, row.source_id)
+            page = pages[row.source_id]
+            if page is None:
+                problems.append(f"#{fix.id} 這個來源沒有下載過的網頁，不能用 --refresh")
+                continue
+        found = check(session, row, entries, page) + (["同一個 id 出現兩次"] if fix.id in seen else [])
         seen.add(fix.id)
         if row is not None and not found:
             merged = {**(row.extracted.get("manual") or {}), **entries}
             draft, extracted = manual.overlay(ScholarshipDraft.model_validate(row.extracted), row.extracted, merged)
             found = [f"國碼不存在：{code}" for code in clean_country_codes(draft)[1]]
+            if page:
+                extracted = mark_read(extracted, page)
             plans.append(((row, draft, extracted), entries))
         problems += [f"#{fix.id} {problem}" for problem in found]
     if problems:

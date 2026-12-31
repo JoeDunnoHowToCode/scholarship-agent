@@ -459,3 +459,163 @@ def test_apply_manual_reports_before_after_and_restores_short_name_and_funding_l
     assert apply_manual.run(session, ["--restore", str(backup)]) == 0
     session.expire_all()
     assert row.extracted["manual"] == first
+
+
+# ---- --refresh：官網改版後，用最新一版原文寫入（issue #212） ----
+NEW_DEADLINE = "Scholarship applications close on 20 February 2099."
+NEW_WINDOWS = {"windows": {"value": [window(2, 20, NEW_DEADLINE)], "evidence": [NEW_DEADLINE], "at": "2026-12-31"}}
+
+
+def updated_page(session: Session, tmp_path: Path) -> tuple[Source, Scholarship]:
+    """抽過一次之後，官網把截止日那一句改成 2 月 20 日；新網頁已下載、還沒讀。"""
+    source, row = corrected(session, tmp_path, {})
+    add_page(session, tmp_path, source, PAGE.replace(DEADLINE, NEW_DEADLINE), "b")
+    return source, row
+
+
+def refresh_with(session: Session, tmp_path: Path, *fixes: tuple[Scholarship, dict[str, Any]]) -> int:
+    from scripts import apply_manual
+
+    backup = str(tmp_path / "refresh-backup.json")
+    return apply_manual.run(session, [fixes_file(tmp_path, *fixes), "--refresh", "--apply", "--backup", backup])
+
+
+def test_refresh_checks_quotes_against_the_newest_page(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, row = updated_page(session, tmp_path)
+
+    # 只在舊網頁的句子：擋下，什麼都不寫
+    assert refresh_with(session, tmp_path, (row, {"windows": MANUAL["windows"]})) == 1
+    assert f"windows：引用不在原文：{DEADLINE}" in capsys.readouterr().out
+    assert closing_dates(session, row) == ["2099-06-15"]
+
+    # 只在新網頁的句子：寫入，而且這一版算讀過了，之後不用再請 AI 讀
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS)) == 0
+    assert closing_dates(session, row) == ["2099-02-20"]
+    assert row.extracted["meta"]["snapshots"] == ["b" * 64]
+    llm = FakeLLM(WRONG)
+    assert (extract_source(session, llm, source), llm.calls) == ("unchanged", 0)
+
+
+def test_refresh_records_a_deadline_change_once(session: Session, tmp_path: Path) -> None:
+    _, row = updated_page(session, tmp_path)
+    # 學費那筆金額本來就抽錯，但官網的句子沒變；國籍的句子也沒變：國籍不算官網改了
+    fix = {**NEW_WINDOWS, "nationality": MANUAL["nationality"]}
+    assert refresh_with(session, tmp_path, (row, fix)) == 0
+    # 重跑同一個檔：沒有要改的，不會多一筆
+    assert refresh_with(session, tmp_path, (row, fix)) == 0
+
+    records = session.scalars(select(Change).where(Change.scholarship_id == row.id)).all()
+    assert [record.field for record in records] == ["windows"]
+    assert (records[0].old_value[0]["closes_month"], records[0].new_value[0]["closes_month"]) == (6, 2)
+    newest = session.scalars(select(Snapshot).where(Snapshot.content_hash == "b" * 64)).one()
+    assert records[0].snapshot_id == newest.id
+
+
+def test_refresh_stops_when_a_vanished_quote_is_not_handled(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, row = corrected(session, tmp_path, {
+        "funding_level": {"value": "living", "evidence": [GRANT], "at": "2026-12-28"},
+    })
+    # 本來就不在原文的引用（例如 EACEA 目錄那句）：不是這次改版弄丟的，不用處理
+    row.extracted = {**row.extracted, "degrees_evidence": "Not on this page at all."}
+    page = PAGE.replace(DEADLINE, NEW_DEADLINE).replace(GRANT, "Scholars receive a stipend.")
+    add_page(session, tmp_path, source, page, "b")
+
+    # 截止日有重新給值；補助程度（人工欄位）的引用也不見了，卻沒處理
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS)) == 1
+    report = capsys.readouterr().out
+    assert f"funding_level：引用在新網頁找不到了，要重新給值：{GRANT}" in report
+    assert "windows：" not in report and "degrees：" not in report
+    assert closing_dates(session, row) == ["2099-06-15"]
+
+    handled = {"funding_level": {"value": "living", "evidence": [], "at": "2026-12-31"}}
+    assert refresh_with(session, tmp_path, (row, {**NEW_WINDOWS, **handled})) == 0
+
+
+def test_refresh_is_not_fooled_by_the_old_date_reused_for_another_round(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # 第一輪改期，舊日期變成第二輪：表格用的寬鬆找法會把「Round 1 … 15 January」拼起來當成還在
+    quote = "Round 1 closes 15 January 2099"
+    source, row = corrected(session, tmp_path, {})
+    before = PAGE.replace(DEADLINE, quote)
+    add_page(session, tmp_path, source, before, "b")
+    row.extracted = {**row.extracted, "windows": [window(1, 15, quote)],
+                     "meta": {**row.extracted["meta"], "snapshots": ["b" * 64]}}
+    after = before.replace(quote, "Round 1 closes 31 March 2099, Round 2 closes 15 January 2099")
+    add_page(session, tmp_path, source, after, "c")
+
+    assert refresh_with(session, tmp_path, (row, {})) == 1
+    assert f"windows：引用在新網頁找不到了，要重新給值：{quote}" in capsys.readouterr().out
+
+
+def test_refresh_needs_every_live_scholarship_of_the_source(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, row = updated_page(session, tmp_path)
+
+    def sibling(key: str, **changes: Any) -> Scholarship:
+        extracted = {**row.extracted, "windows": [], **changes.pop("extracted", {})}
+        other = Scholarship(name=f"Test {key}", source_id=row.source_id, key=key, extracted=extracted, **changes)
+        session.add(other)
+        session.flush()
+        return other
+
+    live = sibling("live")
+    gone = sibling("gone", extracted={"gone": True})
+    archived = sibling("archived", status=ScholarshipStatus.ARCHIVED)
+
+    # 只給主要那一筆：之後整個來源會被當成讀過，漏掉的那筆就永遠不會更新
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS)) == 1
+    report = capsys.readouterr().out
+    assert f"同一個來源還有其他獎學金沒放進修正檔：{live.id}\n" in report
+    assert str(gone.id) not in report and str(archived.id) not in report
+    assert closing_dates(session, row) == ["2099-06-15"]
+
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS), (live, {})) == 0
+    assert live.extracted["meta"]["snapshots"] == ["b" * 64]
+
+
+def test_refresh_can_only_mark_a_page_as_read(
+    session: Session, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source, row = corrected(session, tmp_path, {})
+    # 官網改了和獎學金有關、但不影響任何欄位的一句
+    add_page(session, tmp_path, source, PAGE.replace("</body>", "<p>Apply online.</p></body>"), "b")
+    before = {key: value for key, value in row.extracted.items() if key not in ("meta", "relevance")}
+    children = [c.id for c in session.scalars(select(Cycle).where(Cycle.scholarship_id == row.id))]
+
+    assert refresh_with(session, tmp_path, (row, {})) == 0
+
+    assert "只標記已讀，欄位不變" in capsys.readouterr().out
+    assert {key: value for key, value in row.extracted.items() if key not in ("meta", "relevance")} == before
+    # 申請期連重寫都沒有：推估的下一屆才不會不見
+    assert [c.id for c in session.scalars(select(Cycle).where(Cycle.scholarship_id == row.id))] == children
+    assert session.scalars(select(Change).where(Change.scholarship_id == row.id)).all() == []
+    llm = FakeLLM(WRONG)
+    assert (extract_source(session, llm, source), llm.calls) == ("unchanged", 0)
+
+
+def test_restore_undoes_a_refresh_and_only_its_own_change_records(session: Session, tmp_path: Path) -> None:
+    from scripts import apply_manual
+
+    _, row = updated_page(session, tmp_path)
+    earlier = Change(scholarship_id=row.id, field="amount", old_value="1", new_value="2",
+                     changed_at=datetime.now(UTC), snapshot_id=None)
+    session.add(earlier)
+    session.flush()
+
+    def everything() -> list[Any]:
+        session.expire_all()  # 重新從資料庫讀，不看記憶體裡的
+        children = [session.scalars(select(m).where(m.scholarship_id == row.id)).all() for m in (Cycle, Change)]
+        return [apply_manual.dump(row), *[[apply_manual.dump(c) for c in rows] for rows in children]]
+
+    before = everything()
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS)) == 0
+    assert len(everything()[2]) == 2
+
+    assert apply_manual.run(session, ["--restore", str(tmp_path / "refresh-backup.json")]) == 0
+    assert everything() == before

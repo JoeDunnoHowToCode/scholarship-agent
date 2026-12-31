@@ -151,11 +151,23 @@ def relevance_fingerprint(session: Session, source_id: int, hashes: list[str]) -
     return relevance.fingerprint(chunks)
 
 
-def stored_quotes(extracted: dict[str, Any]) -> list[str]:
-    """已存的原文引用：截止日、國籍、學位（核對變更用的同一批），加上金額與人工欄位附的。"""
-    quotes = [q for field in ("nationality_scope", "degrees", "windows") for q in changes._quotes(field, extracted)]
-    quotes += [a["evidence"] for a in extracted.get("amounts") or [] if a.get("evidence")]
+def stored_quotes(extracted: dict[str, Any]) -> list[tuple[str, str]]:
+    """已存的原文引用：截止日、國籍、學位（核對變更用的同一批），加上金額與人工欄位附的。
+    每一句附上它屬於哪個欄位，欄位名和人工修正用的一樣（manual.py）。"""
+    fields = {"nationality": "nationality_scope", "degrees": "degrees", "windows": "windows"}
+    quotes = [(field, q) for field, key in fields.items() for q in changes._quotes(key, extracted)]
+    quotes += [("amounts", a["evidence"]) for a in extracted.get("amounts") or [] if a.get("evidence")]
     return quotes + manual.quotes(extracted)
+
+
+def vanished_quotes(extracted: dict[str, Any], old_text: str, new_text: str) -> list[tuple[str, str]]:
+    """網頁改版後不見的（欄位, 引用）。本來就不在舊原文的不算；原本逐字找得到、
+    新版只剩寬鬆找法拼得出來的也算不見（例如舊日期被拿去當第二輪的截止日）。"""
+    lost = [
+        (field, quote) for field, quote in stored_quotes(extracted)
+        if changes._found(quote, new_text) < changes._found(quote, old_text)
+    ]
+    return list(dict.fromkeys(lost))  # 人工欄位的引用在抽取結果裡也有一份，只列一次
 
 
 def extract_web(
@@ -387,6 +399,35 @@ def write_children(session: Session, row: Scholarship, draft: ScholarshipDraft, 
         )
 
 
+def record_changes(
+    session: Session, row: Scholarship, old: dict[str, Any], extracted: dict[str, Any], snapshot_id: int | None
+) -> list[Change]:
+    """寫變更紀錄（ADR-020），回傳新增的那幾筆；重抽和人工修正（scripts/apply_manual.py --refresh）共用。"""
+    assert row.source_id is not None
+    # 原文真的變了才寫；只因提示詞或模型改版而重抽的不寫（「Claude 自行決定」第 12 點）
+    if old.get("meta", {}).get("snapshots") == extracted["meta"]["snapshots"]:
+        return []
+    # ADR-064：會推播的欄位（截止日、國籍、學位）要核對新舊兩版原文，官網真的改了才寫
+    old_text = snapshot_text(session, row.source_id, old.get("meta", {}).get("snapshots") or [])
+    new_text = snapshot_text(session, row.source_id, extracted["meta"]["snapshots"])
+    records = [
+        Change(
+            scholarship_id=row.id,
+            field=change.field,
+            old_value=change.old,
+            new_value=change.new,
+            changed_at=datetime.now(UTC),
+            snapshot_id=snapshot_id,
+        )
+        for change in changes.diff_important(old, extracted)
+        # 引用在新舊兩版一樣找得到：只是這次挑了不同的句子，官網這部分沒改
+        if change.field not in changes.QUOTE_KEYS
+        or changes.website_changed(change.field, old, extracted, old_text, new_text)
+    ]
+    session.add_all(records)
+    return records
+
+
 def save(
     session: Session,
     source: Source,
@@ -407,26 +448,8 @@ def save(
     write_columns(row, draft, extracted)
     session.flush()  # 先拿到 id，類別與文件才能指向它
 
-    # 變更紀錄（ADR-020）：原文真的變了才寫；只因提示詞或模型改版而重抽的不寫（「Claude 自行決定」第 12 點）
-    if old is not None and old.get("meta", {}).get("snapshots") != extracted["meta"]["snapshots"]:
-        # ADR-064：會推播的欄位（截止日、國籍、學位）要核對新舊兩版原文，官網真的改了才寫
-        old_text = snapshot_text(session, source.id, old.get("meta", {}).get("snapshots") or [])
-        new_text = snapshot_text(session, source.id, extracted["meta"]["snapshots"])
-        for change in changes.diff_important(old, extracted):
-            if change.field in changes.QUOTE_KEYS and not changes.website_changed(
-                change.field, old, extracted, old_text, new_text
-            ):
-                continue  # 只是 AI 這次挑了不同的句子，官網這部分沒改
-            session.add(
-                Change(
-                    scholarship_id=row.id,
-                    field=change.field,
-                    old_value=change.old,
-                    new_value=change.new,
-                    changed_at=datetime.now(UTC),
-                    snapshot_id=snapshot_id,
-                )
-            )
+    if old is not None:
+        record_changes(session, row, old, extracted, snapshot_id)
     write_children(session, row, draft, extracted)
     scope.fill_one(session, row, source)  # 新卡判斷「綁在哪」（issue #108）；已判過的不動
     return row
@@ -615,7 +638,7 @@ def extract_source(session: Session, llm: GeminiLLM, source: Source, force: bool
         decision = relevance.decide(
             old_fingerprint,
             new_fingerprint,
-            stored_quotes(existing.extracted),
+            [quote for _, quote in stored_quotes(existing.extracted)],
             new_text,
         )
         if decision == "skip":

@@ -597,3 +597,25 @@ def test_refresh_can_only_mark_a_page_as_read(
     assert session.scalars(select(Change).where(Change.scholarship_id == row.id)).all() == []
     llm = FakeLLM(WRONG)
     assert (extract_source(session, llm, source), llm.calls) == ("unchanged", 0)
+
+
+def test_restore_undoes_a_refresh_and_only_its_own_change_records(session: Session, tmp_path: Path) -> None:
+    from scripts import apply_manual
+
+    _, row = updated_page(session, tmp_path)
+    earlier = Change(scholarship_id=row.id, field="amount", old_value="1", new_value="2",
+                     changed_at=datetime.now(UTC), snapshot_id=None)
+    session.add(earlier)
+    session.flush()
+
+    def everything() -> list[Any]:
+        session.expire_all()  # 重新從資料庫讀，不看記憶體裡的
+        children = [session.scalars(select(m).where(m.scholarship_id == row.id)).all() for m in (Cycle, Change)]
+        return [apply_manual.dump(row), *[[apply_manual.dump(c) for c in rows] for rows in children]]
+
+    before = everything()
+    assert refresh_with(session, tmp_path, (row, NEW_WINDOWS)) == 0
+    assert len(everything()[2]) == 2
+
+    assert apply_manual.run(session, ["--restore", str(tmp_path / "refresh-backup.json")]) == 0
+    assert everything() == before

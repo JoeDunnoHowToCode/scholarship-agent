@@ -496,3 +496,18 @@ def test_refresh_checks_quotes_against_the_newest_page(
     assert row.extracted["meta"]["snapshots"] == ["b" * 64]
     llm = FakeLLM(WRONG)
     assert (extract_source(session, llm, source), llm.calls) == ("unchanged", 0)
+
+
+def test_refresh_records_a_deadline_change_once(session: Session, tmp_path: Path) -> None:
+    _, row = updated_page(session, tmp_path)
+    # 學費那筆金額本來就抽錯，但官網的句子沒變；國籍的句子也沒變：國籍不算官網改了
+    fix = {**NEW_WINDOWS, "nationality": MANUAL["nationality"]}
+    assert refresh_with(session, tmp_path, (row, fix)) == 0
+    # 重跑同一個檔：沒有要改的，不會多一筆
+    assert refresh_with(session, tmp_path, (row, fix)) == 0
+
+    records = session.scalars(select(Change).where(Change.scholarship_id == row.id)).all()
+    assert [record.field for record in records] == ["windows"]
+    assert (records[0].old_value[0]["closes_month"], records[0].new_value[0]["closes_month"]) == (6, 2)
+    newest = session.scalars(select(Snapshot).where(Snapshot.content_hash == "b" * 64)).one()
+    assert records[0].snapshot_id == newest.id

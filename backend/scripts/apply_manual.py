@@ -3,12 +3,19 @@
 用法：
   uv run python scripts/apply_manual.py 修正檔.json            只印改前改後（預設，不寫入）
   uv run python scripts/apply_manual.py 修正檔.json --apply    先備份要改的列，再寫入
-  uv run python scripts/apply_manual.py --restore 備份檔.json  用備份檔整批還原
+  uv run python scripts/apply_manual.py 修正檔.json --refresh  官網改版後用（可以和 --apply 一起用），見下面
+  uv run python scripts/apply_manual.py --restore 備份檔.json  用備份檔整批還原（包含 --refresh 新增的變更紀錄）
 
 修正檔：[{"id": 108, "manual": {"欄位": {"value": ..., "evidence": ["官網逐字原文"], "at": "2026-12-23"}}}]
 欄位名與 value 的型別見 app/features/scholarships/manual.py。同一筆可以分好幾批改，之前改過的欄位會留著。
 只要有一句引用不在原文、或格式不對，就以結束碼 1 結束，整批都不寫。
-官網沒有變，所以不寫變更紀錄、不送通知。
+不加 --refresh 時，引用和上次抽取的那一版網頁核對；官網沒有變，所以不寫變更紀錄、不送通知。
+
+--refresh（issue #212）：讀完最新一版網頁後，把更新寫進去，並標記這一版已讀，之後不會再被當成有變動。
+- 引用和最新一版網頁核對。讀過、沒有要改的，寫 {"id": 108, "manual": {}}，只標記已讀。
+- 舊網頁有、新網頁找不到的引用，那個欄位一定要重新給值；同一個來源還在網站上的獎學金要放在同一個檔。
+  少了任何一項就列出來，整批都不寫。
+- 截止日、國籍、學位等重要欄位真的有變時會寫變更紀錄（規則和重抽一樣），之後可能送出通知。
 """
 
 import argparse
@@ -38,6 +45,7 @@ from app.features.scholarships.extract import (
     write_columns,
 )
 from app.features.scholarships.models import (
+    Change,
     Cycle,
     Requirement,
     Scholarship,
@@ -185,6 +193,8 @@ def restore(session: Session, path: Path) -> int:
             session.execute(delete(model).where(model.scholarship_id == row.id))
             session.add_all(model(**load(model, child)) for child in item[model.__tablename__])
             session.flush()
+        # 只刪那次 --refresh 新增的變更紀錄；較早的備份檔沒有這一項
+        session.execute(delete(Change).where(Change.id.in_(item.get("new_changes", []))))
     print(f"已還原 {len(saved)} 筆")
     return 0
 
@@ -263,19 +273,22 @@ def run(session: Session, argv: list[str]) -> int:
     for (row, _, _), _ in changed:
         children = {m.__tablename__: session.scalars(select(m).where(m.scholarship_id == row.id)).all() for m in CHILDREN}
         saved.append({"scholarship": dump(row), **{name: [dump(c) for c in rows] for name, rows in children.items()}})
-    backup.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
-    for (row, draft, extracted), entries in changed:
+    for item, ((row, draft, extracted), entries) in zip(saved, changed, strict=True):
         if not entries:
             row.extracted = extracted  # JSONB 整個重新指定
             continue
         old = row.extracted
         write_columns(row, draft, extracted)
         if row.source_id is not None and (page := pages.get(row.source_id)):
-            record_changes(session, row, old, extracted, page.snapshot_id)
+            records = record_changes(session, row, old, extracted, page.snapshot_id)
+            session.flush()  # 先拿到 id，還原時才知道要刪哪幾筆
+            item["new_changes"] = [record.id for record in records]
         write_children(session, row, draft, extracted)
         if "duplicate_of" in entries:
             row.duplicate_of = entries["duplicate_of"]["value"]  # 之後每天的去重也照用（dedup.follow_manual）
     session.flush()
+    # 交易還沒提交：備份檔寫不出來就整批不寫入
+    backup.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
     print(f"\n已寫入 {len(changed)} 筆；備份在 {backup}")
     print("接著執行 uv run python -m app.features.scholarships.cycles 更新封存狀態與預估申請期")
     return 0

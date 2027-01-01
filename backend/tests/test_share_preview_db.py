@@ -227,7 +227,7 @@ def test_public_static_pages_have_own_meta_and_cache_headers(tmp_path: Path) -> 
     assert "<title>沒錢也要飛｜Find Scholarship 留學獎學金整理</title>" in home[3]
     assert '<meta property="og:url" content="https://nomoneyfly.vercel.app/" />' in home[3]
     assert '<link rel="canonical" href="https://nomoneyfly.vercel.app/" />' in home[3]
-    assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png" />' in home[3]
+    assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png?v=2" />' in home[3]
     assert '<meta property="og:image:width" content="1200" />' in home[3]
     assert '<meta property="og:image:height" content="630" />' in home[3]
     assert '<meta name="twitter:card" content="summary_large_image" />' in home[3]
@@ -243,7 +243,7 @@ def test_public_static_pages_have_own_meta_and_cache_headers(tmp_path: Path) -> 
         assert '<meta property="og:description" content="留學獎學金整理：' not in html_body
         assert f'<meta property="og:url" content="https://nomoneyfly.vercel.app{expected_path}" />' in html_body
         assert f'<link rel="canonical" href="https://nomoneyfly.vercel.app{expected_path}" />' in html_body
-        assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png" />' in html_body
+        assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png?v=2" />' in html_body
         assert '<meta name="twitter:card" content="summary_large_image" />' in html_body
 
 
@@ -296,7 +296,7 @@ def test_scholarship_page_uses_short_name_amount_deadline_and_cache(
     assert "開放中" in res.text
     assert f'<meta property="og:url" content="https://nomoneyfly.vercel.app/scholarships/{row.id}" />' in res.text
     assert f'<link rel="canonical" href="https://nomoneyfly.vercel.app/scholarships/{row.id}" />' in res.text
-    assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png" />' in res.text
+    assert '<meta property="og:image" content="https://nomoneyfly.vercel.app/og-image.png?v=2" />' in res.text
     assert '<meta name="twitter:card" content="summary_large_image" />' in res.text
 
     head = client.head(f"/scholarships/{row.id}")

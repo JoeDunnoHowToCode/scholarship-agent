@@ -34,7 +34,8 @@ logger = logging.getLogger(__name__)
 # 全專案唯一的正式網址來源，避免散落在多個檔案裡
 SITE_URL = "https://nomoneyfly.vercel.app"
 SITE_NAME = "沒錢也要飛"
-OG_IMAGE_URL = f"{SITE_URL}/og-image.png"
+# 換圖時把 v 加 1：社群平台照網址記住圖片，網址不變就會沿用舊圖
+OG_IMAGE_URL = f"{SITE_URL}/og-image.png?v=2"
 OG_IMAGE_WIDTH = 1200
 OG_IMAGE_HEIGHT = 630
 SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9"
